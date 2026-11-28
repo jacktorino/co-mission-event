@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Event;
 use App\Models\EventCategory;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class DashboardController extends Controller
 {
@@ -12,7 +13,7 @@ class DashboardController extends Controller
      * Organizer Home page.
      * Displays the event category selection screen.
      */
-    public function index()
+    public function index(): Response
     {
         return Inertia::render('dashboard', [
             'templates' => config('event_templates'),
@@ -57,11 +58,11 @@ class DashboardController extends Controller
      * My Events page.
      * Displays events created by the logged-in organizer.
      */
-    public function myEvents()
+    public function myEvents(): Response
     {
         return Inertia::render('my-events', [
             'events' => Event::with(['type.category'])
-                ->where('organizer_id', auth()->id())
+                ->where('organization_id', auth()->user()->organization_id)
                 ->latest()
                 ->paginate(10),
         ]);

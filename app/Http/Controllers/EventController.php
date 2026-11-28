@@ -25,7 +25,7 @@ class EventController extends Controller
                 ->first();
 
             abort_unless(
-                $eventType,
+                $eventType !== null,
                 422,
                 'This category has no general event type. Run the seeder.'
             );
@@ -39,7 +39,8 @@ class EventController extends Controller
         unset($data['category_id']);
 
         $data['organizer_id'] = $request->user()->id;
-        $data['slug'] = Str::slug($data['title']) . '-' . Str::lower(Str::random(6));
+        $data['organization_id'] = $request->user()->organization_id;
+        $data['slug'] = Str::slug($data['title']).'-'.Str::lower(Str::random(6));
         $data['status'] = 'draft';
 
         $event = Event::create($data);

@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\OrganizationFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * @property int $id
+ * @property string $name
+ * @property string $slug
+ * @property string|null $description
+ * @property string|null $website
+ * @property string|null $phone
+ * @property string|null $logo_path
+ * @property string $primary_color
+ * @property-read Collection<int, User> $users
+ * @property-read Collection<int, Department> $departments
+ * @property-read Collection<int, OrganizationInvitation> $invitations
+ * @property-read Collection<int, Event> $events
+ */
+#[Fillable([
+    'name',
+    'slug',
+    'description',
+    'website',
+    'phone',
+    'logo_path',
+    'primary_color',
+])]
+class Organization extends Model
+{
+    /** @use HasFactory<OrganizationFactory> */
+    use HasFactory;
+
+    public const PERMISSIONS = [
+        'view_events',
+        'manage_events',
+        'manage_profile',
+        'manage_staff',
+        'manage_departments',
+        'manage_permissions',
+        'view_analytics',
+    ];
+
+    /** @return HasMany<User, $this> */
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    /** @return HasMany<Department, $this> */
+    public function departments(): HasMany
+    {
+        return $this->hasMany(Department::class);
+    }
+
+    /** @return HasMany<OrganizationInvitation, $this> */
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(OrganizationInvitation::class);
+    }
+
+    /** @return HasMany<Event, $this> */
+    public function events(): HasMany
+    {
+        return $this->hasMany(Event::class);
+    }
+}

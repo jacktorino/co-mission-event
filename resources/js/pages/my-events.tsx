@@ -38,7 +38,7 @@ export default function MyEvents({ events }: { events: PaginatedEvents }) {
     return (
         <>
             <Head title="My events" />
-            <div className="flex min-h-[calc(100svh-4rem)] w-full flex-col md:flex-row">
+            <div className="flex min-h-[calc(100svh-5rem)] w-full flex-col md:flex-row">
                 <aside className="w-full shrink-0 border-b border-green-100 bg-green-50/40 px-4 py-6 md:w-48 md:border-r md:border-b-0 md:py-8 dark:border-zinc-800 dark:bg-zinc-950/40">
                     <h2 className="mb-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                         Event list

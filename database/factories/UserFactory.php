@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -34,6 +35,15 @@ class UserFactory extends Factory
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
         ];
+    }
+
+    public function organizationOwner(): static
+    {
+        return $this->for(Organization::factory())
+            ->state([
+                'organization_role' => 'owner',
+                'organization_permissions' => Organization::PERMISSIONS,
+            ]);
     }
 
     /**

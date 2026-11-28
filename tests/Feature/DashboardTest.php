@@ -13,15 +13,18 @@ test('guests are redirected to the login page', function () {
 });
 
 test('authenticated users can visit the dashboard', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->organizationOwner()->create();
     $this->actingAs($user);
 
     $response = $this->get(route('dashboard'));
-    $response->assertOk();
+    $response->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('organizationName', $user->organization->name),
+        );
 });
 
 test('dashboard provides the selected event type template fields', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->organizationOwner()->create();
     $category = EventCategory::create([
         'name' => 'Weddings',
         'slug' => 'weddings',
@@ -50,7 +53,7 @@ test('dashboard provides the selected event type template fields', function () {
 });
 
 test('authenticated users can save an event as a draft', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->organizationOwner()->create();
     $category = EventCategory::create([
         'name' => 'Weddings',
         'slug' => 'weddings',
@@ -84,6 +87,7 @@ test('authenticated users can save an event as a draft', function () {
 
     $this->assertDatabaseHas('events', [
         'organizer_id' => $user->id,
+        'organization_id' => $user->organization_id,
         'event_type_id' => $eventType->id,
         'title' => 'Spring Wedding',
         'status' => 'draft',
@@ -104,7 +108,7 @@ test('authenticated users can save an event as a draft', function () {
 });
 
 test('event type template required fields are validated', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->organizationOwner()->create();
     $category = EventCategory::create([
         'name' => 'Weddings',
         'slug' => 'weddings',
@@ -143,7 +147,7 @@ test('event type template required fields are validated', function () {
 });
 
 test('event type template repeater data is saved', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->organizationOwner()->create();
     $category = EventCategory::create([
         'name' => 'Business and Corporate',
         'slug' => 'business-and-corporate',

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\EventType;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -13,6 +14,9 @@ class StoreEventRequest extends FormRequest
         return $this->user() !== null;
     }
 
+    /**
+     * @return array<string, array<mixed>|string|ValidationRule>
+     */
     public function rules(): array
     {
         $eventTypeId = $this->input('event_type_id');
@@ -94,7 +98,7 @@ class StoreEventRequest extends FormRequest
                 'nullable',
                 $templateDataKeys === []
                     ? 'array'
-                    : 'array:' . implode(',', $templateDataKeys),
+                    : 'array:'.implode(',', $templateDataKeys),
             ],
         ];
 
@@ -105,7 +109,7 @@ class StoreEventRequest extends FormRequest
             if (($section['type'] ?? null) === 'repeater') {
                 $rules["template_data.{$sectionKey}"] = ['nullable', 'array'];
                 $rules["template_data.{$sectionKey}.*"] = [
-                    'array:' . implode(',', $fieldKeys),
+                    'array:'.implode(',', $fieldKeys),
                 ];
                 $fieldPrefix = "template_data.{$sectionKey}.*";
             } else {
@@ -121,7 +125,7 @@ class StoreEventRequest extends FormRequest
     }
 
     /**
-     * @param array{type?: string, required?: bool, options?: array<string, string>} $field
+     * @param  array{type?: string, required?: bool, options?: array<string, string>}  $field
      * @return array<int, mixed>
      */
     private function templateFieldRules(array $field): array

@@ -3,10 +3,20 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property int $id
+ * @property int $category_id
+ * @property string $name
+ * @property string $slug
+ * @property string $template
+ * @property-read EventCategory $category
+ * @property-read Collection<int, Event> $events
+ */
 #[Fillable([
     'category_id',
     'name',
@@ -15,11 +25,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class EventType extends Model
 {
+    /** @return BelongsTo<EventCategory, $this> */
     public function category(): BelongsTo
     {
         return $this->belongsTo(EventCategory::class, 'category_id');
     }
 
+    /** @return HasMany<Event, $this> */
     public function events(): HasMany
     {
         return $this->hasMany(Event::class, 'event_type_id');

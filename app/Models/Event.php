@@ -2,13 +2,31 @@
 
 namespace App\Models;
 
+use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $organizer_id
+ * @property int|null $organization_id
+ * @property int $event_type_id
+ * @property string $title
+ * @property string $slug
+ * @property string $status
+ * @property Carbon $starts_at
+ * @property-read Organization|null $organization
+ * @property-read Collection<int, Registration> $registrations
+ */
 #[Fillable([
     'organizer_id',
+    'organization_id',
     'event_type_id',
     'custom_type',
     'title',
@@ -23,6 +41,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class Event extends Model
 {
+    /** @use HasFactory<EventFactory> */
     use HasFactory, SoftDeletes;
 
     protected function casts(): array
@@ -35,17 +54,26 @@ class Event extends Model
         ];
     }
 
-    public function type()
+    /** @return BelongsTo<EventType, $this> */
+    public function type(): BelongsTo
     {
         return $this->belongsTo(EventType::class, 'event_type_id');
     }
 
-    public function organizer()
+    /** @return BelongsTo<User, $this> */
+    public function organizer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'organizer_id');
     }
 
-    public function registrations()
+    /** @return BelongsTo<Organization, $this> */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    /** @return HasMany<Registration, $this> */
+    public function registrations(): HasMany
     {
         return $this->hasMany(Registration::class);
     }
