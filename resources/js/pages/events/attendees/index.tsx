@@ -72,12 +72,14 @@ function formatDate(value: string | null): string {
 
 export default function EventAttendees({
     event,
+    checkInUrl,
     attendees,
     statusCounts,
     attendanceCounts,
     filters,
 }: {
     event: { id: number; title: string };
+    checkInUrl: string;
     attendees: PaginatedAttendees;
     statusCounts: Record<string, number>;
     attendanceCounts: { attended: number; not_attended: number };
@@ -136,6 +138,9 @@ export default function EventAttendees({
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        <Button asChild variant="outline">
+                            <Link href={checkInUrl}>QR check-in</Link>
+                        </Button>
                         <Button asChild variant="outline">
                             <Link href={registrationsIndex.url(event.id)}>
                                 Registration management

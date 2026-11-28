@@ -275,6 +275,8 @@ test('organizers can segment attendees and update attendance status', function (
     $this->assertDatabaseHas('checkins', [
         'registration_id' => $registration->id,
         'scanned_by' => $owner->id,
+        'entry_point' => 'Manual check-in',
+        'method' => 'manual',
     ]);
 
     $this->actingAs($owner)
@@ -304,6 +306,207 @@ test('organizers can segment attendees and update attendance status', function (
         'registration_id' => $registration->id,
     ]);
     expect($registration->fresh()->checked_in_at)->toBeNull();
+});
+
+test('attendees receive a private digital ticket QR code', function () {
+    Notification::fake();
+    ['event' => $event] = makeRegistrationEvent();
+
+    $response = registerAttendee($this, $event, 'ticket@example.com', 'Ticket Attendee');
+    $registration = Registration::query()
+        ->where('email', 'ticket@example.com')
+        ->firstOrFail();
+    $confirmationUrl = (string) $response->headers->get('Location');
+    preg_match('~/registrations/\d+/([A-Za-z0-9]+)$~', (string) parse_url($confirmationUrl, PHP_URL_PATH), $matches);
+    $token = $matches[1] ?? '';
+
+    $this->get(route('registrations.show', [
+        'registration' => $registration->id,
+        'token' => $token,
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->component('registrations/show')
+        ->where('registration.qr_code_url', route('registrations.qr', [
+            'registration' => $registration->id,
+            'token' => $token,
+        ])),
+    );
+
+    $this->get(route('registrations.qr', [
+        'registration' => $registration->id,
+        'token' => $token,
+    ]))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/svg+xml; charset=UTF-8')
+        ->assertSee('<svg', false);
+
+    $this->get(route('registrations.qr', [
+        'registration' => $registration->id,
+        'token' => 'wrong-token',
+    ]))->assertNotFound();
+});
+
+test('QR check-ins are idempotent and reports include entry points', function () {
+    ['event' => $event, 'owner' => $owner] = makeRegistrationEvent();
+    $registration = Registration::factory()->for($event)->create([
+        'name' => 'QR Attendee',
+    ]);
+    $firstScan = [
+        'entry_point' => 'North gate',
+        'checkins' => [[
+            'client_id' => 'scan-one',
+            'qr_token' => $registration->qr_token,
+            'method' => 'qr',
+            'scanned_at' => '2026-11-29T05:00:00+08:00',
+        ]],
+    ];
+
+    $this->actingAs($owner)
+        ->postJson(route('events.attendees.sync', $event->id), $firstScan)
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'checked_in');
+
+    $this->assertDatabaseHas('checkins', [
+        'registration_id' => $registration->id,
+        'scanned_by' => $owner->id,
+        'entry_point' => 'North gate',
+        'method' => 'qr',
+    ]);
+
+    $this->actingAs($owner)
+        ->postJson(route('events.attendees.sync', $event->id), [
+            'entry_point' => 'North gate',
+            'checkins' => [[
+                ...$firstScan['checkins'][0],
+                'client_id' => 'scan-two',
+            ]],
+        ])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'already_checked_in');
+
+    $this->assertDatabaseCount('checkins', 1);
+
+    $this->actingAs($owner)
+        ->get(route('events.attendees.check-in.index', $event->id))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('events/check-in/index')
+            ->where('report.eligible', 1)
+            ->where('report.checked_in', 1)
+            ->where('report.by_entry_point.0.entry_point', 'North gate')
+            ->where('report.by_entry_point.0.count', 1)
+            ->where('report.recent.0.method', 'qr'),
+        );
+});
+
+test('offline roster includes only confirmed attendees and omits email addresses', function () {
+    ['event' => $event, 'owner' => $owner] = makeRegistrationEvent();
+    $confirmed = Registration::factory()->for($event)->create([
+        'name' => 'Eligible Attendee',
+        'email' => 'eligible@example.com',
+    ]);
+    Registration::factory()->for($event)->create([
+        'status' => 'waitlisted',
+        'email' => 'waitlisted@example.com',
+    ]);
+
+    $response = $this->actingAs($owner)
+        ->getJson(route('events.attendees.roster', $event->id));
+
+    $response->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $confirmed->id)
+        ->assertJsonPath('data.0.qr_token', $confirmed->qr_token)
+        ->assertJsonMissing(['email' => 'eligible@example.com'])
+        ->assertJsonMissing(['email' => 'waitlisted@example.com']);
+});
+
+test('paid ticket attendees need verified payment before offline roster and check-in', function () {
+    ['event' => $event, 'owner' => $owner] = makeRegistrationEvent();
+    $event->ticketTypes()->create([
+        'name' => 'Paid admission',
+        'category' => 'standard',
+        'price_cents' => 5000,
+        'is_active' => true,
+    ]);
+    $registration = Registration::factory()->for($event)->create();
+
+    $this->actingAs($owner)
+        ->getJson(route('events.attendees.roster', $event->id))
+        ->assertOk()
+        ->assertJsonCount(0, 'data');
+
+    $this->actingAs($owner)
+        ->postJson(route('events.attendees.sync', $event->id), [
+            'entry_point' => 'Main entrance',
+            'checkins' => [[
+                'client_id' => 'unpaid-ticket',
+                'qr_token' => $registration->qr_token,
+                'method' => 'qr',
+                'scanned_at' => '2026-11-29T05:00:00+08:00',
+            ]],
+        ])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'not_eligible')
+        ->assertJsonPath(
+            'results.0.message',
+            'A verified ticket order is required before checking in.',
+        );
+
+    $this->assertDatabaseMissing('checkins', [
+        'registration_id' => $registration->id,
+    ]);
+});
+
+test('check-in sync rejects tickets from another event and ineligible registrations', function () {
+    ['event' => $event, 'owner' => $owner] = makeRegistrationEvent();
+    $otherEvent = $event->replicate();
+    $otherEvent->slug = 'another-event-registration';
+    $otherEvent->save();
+    $foreignRegistration = Registration::factory()->for($otherEvent)->create();
+    $waitlisted = Registration::factory()->for($event)->create([
+        'status' => 'waitlisted',
+    ]);
+
+    $this->actingAs($owner)
+        ->postJson(route('events.attendees.sync', $event->id), [
+            'entry_point' => 'Main entrance',
+            'checkins' => [
+                [
+                    'client_id' => 'foreign-ticket',
+                    'qr_token' => $foreignRegistration->qr_token,
+                    'method' => 'qr',
+                    'scanned_at' => '2026-11-29T05:00:00+08:00',
+                ],
+                [
+                    'client_id' => 'waitlisted-ticket',
+                    'qr_token' => $waitlisted->qr_token,
+                    'method' => 'qr',
+                    'scanned_at' => '2026-11-29T05:00:00+08:00',
+                ],
+            ],
+        ])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'invalid')
+        ->assertJsonPath('results.1.status', 'not_eligible');
+
+    $this->assertDatabaseCount('checkins', 0);
+});
+
+test('check-in scanner is hidden from other organizations', function () {
+    ['event' => $event] = makeRegistrationEvent();
+    $otherOrganization = Organization::factory()->create();
+    $otherOwner = User::factory()->for($otherOrganization)->state([
+        'organization_role' => 'owner',
+        'organization_permissions' => Organization::PERMISSIONS,
+    ])->create();
+
+    $this->actingAs($otherOwner)
+        ->get(route('events.attendees.check-in.index', $event->id))
+        ->assertNotFound();
+
+    $this->actingAs($otherOwner)
+        ->get(route('events.attendees.roster', $event->id))
+        ->assertNotFound();
 });
 
 test('organizers cannot mark waitlisted attendees as attended', function () {

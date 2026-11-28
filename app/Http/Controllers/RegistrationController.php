@@ -7,6 +7,10 @@ use App\Models\Event;
 use App\Models\Registration;
 use App\Services\EventRegistrationService;
 use App\Services\TicketOrderService;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +18,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class RegistrationController extends Controller
 {
@@ -83,6 +88,10 @@ class RegistrationController extends Controller
                 'name' => $registration->name,
                 'status' => $registration->status,
                 'registered_at' => $registration->registered_at?->toIso8601String(),
+                'qr_code_url' => route('registrations.qr', [
+                    'registration' => $registration->id,
+                    'token' => $token,
+                ]),
                 'ticket_order' => $ticketOrder === null ? null : [
                     'order_number' => $ticketOrder->order_number,
                     'ticket_name' => $ticketOrder->ticket_name,
@@ -133,6 +142,27 @@ class RegistrationController extends Controller
                     ])
                     ->all(),
             ],
+        ]);
+    }
+
+    public function ticketQr(Registration $registration, string $token): SymfonyResponse
+    {
+        abort_unless(
+            $registration->management_token_hash !== null
+                && hash_equals(
+                    $registration->management_token_hash,
+                    hash('sha256', $token),
+                ),
+            404,
+        );
+
+        $renderer = new ImageRenderer(new RendererStyle(320, 4), new SvgImageBackEnd);
+        $svg = (new Writer($renderer))->writeString($registration->qr_token);
+
+        return response($svg, headers: [
+            'Cache-Control' => 'private, no-store',
+            'Content-Type' => 'image/svg+xml; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

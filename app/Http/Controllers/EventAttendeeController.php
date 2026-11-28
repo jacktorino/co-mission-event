@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\AttendeeCommunication;
-use App\Models\Checkin;
 use App\Models\Event;
 use App\Models\Registration;
 use App\Models\User;
 use App\Services\EventAttendeeImportService;
+use App\Services\EventCheckinService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,6 +54,7 @@ class EventAttendeeController extends Controller
                 'id' => $event->id,
                 'title' => $event->title,
             ],
+            'checkInUrl' => route('events.attendees.check-in.index', $event),
             'attendees' => $attendees,
             'statusCounts' => $event->registrations()
                 ->selectRaw('status, count(*) as aggregate')
@@ -110,6 +111,7 @@ class EventAttendeeController extends Controller
         Request $request,
         Event $event,
         Registration $registration,
+        EventCheckinService $checkins,
     ): RedirectResponse {
         $this->ensureEventIsManageable($request, $event);
         abort_unless($registration->event_id === $event->id, 404);
@@ -117,48 +119,7 @@ class EventAttendeeController extends Controller
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
 
-        DB::transaction(function () use ($event, $registration, $actor): void {
-            $lockedRegistration = $event->registrations()
-                ->lockForUpdate()
-                ->findOrFail($registration->id);
-
-            if ($lockedRegistration->status !== 'confirmed') {
-                throw ValidationException::withMessages([
-                    'attendee' => 'Only confirmed attendees can be marked as attended.',
-                ]);
-            }
-
-            if (
-                $event->ticketTypes()->where('is_active', true)->where('price_cents', '>', 0)->exists()
-                && ! $lockedRegistration->ticketOrders()->where('status', 'paid')->exists()
-            ) {
-                throw ValidationException::withMessages([
-                    'attendee' => 'A verified ticket order is required before checking in.',
-                ]);
-            }
-
-            if ($lockedRegistration->checked_in_at !== null) {
-                return;
-            }
-
-            $checkedInAt = now();
-            $lockedRegistration->forceFill(['checked_in_at' => $checkedInAt])->save();
-            $checkin = $lockedRegistration->checkin()->first();
-
-            if ($checkin instanceof Checkin) {
-                $checkin->update([
-                    'scanned_by' => $actor->id,
-                    'scanned_at' => $checkedInAt,
-                ]);
-
-                return;
-            }
-
-            $lockedRegistration->checkin()->create([
-                'scanned_by' => $actor->id,
-                'scanned_at' => $checkedInAt,
-            ]);
-        });
+        $checkins->checkIn($event, $registration, $actor, 'Manual check-in', 'manual');
 
         return back()->with('success', 'Attendee marked as attended.');
     }
@@ -223,6 +184,7 @@ class EventAttendeeController extends Controller
         $this->ensureEventIsManageable($request, $event);
         $filters = $this->filters($request);
         $query = $this->attendeesQuery($event, $filters);
+        $query->with('checkin:id,registration_id,entry_point,method,scanned_at');
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'wb');
@@ -243,6 +205,8 @@ class EventAttendeeController extends Controller
                     'Registered at',
                     'Attendance status',
                     'Checked in at',
+                    'Entry point',
+                    'Check-in method',
                     'Custom answers',
                 ]);
 
@@ -256,6 +220,8 @@ class EventAttendeeController extends Controller
                         $registration->registered_at?->toIso8601String() ?? '',
                         $registration->checked_in_at === null ? 'Not attended' : 'Attended',
                         $registration->checked_in_at?->toIso8601String() ?? '',
+                        $registration->checkin?->entry_point ?? '',
+                        $registration->checkin?->method ?? '',
                         $answers,
                     ]);
                 }

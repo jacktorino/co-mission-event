@@ -4,6 +4,7 @@
 use App\Http\Controllers\AttendeeCommunicationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EventAttendeeController;
+use App\Http\Controllers\EventCheckinController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\OrganizationAnalyticsController;
@@ -24,6 +25,10 @@ Route::post('/events/{event:slug}/registrations', [RegistrationController::class
     ->name('events.registrations.store');
 Route::get('/registrations/{registration}/{token}', [RegistrationController::class, 'show'])
     ->name('registrations.show');
+Route::get('/registrations/{registration}/{token}/ticket-qr', [
+    RegistrationController::class,
+    'ticketQr',
+])->name('registrations.qr');
 Route::post('/events/{event}/registrations/{registration}/{token}/cancel', [
     RegistrationController::class,
     'cancel',
@@ -68,6 +73,14 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
                 ->name('export');
             Route::post('/import', [EventAttendeeController::class, 'import'])
                 ->name('import');
+            Route::get('/check-in', [EventCheckinController::class, 'index'])
+                ->name('check-in.index');
+            Route::get('/check-in/roster', [EventCheckinController::class, 'roster'])
+                ->middleware('throttle:60,1')
+                ->name('roster');
+            Route::post('/check-in/sync', [EventCheckinController::class, 'sync'])
+                ->middleware('throttle:60,1')
+                ->name('sync');
             Route::get('/{registration}', [EventAttendeeController::class, 'show'])
                 ->name('show');
             Route::post('/{registration}/check-in', [EventAttendeeController::class, 'checkIn'])
