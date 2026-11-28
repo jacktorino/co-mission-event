@@ -69,6 +69,7 @@ class StoreEventRequest extends FormRequest
             'description' => [
                 'nullable',
                 'string',
+                'max:10000',
             ],
 
             'venue' => [
@@ -92,6 +93,35 @@ class StoreEventRequest extends FormRequest
                 'nullable',
                 'integer',
                 'min:1',
+            ],
+
+            'timezone' => [
+                'nullable',
+                'timezone',
+            ],
+
+            'visibility' => [
+                'nullable',
+                Rule::in(['public', 'private']),
+            ],
+
+            'banner' => [
+                'nullable',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:5120',
+            ],
+
+            'gallery' => [
+                'nullable',
+                'array',
+                'max:10',
+            ],
+
+            'gallery.*' => [
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:5120',
             ],
 
             'template_data' => [

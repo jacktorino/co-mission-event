@@ -26,7 +26,7 @@ const mainNavItems: NavItem[] = [
         icon: House,
     },
     {
-        title: 'My Events',
+        title: 'Event Management',
         href: '/my-events',
         icon: CalendarDays,
     },

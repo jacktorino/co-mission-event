@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
+Route::get('/events/{event:slug}', [EventController::class, 'show'])
+    ->name('events.show');
+
 Route::middleware(['auth', 'verified', 'organization.setup'])->group(function () {
     // Organizer Home – category selection screen
     Route::get('/dashboard', [DashboardController::class, 'index'])
@@ -26,6 +29,24 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
     Route::post('/events', [EventController::class, 'store'])
         ->middleware('organization.permission:manage_events')
         ->name('events.store');
+    Route::get('/events/{event}/edit', [EventController::class, 'edit'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.edit');
+    Route::put('/events/{event}', [EventController::class, 'update'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.update');
+    Route::post('/events/{event}/duplicate', [EventController::class, 'duplicate'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.duplicate');
+    Route::post('/events/{event}/publish', [EventController::class, 'publish'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.publish');
+    Route::post('/events/{event}/draft', [EventController::class, 'draft'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.draft');
+    Route::post('/events/{event}/archive', [EventController::class, 'archive'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.archive');
 
     Route::prefix('organization')->name('organization.')->group(function () {
         Route::get('/', [OrganizationController::class, 'index'])

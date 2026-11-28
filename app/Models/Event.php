@@ -17,10 +17,19 @@ use Illuminate\Support\Carbon;
  * @property int $organizer_id
  * @property int|null $organization_id
  * @property int $event_type_id
+ * @property string|null $custom_type
  * @property string $title
  * @property string $slug
+ * @property string|null $description
+ * @property string|null $venue
  * @property string $status
  * @property Carbon $starts_at
+ * @property Carbon|null $ends_at
+ * @property int|null $capacity
+ * @property string $timezone
+ * @property string $visibility
+ * @property string|null $banner_path
+ * @property array<int, string>|null $gallery_paths
  * @property-read Organization|null $organization
  * @property-read Collection<int, Registration> $registrations
  */
@@ -36,6 +45,10 @@ use Illuminate\Support\Carbon;
     'starts_at',
     'ends_at',
     'capacity',
+    'timezone',
+    'visibility',
+    'banner_path',
+    'gallery_paths',
     'status',
     'template_data',
 ])]
@@ -51,6 +64,7 @@ class Event extends Model
             'ends_at' => 'datetime',
             'reminder_sent_at' => 'datetime',
             'template_data' => 'array',
+            'gallery_paths' => 'array',
         ];
     }
 

@@ -1,151 +1,468 @@
-import { useState } from 'react';
-import { Head } from '@inertiajs/react';
-import { CalendarDays, FileText } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Head, Link, router } from '@inertiajs/react';
+import {
+    Archive,
+    CalendarDays,
+    Copy,
+    ExternalLink,
+    FileText,
+    Pencil,
+    Send,
+} from 'lucide-react';
+import {
+    archive as archiveEvent,
+    draft as draftEvent,
+    duplicate as duplicateEvent,
+    edit as editEvent,
+    publish as publishEvent,
+} from '@/actions/App/Http/Controllers/EventController';
+import { EventCountdown } from '@/components/event-countdown';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { myEvents as myEventsRoute } from '@/routes';
 
 type EventItem = {
     id: number;
+    slug: string;
     title: string;
-    status: string;
+    description: string | null;
+    status: 'draft' | 'published' | 'archived';
     starts_at: string;
+    ends_at: string | null;
+    timezone: string;
+    venue: string | null;
+    capacity: number | null;
+    visibility: 'public' | 'private';
     custom_type: string | null;
-    type: {
-        name: string;
-        category: {
-            name: string;
-            color: string;
-        } | null;
-    } | null;
+    event_type: string | null;
+    category_color: string | null;
+    banner_url: string | null;
+    gallery_urls: string[];
+    public_url: string;
 };
 
 type PaginatedEvents = {
     data: EventItem[];
+    total: number;
+    links: Array<{
+        url: string | null;
+        label: string;
+        active: boolean;
+    }>;
 };
 
-export default function MyEvents({ events }: { events: PaginatedEvents }) {
-    const [activeFilter, setActiveFilter] = useState<'all' | 'draft'>('all');
-    const draftCount = events.data.filter(
-        (event) => event.status.toLowerCase() === 'draft',
-    ).length;
-    const visibleEvents =
-        activeFilter === 'draft'
-            ? events.data.filter(
-                  (event) => event.status.toLowerCase() === 'draft',
-              )
-            : events.data;
+type EventStatus = 'all' | 'draft' | 'published' | 'archived';
+
+function formatEventDate(value: string, timezone: string): string {
+    return new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: timezone,
+    }).format(new Date(value));
+}
+
+function StatusBadge({ status }: { status: EventItem['status'] }) {
+    return (
+        <span
+            className={cn(
+                'rounded-full px-2.5 py-1 text-xs font-medium capitalize',
+                status === 'published' &&
+                    'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200',
+                status === 'draft' &&
+                    'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
+                status === 'archived' && 'bg-muted text-muted-foreground',
+            )}
+        >
+            {status}
+        </span>
+    );
+}
+
+export default function MyEvents({
+    events,
+    statusCounts,
+    activeStatus,
+    canManageEvents,
+}: {
+    events: PaginatedEvents;
+    statusCounts: Record<string, number>;
+    activeStatus: EventStatus;
+    canManageEvents: boolean;
+}) {
+    const allCount = Object.values(statusCounts).reduce(
+        (total, count) => total + count,
+        0,
+    );
+    const filters: Array<{ value: EventStatus; label: string; count: number }> =
+        [
+            { value: 'all', label: 'All events', count: allCount },
+            {
+                value: 'draft',
+                label: 'Drafts',
+                count: statusCounts.draft ?? 0,
+            },
+            {
+                value: 'published',
+                label: 'Published',
+                count: statusCounts.published ?? 0,
+            },
+            {
+                value: 'archived',
+                label: 'Archived',
+                count: statusCounts.archived ?? 0,
+            },
+        ];
 
     return (
         <>
-            <Head title="My events" />
+            <Head title="Event Management" />
             <div className="flex min-h-[calc(100svh-5rem)] w-full flex-col md:flex-row">
-                <aside className="w-full shrink-0 border-b border-green-100 bg-green-50/40 px-4 py-6 md:w-48 md:border-r md:border-b-0 md:py-8 dark:border-zinc-800 dark:bg-zinc-950/40">
+                <aside className="w-full shrink-0 border-b border-green-100 bg-green-50/40 px-4 py-6 md:w-52 md:border-r md:border-b-0 md:py-8 dark:border-zinc-800 dark:bg-zinc-950/40">
                     <h2 className="mb-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                        Event list
+                        Event Management
                     </h2>
                     <nav
-                        aria-label="My events"
+                        aria-label="Event filters"
                         className="flex gap-1 overflow-x-auto md:flex-col"
                     >
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            aria-pressed={activeFilter === 'all'}
-                            onClick={() => setActiveFilter('all')}
-                            className={cn(
-                                'w-full justify-start',
-                                activeFilter === 'all' &&
-                                    'bg-green-100 text-green-900 hover:bg-green-100 dark:bg-green-950 dark:text-green-100 dark:hover:bg-green-950',
-                            )}
-                        >
-                            <CalendarDays className="size-4 shrink-0" />
-                            <span>All events</span>
-                            <span className="ml-auto text-xs text-muted-foreground">
-                                {events.data.length}
-                            </span>
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            aria-pressed={activeFilter === 'draft'}
-                            onClick={() => setActiveFilter('draft')}
-                            className={cn(
-                                'w-full justify-start',
-                                activeFilter === 'draft' &&
-                                    'bg-green-100 text-green-900 hover:bg-green-100 dark:bg-green-950 dark:text-green-100 dark:hover:bg-green-950',
-                            )}
-                        >
-                            <FileText className="size-4 shrink-0" />
-                            <span>Drafts</span>
-                            <span className="ml-auto text-xs text-muted-foreground">
-                                {draftCount}
-                            </span>
-                        </Button>
+                        {filters.map((filter) => (
+                            <Button
+                                key={filter.value}
+                                asChild
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className={cn(
+                                    'w-full justify-start',
+                                    activeStatus === filter.value &&
+                                        'bg-green-100 text-green-900 hover:bg-green-100 dark:bg-green-950 dark:text-green-100 dark:hover:bg-green-950',
+                                )}
+                            >
+                                <Link
+                                    href={myEventsRoute({
+                                        query: {
+                                            status:
+                                                filter.value === 'all'
+                                                    ? undefined
+                                                    : filter.value,
+                                        },
+                                    })}
+                                    aria-current={
+                                        activeStatus === filter.value
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    {filter.value === 'draft' ? (
+                                        <FileText className="size-4 shrink-0" />
+                                    ) : (
+                                        <CalendarDays className="size-4 shrink-0" />
+                                    )}
+                                    <span>{filter.label}</span>
+                                    <span className="ml-auto text-xs text-muted-foreground">
+                                        {filter.count}
+                                    </span>
+                                </Link>
+                            </Button>
+                        ))}
                     </nav>
                 </aside>
 
-                <main className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-16">
-                    <header>
-                        <h1 className="text-3xl font-bold tracking-tight">
-                            My events
-                        </h1>
-                        <p className="mt-1 text-muted-foreground">
-                            Review and manage your saved events.
-                        </p>
+                <main className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-12">
+                    <header className="flex flex-wrap items-end justify-between gap-4">
+                        <div>
+                            <h1 className="text-3xl font-bold tracking-tight">
+                                Event Management
+                            </h1>
+                            <p className="mt-1 text-muted-foreground">
+                                Create, publish, and manage your events.
+                            </p>
+                        </div>
+                        {canManageEvents && (
+                            <Button asChild>
+                                <Link href="/dashboard">Create event</Link>
+                            </Button>
+                        )}
                     </header>
 
-                    <section aria-label="Events" className="mt-8 min-w-0">
-                        {visibleEvents.length === 0 ? (
+                    <section
+                        aria-label="Events"
+                        className="mt-8 min-w-0 space-y-4"
+                    >
+                        {events.data.length === 0 ? (
                             <div className="rounded-xl border border-dashed p-10 text-center">
                                 <p className="font-medium">
-                                    {activeFilter === 'draft'
-                                        ? 'No drafts found'
-                                        : 'No events yet'}
+                                    {activeStatus === 'all'
+                                        ? 'No events yet'
+                                        : `No ${activeStatus} events`}
                                 </p>
                                 <p className="mt-1 text-sm text-muted-foreground">
-                                    {activeFilter === 'draft'
-                                        ? 'Your saved drafts will appear here.'
-                                        : 'Your events will appear here.'}
+                                    {activeStatus === 'all'
+                                        ? 'Create an event to start managing your event details, media, and visibility.'
+                                        : `There are no ${activeStatus} events to display.`}
                                 </p>
                             </div>
                         ) : (
-                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                                {visibleEvents.map((event) => (
-                                    <article
-                                        key={event.id}
-                                        className="rounded-xl border p-5 shadow-sm"
-                                        style={{
-                                            borderTopColor:
-                                                event.type?.category?.color ??
-                                                '#94a3b8',
-                                            borderTopWidth: 4,
-                                        }}
-                                    >
-                                        <div className="flex items-start justify-between gap-3">
-                                            <h2 className="font-semibold">
-                                                {event.title}
-                                            </h2>
-                                            <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 capitalize">
-                                                {event.status}
-                                            </span>
-                                        </div>
-                                        <p className="mt-2 text-sm text-muted-foreground">
-                                            {event.custom_type ??
-                                                event.type?.name ??
-                                                'Event'}
-                                        </p>
-                                        {event.starts_at && (
-                                            <p className="mt-3 text-sm">
-                                                {new Date(
-                                                    event.starts_at,
-                                                ).toLocaleString()}
-                                            </p>
+                            events.data.map((event) => (
+                                <article
+                                    key={event.id}
+                                    className="overflow-hidden rounded-xl border shadow-sm"
+                                    style={{
+                                        borderLeftColor:
+                                            event.category_color ?? '#94a3b8',
+                                        borderLeftWidth: 4,
+                                    }}
+                                >
+                                    <div className="grid md:grid-cols-[12rem_minmax(0,1fr)]">
+                                        {event.banner_url ? (
+                                            <img
+                                                src={event.banner_url}
+                                                alt={`${event.title} banner`}
+                                                className="h-44 w-full object-cover md:h-full"
+                                            />
+                                        ) : (
+                                            <div className="flex min-h-32 items-center justify-center bg-muted text-sm text-muted-foreground">
+                                                No banner
+                                            </div>
                                         )}
-                                    </article>
-                                ))}
-                            </div>
+                                        <div className="min-w-0 space-y-4 p-5">
+                                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <h2 className="truncate text-lg font-semibold">
+                                                        {event.title}
+                                                    </h2>
+                                                    <p className="mt-1 text-sm text-muted-foreground">
+                                                        {event.custom_type ??
+                                                            event.event_type ??
+                                                            'Event'}
+                                                    </p>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <StatusBadge
+                                                        status={event.status}
+                                                    />
+                                                    <span className="rounded-full border px-2.5 py-1 text-xs capitalize">
+                                                        {event.visibility}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+                                                <span>
+                                                    {formatEventDate(
+                                                        event.starts_at,
+                                                        event.timezone,
+                                                    )}{' '}
+                                                    ({event.timezone})
+                                                </span>
+                                                {event.venue && (
+                                                    <span>{event.venue}</span>
+                                                )}
+                                                {event.capacity && (
+                                                    <span>
+                                                        Capacity:{' '}
+                                                        {event.capacity}
+                                                    </span>
+                                                )}
+                                                {event.gallery_urls.length >
+                                                    0 && (
+                                                    <span>
+                                                        {
+                                                            event.gallery_urls
+                                                                .length
+                                                        }{' '}
+                                                        gallery images
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {event.status !== 'archived' && (
+                                                <EventCountdown
+                                                    startsAt={event.starts_at}
+                                                    endsAt={event.ends_at}
+                                                    className="rounded-lg bg-green-50 px-3 py-2 dark:bg-green-950/40"
+                                                />
+                                            )}
+
+                                            {event.description && (
+                                                <p className="line-clamp-2 text-sm text-muted-foreground">
+                                                    {event.description}
+                                                </p>
+                                            )}
+
+                                            <div className="flex flex-wrap gap-2 border-t pt-4">
+                                                {canManageEvents && (
+                                                    <>
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            variant="outline"
+                                                        >
+                                                            <Link
+                                                                href={editEvent.url(
+                                                                    event.id,
+                                                                )}
+                                                            >
+                                                                <Pencil className="size-4" />
+                                                                Edit
+                                                            </Link>
+                                                        </Button>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            onClick={() =>
+                                                                router.post(
+                                                                    duplicateEvent.url(
+                                                                        event.id,
+                                                                    ),
+                                                                    {},
+                                                                    {
+                                                                        preserveScroll: true,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            <Copy className="size-4" />
+                                                            Duplicate
+                                                        </Button>
+                                                        {event.status !==
+                                                            'draft' && (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() =>
+                                                                    router.post(
+                                                                        draftEvent.url(
+                                                                            event.id,
+                                                                        ),
+                                                                        {},
+                                                                        {
+                                                                            preserveScroll: true,
+                                                                        },
+                                                                    )
+                                                                }
+                                                            >
+                                                                <FileText className="size-4" />
+                                                                {event.status ===
+                                                                'archived'
+                                                                    ? 'Restore as draft'
+                                                                    : 'Make draft'}
+                                                            </Button>
+                                                        )}
+                                                        {event.status ===
+                                                            'draft' && (
+                                                            <Button
+                                                                size="sm"
+                                                                onClick={() =>
+                                                                    router.post(
+                                                                        publishEvent.url(
+                                                                            event.id,
+                                                                        ),
+                                                                        {},
+                                                                        {
+                                                                            preserveScroll: true,
+                                                                        },
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Send className="size-4" />
+                                                                Publish
+                                                            </Button>
+                                                        )}
+                                                        {event.status !==
+                                                            'archived' && (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                onClick={() => {
+                                                                    if (
+                                                                        window.confirm(
+                                                                            `Archive "${event.title}"?`,
+                                                                        )
+                                                                    ) {
+                                                                        router.post(
+                                                                            archiveEvent.url(
+                                                                                event.id,
+                                                                            ),
+                                                                            {},
+                                                                            {
+                                                                                preserveScroll: true,
+                                                                            },
+                                                                        );
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <Archive className="size-4" />
+                                                                Archive
+                                                            </Button>
+                                                        )}
+                                                    </>
+                                                )}
+                                                {event.status === 'published' &&
+                                                    event.visibility ===
+                                                        'public' && (
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            variant="ghost"
+                                                        >
+                                                            <a
+                                                                href={
+                                                                    event.public_url
+                                                                }
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                            >
+                                                                <ExternalLink className="size-4" />
+                                                                View public page
+                                                            </a>
+                                                        </Button>
+                                                    )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </article>
+                            ))
+                        )}
+
+                        {events.links.length > 3 && (
+                            <nav
+                                aria-label="Event pages"
+                                className="flex flex-wrap justify-center gap-2 pt-4"
+                            >
+                                {events.links.map((link, index) => {
+                                    const label = link.label.includes(
+                                        'Previous',
+                                    )
+                                        ? 'Previous'
+                                        : link.label.includes('Next')
+                                          ? 'Next'
+                                          : link.label;
+
+                                    return link.url ? (
+                                        <Button
+                                            key={`${link.label}-${index}`}
+                                            asChild
+                                            size="sm"
+                                            variant={
+                                                link.active
+                                                    ? 'default'
+                                                    : 'outline'
+                                            }
+                                        >
+                                            <Link href={link.url}>{label}</Link>
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            key={`${link.label}-${index}`}
+                                            size="sm"
+                                            variant="outline"
+                                            disabled
+                                        >
+                                            {label}
+                                        </Button>
+                                    );
+                                })}
+                            </nav>
                         )}
                     </section>
                 </main>

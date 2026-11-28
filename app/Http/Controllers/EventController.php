@@ -3,24 +3,30 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreEventRequest;
+use App\Http\Requests\UpdateEventRequest;
 use App\Models\Event;
 use App\Models\EventType;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
 
 class EventController extends Controller
 {
     public function store(StoreEventRequest $request): RedirectResponse
     {
         $data = $request->validated();
-
         $isCustom = empty($data['event_type_id']);
 
         if ($isCustom) {
-            $eventType = EventType::where(
-                'category_id',
-                $data['category_id']
-            )
+            $eventType = EventType::query()
+                ->where('category_id', $data['category_id'])
                 ->where('template', 'general')
                 ->first();
 
@@ -38,10 +44,25 @@ class EventController extends Controller
 
         unset($data['category_id']);
 
+        $timezone = $data['timezone'] ?? 'UTC';
+        $data['timezone'] = $timezone;
+        $data['starts_at'] = Carbon::parse($data['starts_at'], $timezone)->utc();
+        $data['ends_at'] = filled($data['ends_at'] ?? null)
+            ? Carbon::parse($data['ends_at'], $timezone)->utc()
+            : null;
         $data['organizer_id'] = $request->user()->id;
         $data['organization_id'] = $request->user()->organization_id;
-        $data['slug'] = Str::slug($data['title']).'-'.Str::lower(Str::random(6));
+        $data['slug'] = $this->uniqueSlug($data['title']);
         $data['status'] = 'draft';
+        $data['visibility'] = $data['visibility'] ?? 'public';
+        $data['banner_path'] = $this->storeOptionalImage(
+            $request->file('banner'),
+            'events/banners',
+        );
+        $data['gallery_paths'] = $this->storeGallery(
+            $request->file('gallery'),
+        );
+        unset($data['banner'], $data['gallery']);
 
         $event = Event::create($data);
 
@@ -49,5 +70,227 @@ class EventController extends Controller
             'success' => 'Event created successfully.',
             'createdEventId' => $event->id,
         ]);
+    }
+
+    public function edit(Request $request, Event $event): Response
+    {
+        $this->ensureEventBelongsToOrganization($request->user(), $event);
+        $event->load('type.category');
+
+        return Inertia::render('events/edit', [
+            'event' => [
+                'id' => $event->id,
+                'slug' => $event->slug,
+                'title' => $event->title,
+                'description' => $event->description,
+                'venue' => $event->venue,
+                'starts_at' => $event->starts_at
+                    ->copy()
+                    ->setTimezone($event->timezone)
+                    ->format('Y-m-d\TH:i'),
+                'ends_at' => $event->ends_at?->copy()
+                    ->setTimezone($event->timezone)
+                    ->format('Y-m-d\TH:i'),
+                'capacity' => $event->capacity,
+                'timezone' => $event->timezone,
+                'visibility' => $event->visibility,
+                'status' => $event->status,
+                'event_type' => $event->custom_type ?? $event->type?->name,
+                'banner_url' => $event->banner_path
+                    ? Storage::disk('public')->url($event->banner_path)
+                    : null,
+                'gallery_urls' => collect($event->gallery_paths ?? [])
+                    ->map(fn (string $path): string => Storage::disk('public')->url($path))
+                    ->all(),
+            ],
+        ]);
+    }
+
+    public function update(UpdateEventRequest $request, Event $event): RedirectResponse
+    {
+        $this->ensureEventBelongsToOrganization($request->user(), $event);
+
+        $data = $request->validated();
+        $removeBanner = (bool) ($data['remove_banner'] ?? false);
+        $removeGallery = (bool) ($data['remove_gallery'] ?? false);
+        unset($data['remove_banner'], $data['remove_gallery'], $data['banner'], $data['gallery']);
+
+        $timezone = $data['timezone'];
+        $data['starts_at'] = Carbon::parse($data['starts_at'], $timezone)->utc();
+        $data['ends_at'] = filled($data['ends_at'] ?? null)
+            ? Carbon::parse($data['ends_at'], $timezone)->utc()
+            : null;
+
+        $oldBannerPath = $event->banner_path;
+        $oldGalleryPaths = $event->gallery_paths ?? [];
+        $newBanner = $request->file('banner');
+        $newGallery = $request->file('gallery');
+
+        if ($newBanner instanceof UploadedFile) {
+            $data['banner_path'] = $this->storeOptionalImage($newBanner, 'events/banners');
+        } elseif ($removeBanner) {
+            $data['banner_path'] = null;
+        }
+
+        if (is_array($newGallery) && $newGallery !== []) {
+            $data['gallery_paths'] = $this->storeGallery($newGallery);
+        } elseif ($removeGallery) {
+            $data['gallery_paths'] = [];
+        }
+
+        $event->update($data);
+
+        if ($oldBannerPath !== null && $event->banner_path !== $oldBannerPath) {
+            Storage::disk('public')->delete($oldBannerPath);
+        }
+
+        if ($oldGalleryPaths !== $event->gallery_paths) {
+            Storage::disk('public')->delete($oldGalleryPaths);
+        }
+
+        return redirect()->route('my-events')->with('success', 'Event updated successfully.');
+    }
+
+    public function duplicate(Request $request, Event $event): RedirectResponse
+    {
+        $this->ensureEventBelongsToOrganization($request->user(), $event);
+
+        $duplicate = $event->replicate();
+        $duplicate->title = 'Copy of '.Str::limit($event->title, 240, '');
+        $duplicate->slug = $this->uniqueSlug($duplicate->title);
+        $duplicate->status = 'draft';
+        $duplicate->banner_path = $this->copyMedia($event->banner_path);
+        $duplicate->gallery_paths = collect($event->gallery_paths ?? [])
+            ->map(fn (string $path): string => $this->copyMedia($path))
+            ->all();
+        $duplicate->save();
+
+        return redirect()->route('my-events')->with('success', 'Event duplicated as a draft.');
+    }
+
+    public function publish(Request $request, Event $event): RedirectResponse
+    {
+        return $this->setStatus($request, $event, 'published');
+    }
+
+    public function draft(Request $request, Event $event): RedirectResponse
+    {
+        return $this->setStatus($request, $event, 'draft');
+    }
+
+    public function archive(Request $request, Event $event): RedirectResponse
+    {
+        return $this->setStatus($request, $event, 'archived');
+    }
+
+    public function show(Event $event): Response
+    {
+        abort_unless(
+            $event->status === 'published' && $event->visibility === 'public',
+            404,
+        );
+
+        $event->load(['organization', 'type.category']);
+
+        return Inertia::render('events/show', [
+            'event' => [
+                'title' => $event->title,
+                'organization_name' => $event->organization?->name,
+                'description' => $event->description,
+                'venue' => $event->venue,
+                'starts_at' => $event->starts_at->toIso8601String(),
+                'ends_at' => $event->ends_at?->toIso8601String(),
+                'timezone' => $event->timezone,
+                'capacity' => $event->capacity,
+                'event_type' => $event->custom_type ?? $event->type?->name,
+                'category' => $event->type?->category?->name,
+                'banner_url' => $event->banner_path
+                    ? Storage::disk('public')->url($event->banner_path)
+                    : null,
+                'gallery_urls' => collect($event->gallery_paths ?? [])
+                    ->map(fn (string $path): string => Storage::disk('public')->url($path))
+                    ->all(),
+            ],
+        ]);
+    }
+
+    private function setStatus(Request $request, Event $event, string $status): RedirectResponse
+    {
+        $this->ensureEventBelongsToOrganization($request->user(), $event);
+        $event->update(['status' => $status]);
+
+        return redirect()->route('my-events')->with('success', "Event {$status}.");
+    }
+
+    private function ensureEventBelongsToOrganization(User $user, Event $event): void
+    {
+        abort_unless($event->organization_id === $user->organization_id, 404);
+    }
+
+    private function uniqueSlug(string $title): string
+    {
+        do {
+            $slug = Str::slug($title).'-'.Str::lower(Str::random(6));
+        } while (Event::withTrashed()->where('slug', $slug)->exists());
+
+        return $slug;
+    }
+
+    private function storeOptionalImage(?UploadedFile $image, string $directory): ?string
+    {
+        return $image === null ? null : $this->storeImage($image, $directory);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function storeGallery(mixed $images): array
+    {
+        if ($images === null) {
+            return [];
+        }
+
+        if (! is_array($images)) {
+            throw new RuntimeException('The event gallery upload was not an array.');
+        }
+
+        $paths = [];
+
+        foreach ($images as $image) {
+            if (! $image instanceof UploadedFile) {
+                throw new RuntimeException('The event gallery contains an invalid upload.');
+            }
+
+            $paths[] = $this->storeImage($image, 'events/gallery');
+        }
+
+        return $paths;
+    }
+
+    private function storeImage(UploadedFile $image, string $directory): string
+    {
+        $path = $image->storePublicly($directory, 'public');
+
+        if (! is_string($path)) {
+            throw new RuntimeException('Unable to store event media.');
+        }
+
+        return $path;
+    }
+
+    private function copyMedia(?string $path): ?string
+    {
+        if ($path === null) {
+            return null;
+        }
+
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        $copyPath = 'events/duplicates/'.Str::uuid().($extension !== '' ? '.'.$extension : '');
+
+        if (! Storage::disk('public')->copy($path, $copyPath)) {
+            throw new RuntimeException('Unable to copy event media.');
+        }
+
+        return $copyPath;
     }
 }

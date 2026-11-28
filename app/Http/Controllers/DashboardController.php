@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\EventCategory;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -58,13 +60,57 @@ class DashboardController extends Controller
      * My Events page.
      * Displays events created by the logged-in organizer.
      */
-    public function myEvents(): Response
+    public function myEvents(Request $request): Response
     {
+        $user = $request->user();
+        $organizationId = $user->organization_id;
+        $requestedStatus = $request->query('status');
+        $activeStatus = is_string($requestedStatus)
+            && in_array($requestedStatus, ['draft', 'published', 'archived'], true)
+                ? $requestedStatus
+                : 'all';
+        $events = Event::query()
+            ->with(['type.category'])
+            ->where('organization_id', $organizationId);
+
+        if ($activeStatus !== 'all') {
+            $events->where('status', $activeStatus);
+        }
+
         return Inertia::render('my-events', [
-            'events' => Event::with(['type.category'])
-                ->where('organization_id', auth()->user()->organization_id)
+            'events' => $events
                 ->latest()
-                ->paginate(10),
+                ->paginate(12)
+                ->through(fn (Event $event): array => [
+                    'id' => $event->id,
+                    'slug' => $event->slug,
+                    'title' => $event->title,
+                    'description' => $event->description,
+                    'status' => $event->status,
+                    'starts_at' => $event->starts_at->toIso8601String(),
+                    'ends_at' => $event->ends_at?->toIso8601String(),
+                    'timezone' => $event->timezone,
+                    'venue' => $event->venue,
+                    'capacity' => $event->capacity,
+                    'visibility' => $event->visibility,
+                    'custom_type' => $event->custom_type,
+                    'event_type' => $event->type?->name,
+                    'category_color' => $event->type?->category?->color,
+                    'banner_url' => $event->banner_path
+                        ? Storage::disk('public')->url($event->banner_path)
+                        : null,
+                    'gallery_urls' => collect($event->gallery_paths ?? [])
+                        ->map(fn (string $path): string => Storage::disk('public')->url($path))
+                        ->all(),
+                    'public_url' => route('events.show', $event->slug),
+                ]),
+            'statusCounts' => Event::query()
+                ->where('organization_id', $organizationId)
+                ->selectRaw('status, count(*) as aggregate')
+                ->groupBy('status')
+                ->pluck('aggregate', 'status'),
+            'activeStatus' => $activeStatus,
+            'canManageEvents' => $user->hasOrganizationPermission('manage_events'),
         ]);
     }
 }
