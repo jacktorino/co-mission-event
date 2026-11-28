@@ -1,0 +1,66 @@
+import { Link } from '@inertiajs/react';
+import { CalendarDays, House } from 'lucide-react';
+
+import AppLogoIcon from '@/components/app-logo-icon';
+import { NavMain } from '@/components/nav-main';
+import { NavUser } from '@/components/nav-user';
+
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarHeader,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+} from '@/components/ui/sidebar';
+
+import { dashboard } from '@/routes';
+import type { NavItem } from '@/types';
+
+const mainNavItems: NavItem[] = [
+    {
+        title: 'Home',
+        href: dashboard(),
+        icon: House,
+    },
+    {
+        title: 'My Events',
+        href: '/my-events',
+        icon: CalendarDays,
+    },
+];
+
+export function AppSidebar() {
+    return (
+        <Sidebar
+            collapsible="none"
+            className="h-svh w-[88px] shrink-0 border-r border-green-100 bg-green-50/70 text-green-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 [&>[data-sidebar=sidebar]]:bg-green-50/70 dark:[&>[data-sidebar=sidebar]]:bg-zinc-950"
+        >
+            <SidebarHeader className="items-center px-2 py-5">
+                <SidebarMenu>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            size="default"
+                            asChild
+                            className="mx-auto h-11 w-11 flex-none justify-center rounded-xl text-green-700 hover:bg-green-100 dark:text-green-300 dark:hover:bg-zinc-800"
+                        >
+                            <Link href={dashboard()} prefetch aria-label="Home">
+                                <AppLogoIcon className="size-11 fill-current" />
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                </SidebarMenu>
+            </SidebarHeader>
+
+            {/* Main Navigation */}
+            <SidebarContent className="px-1 pt-3">
+                <NavMain items={mainNavItems} />
+            </SidebarContent>
+
+            <SidebarFooter className="mt-auto items-center px-2 pb-5">
+                <NavUser compact />
+            </SidebarFooter>
+        </Sidebar>
+    );
+}
