@@ -1,0 +1,1214 @@
+import { type FormEvent, useState } from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import {
+    approvePayment,
+    proof as paymentProof,
+    refund as refundOrder,
+    rejectPayment,
+    update as updateTicketing,
+} from '@/actions/App/Http/Controllers/TicketingController';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { myEvents } from '@/routes';
+
+type TicketDraft = {
+    id?: number;
+    name: string;
+    category: 'standard' | 'early_bird' | 'vip';
+    description: string;
+    price: string;
+    quantity_limit: string;
+    sales_starts_at: string;
+    sales_ends_at: string;
+    is_active: boolean;
+};
+
+type PromotionDraft = {
+    id?: number;
+    code: string;
+    discount_type: 'percentage' | 'fixed';
+    discount_value: string;
+    usage_limit: string;
+    starts_at: string;
+    ends_at: string;
+    is_active: boolean;
+};
+
+type TicketingFormData = {
+    tickets: TicketDraft[];
+    deleted_ticket_type_ids: number[];
+    promotions: PromotionDraft[];
+    deleted_promotion_ids: number[];
+    payment_instructions: string;
+    payment_qr: File | null;
+    remove_payment_qr: boolean;
+};
+
+type TicketOrderRecord = {
+    id: number;
+    order_number: string;
+    ticket_name: string;
+    ticket_category: string;
+    price_cents: number;
+    discount_cents: number;
+    total_cents: number;
+    currency: string;
+    promo_code: string | null;
+    status: string;
+    created_at: string | null;
+    attendee: {
+        name: string;
+        email: string;
+        registration_status: string;
+    };
+    payment: {
+        method: string;
+        reference_number: string | null;
+        status: string;
+        review_note: string | null;
+        reviewed_at: string | null;
+        refund_reference: string | null;
+        refunded_at: string | null;
+        proof_url: string;
+    } | null;
+    transactions: Array<{
+        kind: string;
+        status: string;
+        amount_cents: number;
+        reference: string | null;
+        note: string | null;
+        created_at: string | null;
+        actor_name: string;
+    }>;
+};
+
+type Pagination = {
+    data: TicketOrderRecord[];
+    links: Array<{ url: string | null; label: string; active: boolean }>;
+};
+
+type TicketTypeRecord = Omit<
+    TicketDraft,
+    'sales_starts_at' | 'sales_ends_at' | 'quantity_limit'
+> & {
+    id: number;
+    price_cents: number;
+    reserved_count: number;
+    orders_count: number;
+    quantity_limit: number | null;
+    sales_starts_at: string | null;
+    sales_ends_at: string | null;
+};
+
+type PromotionRecord = Omit<
+    PromotionDraft,
+    'starts_at' | 'ends_at' | 'usage_limit'
+> & {
+    id: number;
+    usage_limit: number | null;
+    starts_at: string | null;
+    ends_at: string | null;
+};
+
+function formatPrice(amountCents: number): string {
+    return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
+    }).format(amountCents / 100);
+}
+
+function formatDate(value: string | null): string {
+    if (value === null) {
+        return '—';
+    }
+
+    return new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    }).format(new Date(value));
+}
+
+function emptyTicket(): TicketDraft {
+    return {
+        name: '',
+        category: 'standard',
+        description: '',
+        price: '0.00',
+        quantity_limit: '',
+        sales_starts_at: '',
+        sales_ends_at: '',
+        is_active: true,
+    };
+}
+
+function emptyPromotion(): PromotionDraft {
+    return {
+        code: '',
+        discount_type: 'percentage',
+        discount_value: '10',
+        usage_limit: '',
+        starts_at: '',
+        ends_at: '',
+        is_active: true,
+    };
+}
+
+export default function EventTickets({
+    event,
+    ticketTypes,
+    promotions,
+    orders,
+    orderCounts,
+}: {
+    event: {
+        id: number;
+        title: string;
+        timezone: string;
+        payment_instructions: string | null;
+        payment_qr_url: string | null;
+    };
+    ticketTypes: TicketTypeRecord[];
+    promotions: PromotionRecord[];
+    orders: Pagination;
+    orderCounts: Record<string, number>;
+}) {
+    const form = useForm<TicketingFormData>({
+        tickets: ticketTypes.map(
+            ({
+                price_cents: _price_cents,
+                reserved_count: _reserved_count,
+                orders_count: _orders_count,
+                ...ticket
+            }) => ({
+                ...ticket,
+                price: ticket.price,
+                quantity_limit: ticket.quantity_limit?.toString() ?? '',
+                sales_starts_at: ticket.sales_starts_at ?? '',
+                sales_ends_at: ticket.sales_ends_at ?? '',
+            }),
+        ),
+        deleted_ticket_type_ids: [],
+        promotions: promotions.map((promotion) => ({
+            ...promotion,
+            discount_value: promotion.discount_value,
+            usage_limit: promotion.usage_limit?.toString() ?? '',
+            starts_at: promotion.starts_at ?? '',
+            ends_at: promotion.ends_at ?? '',
+        })),
+        deleted_promotion_ids: [],
+        payment_instructions: event.payment_instructions ?? '',
+        payment_qr: null,
+        remove_payment_qr: false,
+    });
+    const [refundDetails, setRefundDetails] = useState<
+        Record<number, { reference: string; note: string }>
+    >({});
+
+    const submit = (submission: FormEvent) => {
+        submission.preventDefault();
+        form.put(updateTicketing.url(event.id), { forceFormData: true });
+    };
+
+    function updateTicket<K extends keyof TicketDraft>(
+        index: number,
+        field: K,
+        value: TicketDraft[K],
+    ) {
+        form.setData((current) => ({
+            ...current,
+            tickets: current.tickets.map((ticket, ticketIndex) =>
+                ticketIndex === index ? { ...ticket, [field]: value } : ticket,
+            ),
+        }));
+    }
+
+    function removeTicket(index: number) {
+        const ticket = form.data.tickets[index];
+
+        form.setData((current) => ({
+            ...current,
+            tickets: current.tickets.filter(
+                (_, ticketIndex) => ticketIndex !== index,
+            ),
+            deleted_ticket_type_ids:
+                ticket?.id === undefined
+                    ? current.deleted_ticket_type_ids
+                    : [...current.deleted_ticket_type_ids, ticket.id],
+        }));
+    }
+
+    function updatePromotion<K extends keyof PromotionDraft>(
+        index: number,
+        field: K,
+        value: PromotionDraft[K],
+    ) {
+        form.setData((current) => ({
+            ...current,
+            promotions: current.promotions.map((promotion, promotionIndex) =>
+                promotionIndex === index
+                    ? { ...promotion, [field]: value }
+                    : promotion,
+            ),
+        }));
+    }
+
+    function removePromotion(index: number) {
+        const promotion = form.data.promotions[index];
+
+        form.setData((current) => ({
+            ...current,
+            promotions: current.promotions.filter(
+                (_, promotionIndex) => promotionIndex !== index,
+            ),
+            deleted_promotion_ids:
+                promotion?.id === undefined
+                    ? current.deleted_promotion_ids
+                    : [...current.deleted_promotion_ids, promotion.id],
+        }));
+    }
+
+    function postOrderAction(url: string) {
+        router.post(url, {}, { preserveScroll: true });
+    }
+
+    return (
+        <>
+            <Head title={`Tickets and payments - ${event.title}`} />
+            <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
+                <header className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-2">
+                        <Link
+                            href={myEvents()}
+                            className="text-sm text-muted-foreground hover:text-foreground"
+                        >
+                            Back to Event Management
+                        </Link>
+                        <div>
+                            <h1 className="text-3xl font-bold tracking-tight">
+                                Tickets and payments
+                            </h1>
+                            <p className="mt-1 text-muted-foreground">
+                                {event.title} · PHP · Manual payment
+                                verification
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-sm">
+                        <span className="rounded-full border px-3 py-1">
+                            Awaiting payment: {orderCounts.pending_payment ?? 0}
+                        </span>
+                        <span className="rounded-full border px-3 py-1">
+                            Paid: {orderCounts.paid ?? 0}
+                        </span>
+                        <span className="rounded-full border px-3 py-1">
+                            Refunded: {orderCounts.refunded ?? 0}
+                        </span>
+                    </div>
+                </header>
+
+                <form onSubmit={submit} className="space-y-6">
+                    <section className="space-y-5 rounded-xl border p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h2 className="text-xl font-semibold">
+                                    Ticket categories
+                                </h2>
+                                <p className="text-sm text-muted-foreground">
+                                    Set PHP prices, inventory limits, and sales
+                                    periods. Each registration orders one
+                                    ticket.
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                    form.setData('tickets', [
+                                        ...form.data.tickets,
+                                        emptyTicket(),
+                                    ])
+                                }
+                                disabled={form.data.tickets.length >= 20}
+                            >
+                                Add ticket type
+                            </Button>
+                        </div>
+                        {form.errors.tickets && (
+                            <p className="text-sm text-destructive">
+                                {form.errors.tickets}
+                            </p>
+                        )}
+                        {form.data.tickets.map((ticket, index) => (
+                            <fieldset
+                                key={ticket.id ?? `new-ticket-${index}`}
+                                className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+                            >
+                                <legend className="px-2 text-sm font-medium">
+                                    {ticket.name || `Ticket ${index + 1}`}
+                                </legend>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`ticket-name-${index}`}>
+                                        Name
+                                    </Label>
+                                    <Input
+                                        id={`ticket-name-${index}`}
+                                        value={ticket.name}
+                                        onChange={(change) =>
+                                            updateTicket(
+                                                index,
+                                                'name',
+                                                change.target.value,
+                                            )
+                                        }
+                                        maxLength={100}
+                                        required
+                                    />
+                                    {form.errors[`tickets.${index}.name`] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `tickets.${index}.name`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`ticket-category-${index}`}>
+                                        Category
+                                    </Label>
+                                    <select
+                                        id={`ticket-category-${index}`}
+                                        value={ticket.category}
+                                        onChange={(change) =>
+                                            updateTicket(
+                                                index,
+                                                'category',
+                                                change.target
+                                                    .value as TicketDraft['category'],
+                                            )
+                                        }
+                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                                    >
+                                        <option value="standard">
+                                            Standard
+                                        </option>
+                                        <option value="early_bird">
+                                            Early bird
+                                        </option>
+                                        <option value="vip">VIP</option>
+                                    </select>
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`ticket-price-${index}`}>
+                                        Price (PHP)
+                                    </Label>
+                                    <Input
+                                        id={`ticket-price-${index}`}
+                                        type="number"
+                                        min="0"
+                                        max="999999.99"
+                                        step="0.01"
+                                        value={ticket.price}
+                                        onChange={(change) =>
+                                            updateTicket(
+                                                index,
+                                                'price',
+                                                change.target.value,
+                                            )
+                                        }
+                                        required
+                                    />
+                                    {form.errors[`tickets.${index}.price`] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `tickets.${index}.price`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`ticket-quantity-${index}`}>
+                                        Ticket limit
+                                    </Label>
+                                    <Input
+                                        id={`ticket-quantity-${index}`}
+                                        type="number"
+                                        min="1"
+                                        value={ticket.quantity_limit}
+                                        onChange={(change) =>
+                                            updateTicket(
+                                                index,
+                                                'quantity_limit',
+                                                change.target.value,
+                                            )
+                                        }
+                                        placeholder="Unlimited"
+                                    />
+                                    {ticket.id !== undefined && (
+                                        <p className="text-xs text-muted-foreground">
+                                            {ticketTypes.find(
+                                                (record) =>
+                                                    record.id === ticket.id,
+                                            )?.reserved_count ?? 0}{' '}
+                                            pending or paid
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label
+                                        htmlFor={`ticket-description-${index}`}
+                                    >
+                                        Description
+                                    </Label>
+                                    <Input
+                                        id={`ticket-description-${index}`}
+                                        value={ticket.description}
+                                        onChange={(change) =>
+                                            updateTicket(
+                                                index,
+                                                'description',
+                                                change.target.value,
+                                            )
+                                        }
+                                        maxLength={255}
+                                    />
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`ticket-start-${index}`}>
+                                        Sales start ({event.timezone})
+                                    </Label>
+                                    <Input
+                                        id={`ticket-start-${index}`}
+                                        type="datetime-local"
+                                        value={ticket.sales_starts_at}
+                                        onChange={(change) =>
+                                            updateTicket(
+                                                index,
+                                                'sales_starts_at',
+                                                change.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`ticket-end-${index}`}>
+                                        Sales end ({event.timezone})
+                                    </Label>
+                                    <Input
+                                        id={`ticket-end-${index}`}
+                                        type="datetime-local"
+                                        value={ticket.sales_ends_at}
+                                        onChange={(change) =>
+                                            updateTicket(
+                                                index,
+                                                'sales_ends_at',
+                                                change.target.value,
+                                            )
+                                        }
+                                    />
+                                    {form.errors[
+                                        `tickets.${index}.sales_ends_at`
+                                    ] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `tickets.${index}.sales_ends_at`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+                                <label className="flex items-center gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={ticket.is_active}
+                                        onChange={(change) =>
+                                            updateTicket(
+                                                index,
+                                                'is_active',
+                                                change.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Available for sale
+                                </label>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="justify-self-start text-destructive"
+                                    onClick={() => removeTicket(index)}
+                                    disabled={
+                                        ticket.id !== undefined &&
+                                        (ticketTypes.find(
+                                            (record) => record.id === ticket.id,
+                                        )?.orders_count ?? 0) > 0
+                                    }
+                                    title="Tickets with order history cannot be deleted; deactivate them instead."
+                                >
+                                    Remove ticket type
+                                </Button>
+                            </fieldset>
+                        ))}
+                    </section>
+
+                    <section className="space-y-5 rounded-xl border p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h2 className="text-xl font-semibold">
+                                    Promo codes
+                                </h2>
+                                <p className="text-sm text-muted-foreground">
+                                    Configure percentage or fixed PHP discounts,
+                                    usage limits, and active dates.
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                    form.setData('promotions', [
+                                        ...form.data.promotions,
+                                        emptyPromotion(),
+                                    ])
+                                }
+                                disabled={form.data.promotions.length >= 20}
+                            >
+                                Add promo code
+                            </Button>
+                        </div>
+                        {form.errors.promotions && (
+                            <p className="text-sm text-destructive">
+                                {form.errors.promotions}
+                            </p>
+                        )}
+                        {form.data.promotions.map((promotion, index) => (
+                            <fieldset
+                                key={promotion.id ?? `new-promo-${index}`}
+                                className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+                            >
+                                <legend className="px-2 text-sm font-medium">
+                                    {promotion.code || `Promo ${index + 1}`}
+                                </legend>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`promo-code-${index}`}>
+                                        Code
+                                    </Label>
+                                    <Input
+                                        id={`promo-code-${index}`}
+                                        value={promotion.code}
+                                        onChange={(change) =>
+                                            updatePromotion(
+                                                index,
+                                                'code',
+                                                change.target.value.toUpperCase(),
+                                            )
+                                        }
+                                        maxLength={32}
+                                        pattern="[A-Za-z0-9_-]+"
+                                        required
+                                    />
+                                    {form.errors[
+                                        `promotions.${index}.code`
+                                    ] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `promotions.${index}.code`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`promo-type-${index}`}>
+                                        Discount type
+                                    </Label>
+                                    <select
+                                        id={`promo-type-${index}`}
+                                        value={promotion.discount_type}
+                                        onChange={(change) =>
+                                            updatePromotion(
+                                                index,
+                                                'discount_type',
+                                                change.target
+                                                    .value as PromotionDraft['discount_type'],
+                                            )
+                                        }
+                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                                    >
+                                        <option value="percentage">
+                                            Percentage
+                                        </option>
+                                        <option value="fixed">
+                                            Fixed amount (PHP)
+                                        </option>
+                                    </select>
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`promo-value-${index}`}>
+                                        {promotion.discount_type === 'fixed'
+                                            ? 'Amount (PHP)'
+                                            : 'Percent off'}
+                                    </Label>
+                                    <Input
+                                        id={`promo-value-${index}`}
+                                        type="number"
+                                        min={
+                                            promotion.discount_type === 'fixed'
+                                                ? '0.01'
+                                                : '1'
+                                        }
+                                        max={
+                                            promotion.discount_type ===
+                                            'percentage'
+                                                ? '100'
+                                                : '999999.99'
+                                        }
+                                        step={
+                                            promotion.discount_type === 'fixed'
+                                                ? '0.01'
+                                                : '1'
+                                        }
+                                        value={promotion.discount_value}
+                                        onChange={(change) =>
+                                            updatePromotion(
+                                                index,
+                                                'discount_value',
+                                                change.target.value,
+                                            )
+                                        }
+                                        required
+                                    />
+                                    {form.errors[
+                                        `promotions.${index}.discount_value`
+                                    ] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `promotions.${index}.discount_value`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`promo-limit-${index}`}>
+                                        Usage limit
+                                    </Label>
+                                    <Input
+                                        id={`promo-limit-${index}`}
+                                        type="number"
+                                        min="1"
+                                        value={promotion.usage_limit}
+                                        onChange={(change) =>
+                                            updatePromotion(
+                                                index,
+                                                'usage_limit',
+                                                change.target.value,
+                                            )
+                                        }
+                                        placeholder="Unlimited"
+                                    />
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`promo-start-${index}`}>
+                                        Starts ({event.timezone})
+                                    </Label>
+                                    <Input
+                                        id={`promo-start-${index}`}
+                                        type="datetime-local"
+                                        value={promotion.starts_at}
+                                        onChange={(change) =>
+                                            updatePromotion(
+                                                index,
+                                                'starts_at',
+                                                change.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`promo-end-${index}`}>
+                                        Ends ({event.timezone})
+                                    </Label>
+                                    <Input
+                                        id={`promo-end-${index}`}
+                                        type="datetime-local"
+                                        value={promotion.ends_at}
+                                        onChange={(change) =>
+                                            updatePromotion(
+                                                index,
+                                                'ends_at',
+                                                change.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <label className="flex items-center gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={promotion.is_active}
+                                        onChange={(change) =>
+                                            updatePromotion(
+                                                index,
+                                                'is_active',
+                                                change.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Active
+                                </label>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="justify-self-start text-destructive"
+                                    onClick={() => removePromotion(index)}
+                                >
+                                    Remove promo code
+                                </Button>
+                            </fieldset>
+                        ))}
+                    </section>
+
+                    <section className="space-y-5 rounded-xl border p-5">
+                        <div>
+                            <h2 className="text-xl font-semibold">
+                                GCash / Maya payment instructions
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Provide the event’s payment details. Attendees
+                                upload proof; organizers verify transfers
+                                manually. Do not enter private account
+                                credentials.
+                            </p>
+                        </div>
+                        <div className="grid gap-2">
+                            <Label htmlFor="payment-instructions">
+                                Payment instructions
+                            </Label>
+                            <textarea
+                                id="payment-instructions"
+                                value={form.data.payment_instructions}
+                                onChange={(change) =>
+                                    form.setData(
+                                        'payment_instructions',
+                                        change.target.value,
+                                    )
+                                }
+                                maxLength={2000}
+                                rows={4}
+                                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                                placeholder="Wallet name, account number, or transfer instructions"
+                            />
+                            {form.errors.payment_instructions && (
+                                <p className="text-sm text-destructive">
+                                    {form.errors.payment_instructions}
+                                </p>
+                            )}
+                        </div>
+                        {event.payment_qr_url &&
+                            !form.data.remove_payment_qr && (
+                                <img
+                                    src={event.payment_qr_url}
+                                    alt="Current event payment QR code"
+                                    className="max-h-64 w-fit rounded-lg border bg-white p-2"
+                                />
+                            )}
+                        <div className="grid gap-2">
+                            <Label htmlFor="payment-qr">
+                                Upload or replace payment QR (JPG, PNG, WebP; up
+                                to 3 MB)
+                            </Label>
+                            <Input
+                                id="payment-qr"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                onChange={(change) =>
+                                    form.setData(
+                                        'payment_qr',
+                                        change.target.files?.[0] ?? null,
+                                    )
+                                }
+                            />
+                            {form.errors.payment_qr && (
+                                <p className="text-sm text-destructive">
+                                    {form.errors.payment_qr}
+                                </p>
+                            )}
+                        </div>
+                        {event.payment_qr_url && (
+                            <label className="flex items-center gap-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.remove_payment_qr}
+                                    onChange={(change) =>
+                                        form.setData(
+                                            'remove_payment_qr',
+                                            change.target.checked,
+                                        )
+                                    }
+                                />
+                                Remove current payment QR
+                            </label>
+                        )}
+                    </section>
+
+                    <div className="flex justify-end">
+                        <Button type="submit" disabled={form.processing}>
+                            {form.processing
+                                ? 'Saving…'
+                                : 'Save ticket settings'}
+                        </Button>
+                    </div>
+                </form>
+
+                <section className="space-y-4">
+                    <div>
+                        <h2 className="text-2xl font-semibold">
+                            Orders and transactions
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            Review payment proofs, approve or reject transfers,
+                            and record full manual refunds.
+                        </p>
+                    </div>
+                    {orders.data.length === 0 ? (
+                        <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+                            No ticket orders yet.
+                        </div>
+                    ) : (
+                        <div className="grid gap-4">
+                            {orders.data.map((order) => {
+                                const refund = refundDetails[order.id] ?? {
+                                    reference: '',
+                                    note: '',
+                                };
+
+                                return (
+                                    <article
+                                        key={order.id}
+                                        className="space-y-4 rounded-xl border p-5"
+                                    >
+                                        <header className="flex flex-wrap items-start justify-between gap-3">
+                                            <div>
+                                                <h3 className="font-semibold">
+                                                    {order.attendee.name} ·{' '}
+                                                    {order.ticket_name}
+                                                </h3>
+                                                <p className="text-sm text-muted-foreground">
+                                                    {order.attendee.email} ·{' '}
+                                                    {order.order_number} ·{' '}
+                                                    {formatDate(
+                                                        order.created_at,
+                                                    )}
+                                                </p>
+                                            </div>
+                                            <span className="rounded-full border px-3 py-1 text-sm capitalize">
+                                                {order.status.replaceAll(
+                                                    '_',
+                                                    ' ',
+                                                )}
+                                            </span>
+                                        </header>
+                                        <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                                            <div>
+                                                <dt className="text-muted-foreground">
+                                                    Total
+                                                </dt>
+                                                <dd className="font-semibold">
+                                                    {formatPrice(
+                                                        order.total_cents,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-muted-foreground">
+                                                    Ticket / discount
+                                                </dt>
+                                                <dd>
+                                                    {formatPrice(
+                                                        order.price_cents,
+                                                    )}
+                                                    {order.discount_cents > 0 &&
+                                                        ` − ${formatPrice(order.discount_cents)}`}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-muted-foreground">
+                                                    Registration status
+                                                </dt>
+                                                <dd className="capitalize">
+                                                    {
+                                                        order.attendee
+                                                            .registration_status
+                                                    }
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                        {order.payment && (
+                                            <div className="grid gap-2 rounded-lg bg-muted/40 p-4 text-sm">
+                                                <p>
+                                                    Method:{' '}
+                                                    <span className="font-medium capitalize">
+                                                        {order.payment.method}
+                                                    </span>
+                                                    {' · '}
+                                                    <span className="capitalize">
+                                                        {order.payment.status}
+                                                    </span>
+                                                </p>
+                                                {order.payment
+                                                    .reference_number && (
+                                                    <p>
+                                                        Payment reference:{' '}
+                                                        {
+                                                            order.payment
+                                                                .reference_number
+                                                        }
+                                                    </p>
+                                                )}
+                                                <Link
+                                                    href={paymentProof.url({
+                                                        event: event.id,
+                                                        ticketOrder: order.id,
+                                                    })}
+                                                    className="w-fit underline underline-offset-4"
+                                                >
+                                                    View private payment proof
+                                                </Link>
+                                                {order.payment.review_note && (
+                                                    <p className="text-muted-foreground">
+                                                        Review note:{' '}
+                                                        {
+                                                            order.payment
+                                                                .review_note
+                                                        }
+                                                    </p>
+                                                )}
+                                                {order.payment
+                                                    .refund_reference && (
+                                                    <p>
+                                                        Refund reference:{' '}
+                                                        {
+                                                            order.payment
+                                                                .refund_reference
+                                                        }
+                                                    </p>
+                                                )}
+                                            </div>
+                                        )}
+                                        {order.status === 'pending_payment' && (
+                                            <div className="flex flex-wrap gap-2 border-t pt-4">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        postOrderAction(
+                                                            approvePayment.url({
+                                                                event: event.id,
+                                                                ticketOrder:
+                                                                    order.id,
+                                                            }),
+                                                        )
+                                                    }
+                                                >
+                                                    Verify payment
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() =>
+                                                        postOrderAction(
+                                                            rejectPayment.url({
+                                                                event: event.id,
+                                                                ticketOrder:
+                                                                    order.id,
+                                                            }),
+                                                        )
+                                                    }
+                                                >
+                                                    Reject proof
+                                                </Button>
+                                            </div>
+                                        )}
+                                        {order.status === 'paid' &&
+                                            order.total_cents > 0 && (
+                                                <div className="grid gap-3 border-t pt-4 sm:grid-cols-[1fr_1fr_auto]">
+                                                    <div className="grid gap-1">
+                                                        <Label
+                                                            htmlFor={`refund-reference-${order.id}`}
+                                                        >
+                                                            Refund reference
+                                                        </Label>
+                                                        <Input
+                                                            id={`refund-reference-${order.id}`}
+                                                            value={
+                                                                refund.reference
+                                                            }
+                                                            onChange={(
+                                                                change,
+                                                            ) =>
+                                                                setRefundDetails(
+                                                                    (
+                                                                        current,
+                                                                    ) => ({
+                                                                        ...current,
+                                                                        [order.id]:
+                                                                            {
+                                                                                ...refund,
+                                                                                reference:
+                                                                                    change
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                    }),
+                                                                )
+                                                            }
+                                                        />
+                                                    </div>
+                                                    <div className="grid gap-1">
+                                                        <Label
+                                                            htmlFor={`refund-note-${order.id}`}
+                                                        >
+                                                            Refund note
+                                                        </Label>
+                                                        <Input
+                                                            id={`refund-note-${order.id}`}
+                                                            value={refund.note}
+                                                            onChange={(
+                                                                change,
+                                                            ) =>
+                                                                setRefundDetails(
+                                                                    (
+                                                                        current,
+                                                                    ) => ({
+                                                                        ...current,
+                                                                        [order.id]:
+                                                                            {
+                                                                                ...refund,
+                                                                                note: change
+                                                                                    .target
+                                                                                    .value,
+                                                                            },
+                                                                    }),
+                                                                )
+                                                            }
+                                                        />
+                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        className="self-end"
+                                                        disabled={
+                                                            refund.reference.trim() ===
+                                                                '' ||
+                                                            refund.note.trim() ===
+                                                                ''
+                                                        }
+                                                        onClick={() =>
+                                                            router.post(
+                                                                refundOrder.url(
+                                                                    {
+                                                                        event: event.id,
+                                                                        ticketOrder:
+                                                                            order.id,
+                                                                    },
+                                                                ),
+                                                                refund,
+                                                                {
+                                                                    preserveScroll: true,
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        Record full refund
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        <details className="rounded-lg border p-3">
+                                            <summary className="cursor-pointer text-sm font-medium">
+                                                Transaction history (
+                                                {order.transactions.length})
+                                            </summary>
+                                            <ol className="mt-3 grid gap-3">
+                                                {order.transactions.map(
+                                                    (transaction, index) => (
+                                                        <li
+                                                            key={`${transaction.kind}-${index}`}
+                                                            className="text-sm"
+                                                        >
+                                                            <p className="font-medium capitalize">
+                                                                {transaction.kind.replaceAll(
+                                                                    '_',
+                                                                    ' ',
+                                                                )}{' '}
+                                                                ·{' '}
+                                                                {
+                                                                    transaction.status
+                                                                }
+                                                            </p>
+                                                            <p className="text-muted-foreground">
+                                                                {formatDate(
+                                                                    transaction.created_at,
+                                                                )}{' '}
+                                                                ·{' '}
+                                                                {
+                                                                    transaction.actor_name
+                                                                }
+                                                                {' · '}
+                                                                {formatPrice(
+                                                                    transaction.amount_cents,
+                                                                )}
+                                                            </p>
+                                                            {transaction.note && (
+                                                                <p className="text-muted-foreground">
+                                                                    {
+                                                                        transaction.note
+                                                                    }
+                                                                </p>
+                                                            )}
+                                                        </li>
+                                                    ),
+                                                )}
+                                            </ol>
+                                        </details>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    )}
+                    {orders.links.length > 3 && (
+                        <nav
+                            aria-label="Order pages"
+                            className="flex flex-wrap justify-center gap-2"
+                        >
+                            {orders.links.map((link, index) => (
+                                <Button
+                                    key={`${link.label}-${index}`}
+                                    asChild
+                                    size="sm"
+                                    variant={
+                                        link.active ? 'default' : 'outline'
+                                    }
+                                    disabled={!link.url}
+                                >
+                                    <Link href={link.url ?? '#'}>
+                                        {link.label
+                                            .replace(/<[^>]*>/g, '')
+                                            .replace('&laquo;', '«')
+                                            .replace('&raquo;', '»')}
+                                    </Link>
+                                </Button>
+                            ))}
+                        </nav>
+                    )}
+                </section>
+            </main>
+        </>
+    );
+}

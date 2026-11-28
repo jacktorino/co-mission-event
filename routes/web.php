@@ -12,6 +12,7 @@ use App\Http\Controllers\OrganizationDepartmentController;
 use App\Http\Controllers\OrganizationSetupController;
 use App\Http\Controllers\OrganizationStaffController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\TicketingController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -76,6 +77,24 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
             Route::post('/{registration}/communications', [AttendeeCommunicationController::class, 'store'])
                 ->middleware('throttle:10,1')
                 ->name('communications.store');
+        });
+    Route::prefix('events/{event}/tickets')
+        ->name('events.tickets.')
+        ->middleware('organization.permission:manage_events')
+        ->scopeBindings()
+        ->group(function () {
+            Route::get('/', [TicketingController::class, 'index'])
+                ->name('index');
+            Route::put('/', [TicketingController::class, 'update'])
+                ->name('update');
+            Route::get('/orders/{ticketOrder}/proof', [TicketingController::class, 'proof'])
+                ->name('proof');
+            Route::post('/orders/{ticketOrder}/payment/approve', [TicketingController::class, 'approvePayment'])
+                ->name('payments.approve');
+            Route::post('/orders/{ticketOrder}/payment/reject', [TicketingController::class, 'rejectPayment'])
+                ->name('payments.reject');
+            Route::post('/orders/{ticketOrder}/refund', [TicketingController::class, 'refund'])
+                ->name('refund');
         });
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
         ->middleware('organization.permission:manage_events')

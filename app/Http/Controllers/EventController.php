@@ -174,6 +174,29 @@ class EventController extends Controller
             ->map(fn (string $path): string => $this->copyMedia($path))
             ->all();
         $duplicate->save();
+        $event->ticketTypes->each(function ($ticketType) use ($duplicate): void {
+            $duplicate->ticketTypes()->create($ticketType->only([
+                'name',
+                'category',
+                'description',
+                'price_cents',
+                'quantity_limit',
+                'sales_starts_at',
+                'sales_ends_at',
+                'is_active',
+            ]));
+        });
+        $event->ticketPromotions->each(function ($promotion) use ($duplicate): void {
+            $duplicate->ticketPromotions()->create($promotion->only([
+                'code',
+                'discount_type',
+                'discount_value',
+                'usage_limit',
+                'starts_at',
+                'ends_at',
+                'is_active',
+            ]));
+        });
 
         return redirect()->route('my-events')->with('success', 'Event duplicated as a draft.');
     }
@@ -201,6 +224,15 @@ class EventController extends Controller
         );
 
         $event->load(['organization', 'type.category']);
+        $ticketTypes = $event->ticketTypes()
+            ->where('is_active', true)
+            ->withCount([
+                'orders as reserved_count' => fn ($query) => $query
+                    ->whereIn('status', ['pending_payment', 'paid']),
+            ])
+            ->orderBy('price_cents')
+            ->orderBy('id')
+            ->get();
 
         return Inertia::render('events/show', [
             'event' => [
@@ -219,6 +251,30 @@ class EventController extends Controller
                 'registration_open' => $event->starts_at->isFuture(),
                 'registration_requires_approval' => $event->registration_requires_approval,
                 'registration_questions' => $event->registration_questions ?? [],
+                'ticket_types' => $ticketTypes
+                    ->map(fn ($ticketType): array => [
+                        'id' => $ticketType->id,
+                        'name' => $ticketType->name,
+                        'category' => $ticketType->category,
+                        'description' => $ticketType->description,
+                        'price_cents' => $ticketType->price_cents,
+                        'quantity_limit' => $ticketType->quantity_limit,
+                        'available_quantity' => $ticketType->quantity_limit === null
+                            ? null
+                            : max(0, $ticketType->quantity_limit - $ticketType->reserved_count),
+                        'sales_starts_at' => $ticketType->sales_starts_at?->toIso8601String(),
+                        'sales_ends_at' => $ticketType->sales_ends_at?->toIso8601String(),
+                        'is_available' => (
+                            ($ticketType->quantity_limit === null || $ticketType->quantity_limit > $ticketType->reserved_count)
+                            && ($ticketType->sales_starts_at === null || $ticketType->sales_starts_at->isPast())
+                            && ($ticketType->sales_ends_at === null || $ticketType->sales_ends_at->isFuture())
+                        ),
+                    ])
+                    ->all(),
+                'payment_instructions' => $event->payment_instructions,
+                'payment_qr_url' => $event->payment_qr_path === null
+                    ? null
+                    : Storage::disk('public')->url($event->payment_qr_path),
                 'event_type' => $event->custom_type ?? $event->type?->name,
                 'category' => $event->type?->category?->name,
                 'banner_url' => $event->banner_path

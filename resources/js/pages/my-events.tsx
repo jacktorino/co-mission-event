@@ -18,6 +18,7 @@ import {
 import { index as attendeesIndex } from '@/actions/App/Http/Controllers/EventAttendeeController';
 import { index as registrationsIndex } from '@/actions/App/Http/Controllers/EventRegistrationController';
 import { EventCountdown } from '@/components/event-countdown';
+import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { myEvents as myEventsRoute } from '@/routes';
@@ -306,6 +307,20 @@ export default function MyEvents({
                                                             >
                                                                 <Pencil className="size-4" />
                                                                 Edit
+                                                            </Link>
+                                                        </Button>
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            variant="outline"
+                                                        >
+                                                            <Link
+                                                                href={ticketsIndex.url(
+                                                                    event.id,
+                                                                )}
+                                                            >
+                                                                Tickets &amp;
+                                                                payments
                                                             </Link>
                                                         </Button>
                                                         <Button

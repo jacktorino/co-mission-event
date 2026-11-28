@@ -11,16 +11,22 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 class EventRegistrationService
 {
     /**
      * @param  array{name: string, email: string, answers?: array<string, mixed>}  $data
+     * @param  array{ticket_type_id: int, promo_code?: string|null, payment_method?: string|null, reference_number?: string|null, payment_proof_path?: string|null}|null  $ticketPurchase
      * @return array{registration: Registration, token: string}
      */
-    public function register(Event $event, array $data): array
-    {
-        $result = DB::transaction(function () use ($event, $data): array {
+    public function register(
+        Event $event,
+        array $data,
+        ?array $ticketPurchase = null,
+        ?TicketOrderService $ticketOrders = null,
+    ): array {
+        $result = DB::transaction(function () use ($event, $data, $ticketPurchase, $ticketOrders): array {
             $lockedEvent = Event::query()
                 ->lockForUpdate()
                 ->findOrFail($event->id);
@@ -38,8 +44,14 @@ class EventRegistrationService
                 ]);
             }
 
+            $selectedTicketPrice = $ticketPurchase === null
+                ? 0
+                : (int) $lockedEvent->ticketTypes()
+                    ->whereKey($ticketPurchase['ticket_type_id'])
+                    ->lockForUpdate()
+                    ->value('price_cents');
             $status = $this->hasAvailableCapacity($lockedEvent)
-                ? ($lockedEvent->registration_requires_approval ? 'pending' : 'confirmed')
+                ? ($lockedEvent->registration_requires_approval || $selectedTicketPrice > 0 ? 'pending' : 'confirmed')
                 : 'waitlisted';
             $token = Str::random(64);
             $now = now();
@@ -79,6 +91,32 @@ class EventRegistrationService
                 );
             }
 
+            if ($ticketPurchase !== null) {
+                if ($ticketOrders === null) {
+                    throw new LogicException('A ticket order service is required for ticketed registrations.');
+                }
+
+                $order = $ticketOrders->createForRegistration(
+                    $lockedEvent,
+                    $registration,
+                    $ticketPurchase,
+                );
+
+                if (
+                    $order->total_cents === 0
+                    && ! $lockedEvent->registration_requires_approval
+                    && $status === 'pending'
+                ) {
+                    $status = 'confirmed';
+                    $token = $this->recordStatus(
+                        $registration,
+                        $status,
+                        'Free ticket issued and registration confirmed.',
+                        null,
+                    );
+                }
+            }
+
             return [
                 'registration' => $registration,
                 'token' => $token,
@@ -108,6 +146,21 @@ class EventRegistrationService
             if ($lockedRegistration->status !== 'pending') {
                 throw ValidationException::withMessages([
                     'registration' => 'Only pending registrations can be approved.',
+                ]);
+            }
+
+            if ($lockedRegistration->ticketOrders()->whereIn('status', ['pending_payment', 'rejected'])->exists()) {
+                throw ValidationException::withMessages([
+                    'registration' => 'Verify payment before approving this registration.',
+                ]);
+            }
+
+            if (
+                $lockedEvent->ticketTypes()->where('is_active', true)->where('price_cents', '>', 0)->exists()
+                && ! $lockedRegistration->ticketOrders()->where('status', 'paid')->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'registration' => 'A paid ticket order is required before approving this registration.',
                 ]);
             }
 
@@ -141,6 +194,7 @@ class EventRegistrationService
                 'Registration rejected by the organizer.',
                 $actor->id,
             );
+            $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,
                 'event_title' => $lockedEvent->title,
@@ -177,6 +231,7 @@ class EventRegistrationService
                 'Registration cancelled by the organizer.',
                 $actor->id,
             );
+            $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,
                 'event_title' => $lockedEvent->title,
@@ -226,6 +281,7 @@ class EventRegistrationService
                 'Registration cancelled by the attendee.',
                 null,
             );
+            $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,
                 'event_title' => $lockedEvent->title,
@@ -338,6 +394,19 @@ class EventRegistrationService
         return $token;
     }
 
+    private function cancelUnpaidTicketOrders(Registration $registration): void
+    {
+        $registration->ticketOrders()
+            ->where(function ($query): void {
+                $query->where('status', 'pending_payment')
+                    ->orWhere(function ($freeOrderQuery): void {
+                        $freeOrderQuery->where('status', 'paid')
+                            ->where('total_cents', 0);
+                    });
+            })
+            ->update(['status' => 'cancelled']);
+    }
+
     /**
      * @return array<int, array{registration: Registration, event_title: string, status: string, token: string}>
      */
@@ -352,6 +421,7 @@ class EventRegistrationService
         while ($this->hasAvailableCapacity($event)) {
             $registration = $event->registrations()
                 ->where('status', 'waitlisted')
+                ->whereDoesntHave('ticketOrders', fn ($query) => $query->where('status', 'pending_payment'))
                 ->orderBy('registered_at')
                 ->orderBy('id')
                 ->lockForUpdate()

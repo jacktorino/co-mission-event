@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Form, Head } from '@inertiajs/react';
 import { store as registerForEvent } from '@/actions/App/Http/Controllers/RegistrationController';
 import { EventCountdown } from '@/components/event-countdown';
@@ -20,11 +21,32 @@ type PublicEvent = {
     registration_open: boolean;
     registration_requires_approval: boolean;
     registration_questions: RegistrationQuestion[];
+    ticket_types: Array<{
+        id: number;
+        name: string;
+        category: string;
+        description: string | null;
+        price_cents: number;
+        quantity_limit: number | null;
+        available_quantity: number | null;
+        sales_starts_at: string | null;
+        sales_ends_at: string | null;
+        is_available: boolean;
+    }>;
+    payment_instructions: string | null;
+    payment_qr_url: string | null;
     event_type: string | null;
     category: string | null;
     banner_url: string | null;
     gallery_urls: string[];
 };
+
+function formatPrice(priceCents: number): string {
+    return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
+    }).format(priceCents / 100);
+}
 
 function formatEventDate(value: string, timezone: string): string {
     return new Intl.DateTimeFormat(undefined, {
@@ -35,6 +57,16 @@ function formatEventDate(value: string, timezone: string): string {
 }
 
 export default function PublicEvent({ event }: { event: PublicEvent }) {
+    const firstAvailableTicket = event.ticket_types.find(
+        (ticket) => ticket.is_available,
+    );
+    const [selectedTicketId, setSelectedTicketId] = useState(
+        firstAvailableTicket?.id.toString() ?? '',
+    );
+    const selectedTicket = event.ticket_types.find(
+        (ticket) => ticket.id.toString() === selectedTicketId,
+    );
+
     return (
         <>
             <Head title={event.title} />
@@ -128,9 +160,11 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                 Register for this event
                             </h2>
                             <p className="mt-1 text-sm text-muted-foreground">
-                                {event.capacity === null
-                                    ? 'Registration is free and open to everyone.'
-                                    : `${event.registration_count} of ${event.capacity} places are reserved.`}
+                                {event.ticket_types.length > 0
+                                    ? `${event.ticket_types.length} ticket option${event.ticket_types.length === 1 ? '' : 's'} available. One ticket per registration.`
+                                    : event.capacity === null
+                                      ? 'Registration is free and open to everyone.'
+                                      : `${event.registration_count} of ${event.capacity} places are reserved.`}
                             </p>
                             {event.capacity !== null &&
                                 event.registration_count >= event.capacity && (
@@ -152,6 +186,65 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                             >
                                 {({ errors, processing }) => (
                                     <>
+                                        {event.ticket_types.length > 0 && (
+                                            <div className="grid gap-2 sm:col-span-2">
+                                                <Label htmlFor="ticket-type">
+                                                    Ticket
+                                                </Label>
+                                                <select
+                                                    id="ticket-type"
+                                                    name="ticket_type_id"
+                                                    value={selectedTicketId}
+                                                    onChange={(change) =>
+                                                        setSelectedTicketId(
+                                                            change.target.value,
+                                                        )
+                                                    }
+                                                    required
+                                                    className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                                                >
+                                                    <option value="" disabled>
+                                                        Select a ticket
+                                                    </option>
+                                                    {event.ticket_types.map(
+                                                        (ticket) => (
+                                                            <option
+                                                                key={ticket.id}
+                                                                value={
+                                                                    ticket.id
+                                                                }
+                                                                disabled={
+                                                                    !ticket.is_available
+                                                                }
+                                                            >
+                                                                {ticket.name} ·{' '}
+                                                                {formatPrice(
+                                                                    ticket.price_cents,
+                                                                )}
+                                                                {ticket.available_quantity !==
+                                                                    null &&
+                                                                    ` · ${ticket.available_quantity} left`}
+                                                                {!ticket.is_available &&
+                                                                    ' · Unavailable'}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                                {selectedTicket?.description && (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        {
+                                                            selectedTicket.description
+                                                        }
+                                                    </p>
+                                                )}
+                                                {errors.ticket_type_id && (
+                                                    <p className="text-sm text-destructive">
+                                                        {errors.ticket_type_id}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        )}
+
                                         <div className="grid gap-2">
                                             <Label htmlFor="attendee-name">
                                                 Full name
@@ -281,6 +374,138 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                             ),
                                         )}
 
+                                        {selectedTicket !== undefined &&
+                                            selectedTicket.price_cents > 0 && (
+                                                <div className="grid gap-4 rounded-lg bg-muted/40 p-4 sm:col-span-2">
+                                                    <div>
+                                                        <h3 className="font-semibold">
+                                                            Manual payment ·{' '}
+                                                            {formatPrice(
+                                                                selectedTicket.price_cents,
+                                                            )}
+                                                        </h3>
+                                                        <p className="mt-1 text-sm text-muted-foreground">
+                                                            Your order will be
+                                                            reserved while the
+                                                            organizer verifies
+                                                            your payment proof.
+                                                            Refunds are handled
+                                                            manually by the
+                                                            organizer.
+                                                        </p>
+                                                    </div>
+                                                    {event.payment_qr_url && (
+                                                        <img
+                                                            src={
+                                                                event.payment_qr_url
+                                                            }
+                                                            alt={`${event.title} payment QR code`}
+                                                            className="max-h-64 w-fit rounded-lg border bg-white p-2"
+                                                        />
+                                                    )}
+                                                    {event.payment_instructions && (
+                                                        <p className="text-sm whitespace-pre-line">
+                                                            {
+                                                                event.payment_instructions
+                                                            }
+                                                        </p>
+                                                    )}
+                                                    <div className="grid gap-2">
+                                                        <Label htmlFor="payment-method">
+                                                            Payment method
+                                                        </Label>
+                                                        <select
+                                                            id="payment-method"
+                                                            name="payment_method"
+                                                            required
+                                                            defaultValue=""
+                                                            className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                                                        >
+                                                            <option
+                                                                value=""
+                                                                disabled
+                                                            >
+                                                                Select a method
+                                                            </option>
+                                                            <option value="gcash">
+                                                                GCash
+                                                            </option>
+                                                            <option value="maya">
+                                                                Maya
+                                                            </option>
+                                                            <option value="manual">
+                                                                Other manual
+                                                                transfer
+                                                            </option>
+                                                        </select>
+                                                        {errors.payment_method && (
+                                                            <p className="text-sm text-destructive">
+                                                                {
+                                                                    errors.payment_method
+                                                                }
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    <div className="grid gap-2">
+                                                        <Label htmlFor="reference-number">
+                                                            Transfer reference
+                                                            number
+                                                        </Label>
+                                                        <Input
+                                                            id="reference-number"
+                                                            name="reference_number"
+                                                            maxLength={100}
+                                                        />
+                                                        {errors.reference_number && (
+                                                            <p className="text-sm text-destructive">
+                                                                {
+                                                                    errors.reference_number
+                                                                }
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    <div className="grid gap-2">
+                                                        <Label htmlFor="payment-proof">
+                                                            Payment proof (image
+                                                            or PDF, up to 5 MB)
+                                                        </Label>
+                                                        <Input
+                                                            id="payment-proof"
+                                                            name="payment_proof"
+                                                            type="file"
+                                                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                                                            required
+                                                        />
+                                                        {errors.payment_proof && (
+                                                            <p className="text-sm text-destructive">
+                                                                {
+                                                                    errors.payment_proof
+                                                                }
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    <div className="grid gap-2">
+                                                        <Label htmlFor="promo-code">
+                                                            Promo code
+                                                            (optional)
+                                                        </Label>
+                                                        <Input
+                                                            id="promo-code"
+                                                            name="promo_code"
+                                                            maxLength={32}
+                                                            autoCapitalize="characters"
+                                                        />
+                                                        {errors.promo_code && (
+                                                            <p className="text-sm text-destructive">
+                                                                {
+                                                                    errors.promo_code
+                                                                }
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+
                                         <p className="text-sm text-muted-foreground sm:col-span-2">
                                             {event.registration_requires_approval
                                                 ? 'Your registration will be confirmed after organizer approval.'
@@ -293,11 +518,16 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                         >
                                             {processing
                                                 ? 'Submitting…'
-                                                : event.capacity !== null &&
-                                                    event.registration_count >=
-                                                        event.capacity
-                                                  ? 'Join waitlist'
-                                                  : 'Register'}
+                                                : event.ticket_types.length >
+                                                        0 &&
+                                                    firstAvailableTicket ===
+                                                        undefined
+                                                  ? 'Tickets unavailable'
+                                                  : event.capacity !== null &&
+                                                      event.registration_count >=
+                                                          event.capacity
+                                                    ? 'Join waitlist'
+                                                    : 'Register'}
                                         </Button>
                                     </>
                                 )}

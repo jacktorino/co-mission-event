@@ -128,6 +128,15 @@ class EventAttendeeController extends Controller
                 ]);
             }
 
+            if (
+                $event->ticketTypes()->where('is_active', true)->where('price_cents', '>', 0)->exists()
+                && ! $lockedRegistration->ticketOrders()->where('status', 'paid')->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'attendee' => 'A verified ticket order is required before checking in.',
+                ]);
+            }
+
             if ($lockedRegistration->checked_in_at !== null) {
                 return;
             }
@@ -180,6 +189,12 @@ class EventAttendeeController extends Controller
         EventAttendeeImportService $importer,
     ): RedirectResponse {
         $this->ensureEventIsManageable($request, $event);
+        if ($event->ticketTypes()->where('is_active', true)->where('price_cents', '>', 0)->exists()) {
+            throw ValidationException::withMessages([
+                'file' => 'Attendee CSV import is unavailable for events with paid tickets. Register attendees through ticket checkout.',
+            ]);
+        }
+
         $request->validate([
             'file' => ['required', 'file', 'mimes:csv,txt', 'extensions:csv', 'max:5120'],
         ]);

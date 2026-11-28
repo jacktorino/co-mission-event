@@ -12,6 +12,21 @@ type RegistrationAnswer = {
     answer: string;
 };
 
+type TicketOrderDetails = {
+    order_number: string;
+    ticket_name: string;
+    ticket_category: string;
+    price_cents: number;
+    discount_cents: number;
+    total_cents: number;
+    currency: string;
+    status: string;
+    payment_method: string | null;
+    payment_status: string | null;
+    payment_instructions: string | null;
+    payment_qr_url: string | null;
+};
+
 type RegistrationDetails = {
     id: number;
     event_title: string;
@@ -20,9 +35,17 @@ type RegistrationDetails = {
     registered_at: string | null;
     can_cancel: boolean;
     cancel_url: string;
+    ticket_order: TicketOrderDetails | null;
     answers: RegistrationAnswer[];
     history: RegistrationHistoryEntry[];
 };
+
+function formatPrice(amountCents: number, currency: string): string {
+    return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency,
+    }).format(amountCents / 100);
+}
 
 function formatDate(value: string | null): string {
     if (value === null) {
@@ -89,6 +112,109 @@ export default function RegistrationShow({
                         Registered {formatDate(registration.registered_at)}
                     </p>
                 </section>
+
+                {registration.ticket_order && (
+                    <section className="space-y-4 rounded-xl border p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h2 className="font-semibold">Ticket order</h2>
+                                <p className="text-sm text-muted-foreground">
+                                    {registration.ticket_order.order_number} ·{' '}
+                                    {registration.ticket_order.ticket_name}
+                                </p>
+                            </div>
+                            <span className="rounded-full border px-3 py-1 text-sm capitalize">
+                                {registration.ticket_order.status.replaceAll(
+                                    '_',
+                                    ' ',
+                                )}
+                            </span>
+                        </div>
+                        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                            <div>
+                                <dt className="text-muted-foreground">
+                                    Ticket price
+                                </dt>
+                                <dd>
+                                    {formatPrice(
+                                        registration.ticket_order.price_cents,
+                                        registration.ticket_order.currency,
+                                    )}
+                                </dd>
+                            </div>
+                            {registration.ticket_order.discount_cents > 0 && (
+                                <div>
+                                    <dt className="text-muted-foreground">
+                                        Discount
+                                    </dt>
+                                    <dd>
+                                        −
+                                        {formatPrice(
+                                            registration.ticket_order
+                                                .discount_cents,
+                                            registration.ticket_order.currency,
+                                        )}
+                                    </dd>
+                                </div>
+                            )}
+                            <div>
+                                <dt className="text-muted-foreground">Total</dt>
+                                <dd className="font-semibold">
+                                    {formatPrice(
+                                        registration.ticket_order.total_cents,
+                                        registration.ticket_order.currency,
+                                    )}
+                                </dd>
+                            </div>
+                            {registration.ticket_order.payment_method && (
+                                <div>
+                                    <dt className="text-muted-foreground">
+                                        Payment method
+                                    </dt>
+                                    <dd className="capitalize">
+                                        {
+                                            registration.ticket_order
+                                                .payment_method
+                                        }
+                                        {' · '}
+                                        {
+                                            registration.ticket_order
+                                                .payment_status
+                                        }
+                                    </dd>
+                                </div>
+                            )}
+                        </dl>
+                        {registration.ticket_order.status ===
+                            'pending_payment' && (
+                            <p className="text-sm text-muted-foreground">
+                                The organizer will verify your submitted payment
+                                proof. Your ticket is reserved while payment is
+                                pending.
+                            </p>
+                        )}
+                        {registration.ticket_order.status === 'paid' &&
+                            registration.ticket_order.total_cents > 0 && (
+                                <p className="text-sm text-muted-foreground">
+                                    Cancelling this registration does not
+                                    automatically refund a paid ticket. Contact
+                                    the organizer to request a manual refund.
+                                </p>
+                            )}
+                        {registration.ticket_order.payment_instructions && (
+                            <p className="text-sm whitespace-pre-line">
+                                {registration.ticket_order.payment_instructions}
+                            </p>
+                        )}
+                        {registration.ticket_order.payment_qr_url && (
+                            <img
+                                src={registration.ticket_order.payment_qr_url}
+                                alt="Event payment QR code"
+                                className="max-h-64 w-fit rounded-lg border bg-white p-2"
+                            />
+                        )}
+                    </section>
+                )}
 
                 {registration.answers.length > 0 && (
                     <section className="space-y-3 rounded-xl border p-5">

@@ -6,9 +6,14 @@ use App\Http\Requests\RegisterForEventRequest;
 use App\Models\Event;
 use App\Models\Registration;
 use App\Services\EventRegistrationService;
+use App\Services\TicketOrderService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 class RegistrationController extends Controller
 {
@@ -16,8 +21,37 @@ class RegistrationController extends Controller
         RegisterForEventRequest $request,
         Event $event,
         EventRegistrationService $registrations,
+        TicketOrderService $ticketOrders,
     ): RedirectResponse {
-        $result = $registrations->register($event, $request->registrationData());
+        $ticketPurchase = $request->ticketPurchaseData();
+        $paymentProof = $request->file('payment_proof');
+
+        if ($ticketPurchase !== null && $paymentProof instanceof UploadedFile) {
+            $paymentProofPath = $paymentProof->store('ticket-payments', 'local');
+
+            if (! is_string($paymentProofPath)) {
+                throw new RuntimeException('Unable to store payment proof.');
+            }
+
+            $ticketPurchase['payment_proof_path'] = $paymentProofPath;
+        } else {
+            $paymentProofPath = null;
+        }
+
+        try {
+            $result = $registrations->register(
+                $event,
+                $request->registrationData(),
+                $ticketPurchase,
+                $ticketOrders,
+            );
+        } catch (ValidationException $exception) {
+            if ($paymentProofPath !== null) {
+                Storage::disk('local')->delete($paymentProofPath);
+            }
+
+            throw $exception;
+        }
 
         return redirect()->route('registrations.show', [
             'registration' => $result['registration']->id,
@@ -37,6 +71,10 @@ class RegistrationController extends Controller
         );
 
         $registration->load('event');
+        $ticketOrder = $registration->ticketOrders()
+            ->with('payment')
+            ->latest('id')
+            ->first();
 
         return Inertia::render('registrations/show', [
             'registration' => [
@@ -45,6 +83,22 @@ class RegistrationController extends Controller
                 'name' => $registration->name,
                 'status' => $registration->status,
                 'registered_at' => $registration->registered_at?->toIso8601String(),
+                'ticket_order' => $ticketOrder === null ? null : [
+                    'order_number' => $ticketOrder->order_number,
+                    'ticket_name' => $ticketOrder->ticket_name,
+                    'ticket_category' => $ticketOrder->ticket_category,
+                    'price_cents' => $ticketOrder->price_cents,
+                    'discount_cents' => $ticketOrder->discount_cents,
+                    'total_cents' => $ticketOrder->total_cents,
+                    'currency' => $ticketOrder->currency,
+                    'status' => $ticketOrder->status,
+                    'payment_method' => $ticketOrder->payment?->method,
+                    'payment_status' => $ticketOrder->payment?->status,
+                    'payment_instructions' => $registration->event->payment_instructions,
+                    'payment_qr_url' => $registration->event->payment_qr_path === null
+                        ? null
+                        : Storage::disk('public')->url($registration->event->payment_qr_path),
+                ],
                 'can_cancel' => in_array(
                     $registration->status,
                     ['pending', 'confirmed', 'waitlisted'],

@@ -32,8 +32,13 @@ use Illuminate\Support\Carbon;
  * @property array<int, string>|null $gallery_paths
  * @property bool $registration_requires_approval
  * @property array<int, array<string, mixed>>|null $registration_questions
+ * @property string|null $payment_instructions
+ * @property string|null $payment_qr_path
  * @property-read Organization|null $organization
  * @property-read Collection<int, Registration> $registrations
+ * @property-read Collection<int, TicketType> $ticketTypes
+ * @property-read Collection<int, TicketPromotion> $ticketPromotions
+ * @property-read Collection<int, TicketOrder> $ticketOrders
  */
 #[Fillable([
     'organizer_id',
@@ -53,6 +58,8 @@ use Illuminate\Support\Carbon;
     'gallery_paths',
     'registration_requires_approval',
     'registration_questions',
+    'payment_instructions',
+    'payment_qr_path',
     'status',
     'template_data',
 ])]
@@ -96,5 +103,23 @@ class Event extends Model
     public function registrations(): HasMany
     {
         return $this->hasMany(Registration::class);
+    }
+
+    /** @return HasMany<TicketType, $this> */
+    public function ticketTypes(): HasMany
+    {
+        return $this->hasMany(TicketType::class);
+    }
+
+    /** @return HasMany<TicketPromotion, $this> */
+    public function ticketPromotions(): HasMany
+    {
+        return $this->hasMany(TicketPromotion::class);
+    }
+
+    /** @return HasMany<TicketOrder, $this> */
+    public function ticketOrders(): HasMany
+    {
+        return $this->hasMany(TicketOrder::class);
     }
 }

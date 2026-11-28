@@ -49,7 +49,7 @@ class RegistrationStatusNotification extends Notification
     {
         return match ($this->status) {
             'confirmed' => 'Your place is confirmed.',
-            'pending' => 'Your registration is awaiting organizer approval.',
+            'pending' => 'Your registration is awaiting organizer approval or payment verification.',
             'waitlisted' => 'The event is full. You have been added to the waitlist.',
             'cancelled' => 'Your registration has been cancelled.',
             'rejected' => 'Your registration was not approved.',

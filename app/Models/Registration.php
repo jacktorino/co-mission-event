@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Database\Factories\RegistrationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -43,6 +45,9 @@ use Illuminate\Support\Carbon;
 ])]
 class Registration extends Model
 {
+    /** @use HasFactory<RegistrationFactory> */
+    use HasFactory;
+
     /** @return BelongsTo<Event, $this> */
     public function event(): BelongsTo
     {
@@ -65,6 +70,12 @@ class Registration extends Model
     public function communications(): HasMany
     {
         return $this->hasMany(AttendeeCommunication::class);
+    }
+
+    /** @return HasMany<TicketOrder, $this> */
+    public function ticketOrders(): HasMany
+    {
+        return $this->hasMany(TicketOrder::class);
     }
 
     protected function casts(): array
