@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AttendeeCommunication;
 use App\Models\Event;
 use App\Models\Registration;
 use App\Models\User;
@@ -405,13 +406,22 @@ class EventRegistrationService
             'token' => $token,
         ]);
 
-        Notification::route('mail', $registration->email)->notify(
-            new RegistrationStatusNotification(
-                $registration->name,
-                $eventTitle,
-                $status,
-                $manageUrl,
-            ),
+        $notification = new RegistrationStatusNotification(
+            $registration->name,
+            $eventTitle,
+            $status,
+            $manageUrl,
         );
+
+        Notification::route('mail', $registration->email)->notify($notification);
+
+        AttendeeCommunication::query()->create([
+            'registration_id' => $registration->id,
+            'recipient_email' => $registration->email,
+            'kind' => 'registration_status',
+            'subject' => $notification->subjectLine(),
+            'body' => $notification->statusMessage(),
+            'sent_at' => now(),
+        ]);
     }
 }

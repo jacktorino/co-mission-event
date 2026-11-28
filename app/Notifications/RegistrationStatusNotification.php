@@ -32,7 +32,22 @@ class RegistrationStatusNotification extends Notification
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $statusMessage = match ($this->status) {
+        return (new MailMessage)
+            ->subject($this->subjectLine())
+            ->greeting("Hello {$this->attendeeName},")
+            ->line($this->statusMessage())
+            ->line("Event: {$this->eventTitle}")
+            ->action('View registration', $this->manageUrl);
+    }
+
+    public function subjectLine(): string
+    {
+        return "Registration update for {$this->eventTitle}";
+    }
+
+    public function statusMessage(): string
+    {
+        return match ($this->status) {
             'confirmed' => 'Your place is confirmed.',
             'pending' => 'Your registration is awaiting organizer approval.',
             'waitlisted' => 'The event is full. You have been added to the waitlist.',
@@ -40,12 +55,5 @@ class RegistrationStatusNotification extends Notification
             'rejected' => 'Your registration was not approved.',
             default => 'Your registration status has changed.',
         };
-
-        return (new MailMessage)
-            ->subject("Registration update for {$this->eventTitle}")
-            ->greeting("Hello {$this->attendeeName},")
-            ->line($statusMessage)
-            ->line("Event: {$this->eventTitle}")
-            ->action('View registration', $this->manageUrl);
     }
 }

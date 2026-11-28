@@ -5,6 +5,7 @@ import {
     index as registrationsIndex,
     reject as rejectRegistration,
 } from '@/actions/App/Http/Controllers/EventRegistrationController';
+import { index as attendeesIndex } from '@/actions/App/Http/Controllers/EventAttendeeController';
 import { Button } from '@/components/ui/button';
 import { myEvents } from '@/routes';
 
@@ -114,6 +115,11 @@ export default function EventRegistrations({
                                 : 'Automatic'}
                         </span>
                     </div>
+                    <Button asChild variant="outline">
+                        <Link href={attendeesIndex.url(event.id)}>
+                            Attendee management
+                        </Link>
+                    </Button>
                 </header>
 
                 <nav

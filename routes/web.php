@@ -1,7 +1,9 @@
 
 <?php
 
+use App\Http\Controllers\AttendeeCommunicationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EventAttendeeController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\OrganizationAnalyticsController;
@@ -53,6 +55,27 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
                 ->name('reject');
             Route::post('/{registration}/cancel', [EventRegistrationController::class, 'cancel'])
                 ->name('cancel');
+        });
+    Route::prefix('events/{event}/attendees')
+        ->name('events.attendees.')
+        ->middleware('organization.permission:manage_events')
+        ->scopeBindings()
+        ->group(function () {
+            Route::get('/', [EventAttendeeController::class, 'index'])
+                ->name('index');
+            Route::get('/export', [EventAttendeeController::class, 'export'])
+                ->name('export');
+            Route::post('/import', [EventAttendeeController::class, 'import'])
+                ->name('import');
+            Route::get('/{registration}', [EventAttendeeController::class, 'show'])
+                ->name('show');
+            Route::post('/{registration}/check-in', [EventAttendeeController::class, 'checkIn'])
+                ->name('check-in');
+            Route::delete('/{registration}/check-in', [EventAttendeeController::class, 'undoCheckIn'])
+                ->name('undo-check-in');
+            Route::post('/{registration}/communications', [AttendeeCommunicationController::class, 'store'])
+                ->middleware('throttle:10,1')
+                ->name('communications.store');
         });
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
         ->middleware('organization.permission:manage_events')

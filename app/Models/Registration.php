@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
@@ -24,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property-read Event $event
  * @property-read User|null $user
  * @property-read Checkin|null $checkin
+ * @property-read Collection<int, AttendeeCommunication> $communications
  */
 #[Fillable([
     'event_id',
@@ -56,6 +59,12 @@ class Registration extends Model
     public function checkin(): HasOne
     {
         return $this->hasOne(Checkin::class);
+    }
+
+    /** @return HasMany<AttendeeCommunication, $this> */
+    public function communications(): HasMany
+    {
+        return $this->hasMany(AttendeeCommunication::class);
     }
 
     protected function casts(): array
