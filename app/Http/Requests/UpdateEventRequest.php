@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Event;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -67,7 +68,44 @@ class UpdateEventRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                $event = $this->route('event');
                 $questions = $this->input('registration_questions', []);
+
+                if (
+                    $event instanceof Event
+                    && ! $validator->errors()->hasAny(['starts_at', 'ends_at', 'timezone'])
+                    && $event->eventSessions()->exists()
+                ) {
+                    $timezone = $this->input('timezone');
+                    $startsAt = Carbon::parse($this->input('starts_at'), $timezone)->utc();
+                    $endsAt = filled($this->input('ends_at'))
+                        ? Carbon::parse($this->input('ends_at'), $timezone)->utc()
+                        : null;
+
+                    foreach ($event->eventSessions as $session) {
+                        if ($session->starts_at->lt($startsAt)) {
+                            $validator->errors()->add(
+                                'starts_at',
+                                'The event cannot start after one of its scheduled sessions.',
+                            );
+
+                            break;
+                        }
+                    }
+
+                    if ($endsAt !== null) {
+                        foreach ($event->eventSessions as $session) {
+                            if ($session->ends_at->gt($endsAt)) {
+                                $validator->errors()->add(
+                                    'ends_at',
+                                    'The event cannot end before one of its scheduled sessions.',
+                                );
+
+                                break;
+                            }
+                        }
+                    }
+                }
 
                 if (! is_array($questions)) {
                     return;

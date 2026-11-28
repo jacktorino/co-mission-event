@@ -15,9 +15,14 @@ use LogicException;
 
 class EventRegistrationService
 {
+    public function __construct(
+        private readonly EventSessionRegistrationService $sessionRegistrations,
+    ) {}
+
     /**
      * @param  array{name: string, email: string, answers?: array<string, mixed>}  $data
      * @param  array{ticket_type_id: int, promo_code?: string|null, payment_method?: string|null, reference_number?: string|null, payment_proof_path?: string|null}|null  $ticketPurchase
+     * @param  array<int, int>  $sessionIds
      * @return array{registration: Registration, token: string}
      */
     public function register(
@@ -25,8 +30,9 @@ class EventRegistrationService
         array $data,
         ?array $ticketPurchase = null,
         ?TicketOrderService $ticketOrders = null,
+        array $sessionIds = [],
     ): array {
-        $result = DB::transaction(function () use ($event, $data, $ticketPurchase, $ticketOrders): array {
+        $result = DB::transaction(function () use ($event, $data, $ticketPurchase, $ticketOrders, $sessionIds): array {
             $lockedEvent = Event::query()
                 ->lockForUpdate()
                 ->findOrFail($event->id);
@@ -117,6 +123,14 @@ class EventRegistrationService
                 }
             }
 
+            if ($status !== 'waitlisted') {
+                $this->sessionRegistrations->reserve(
+                    $lockedEvent,
+                    $registration,
+                    $sessionIds,
+                );
+            }
+
             return [
                 'registration' => $registration,
                 'token' => $token,
@@ -194,6 +208,7 @@ class EventRegistrationService
                 'Registration rejected by the organizer.',
                 $actor->id,
             );
+            $this->sessionRegistrations->release($lockedRegistration);
             $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,
@@ -231,6 +246,7 @@ class EventRegistrationService
                 'Registration cancelled by the organizer.',
                 $actor->id,
             );
+            $this->sessionRegistrations->release($lockedRegistration);
             $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,
@@ -281,6 +297,7 @@ class EventRegistrationService
                 'Registration cancelled by the attendee.',
                 null,
             );
+            $this->sessionRegistrations->release($lockedRegistration);
             $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,

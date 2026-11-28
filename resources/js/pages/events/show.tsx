@@ -19,8 +19,22 @@ type PublicEvent = {
     capacity: number | null;
     registration_count: number;
     registration_open: boolean;
+    event_full: boolean;
     registration_requires_approval: boolean;
     registration_questions: RegistrationQuestion[];
+    sessions: Array<{
+        id: number;
+        title: string;
+        description: string | null;
+        day_date: string;
+        track: string | null;
+        starts_at: string;
+        ends_at: string;
+        capacity: number | null;
+        registered_count: number;
+        is_available: boolean;
+        speakers: Array<{ name: string; affiliation: string | null }>;
+    }>;
     ticket_types: Array<{
         id: number;
         name: string;
@@ -56,6 +70,25 @@ function formatEventDate(value: string, timezone: string): string {
     }).format(new Date(value));
 }
 
+function formatDay(value: string): string {
+    const [year, month, day] = value.split('-').map(Number);
+
+    return new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'full',
+        timeZone: 'UTC',
+    }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function sessionsOverlap(
+    first: PublicEvent['sessions'][number],
+    second: PublicEvent['sessions'][number],
+): boolean {
+    return (
+        new Date(first.starts_at) < new Date(second.ends_at) &&
+        new Date(first.ends_at) > new Date(second.starts_at)
+    );
+}
+
 export default function PublicEvent({ event }: { event: PublicEvent }) {
     const firstAvailableTicket = event.ticket_types.find(
         (ticket) => ticket.is_available,
@@ -63,9 +96,52 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
     const [selectedTicketId, setSelectedTicketId] = useState(
         firstAvailableTicket?.id.toString() ?? '',
     );
+    const [selectedSessionIds, setSelectedSessionIds] = useState<number[]>([]);
+    const [sessionSelectionError, setSessionSelectionError] = useState<
+        string | null
+    >(null);
     const selectedTicket = event.ticket_types.find(
         (ticket) => ticket.id.toString() === selectedTicketId,
     );
+    const sessionsByDay = event.sessions.reduce<
+        Record<string, PublicEvent['sessions']>
+    >((groupedSessions, session) => {
+        groupedSessions[session.day_date] ??= [];
+        groupedSessions[session.day_date].push(session);
+
+        return groupedSessions;
+    }, {});
+
+    function toggleSession(
+        session: PublicEvent['sessions'][number],
+        checked: boolean,
+    ): void {
+        setSessionSelectionError(null);
+
+        if (!checked) {
+            setSelectedSessionIds((selectedIds) =>
+                selectedIds.filter((id) => id !== session.id),
+            );
+
+            return;
+        }
+
+        const conflictingSession = event.sessions.find(
+            (selectedSession) =>
+                selectedSessionIds.includes(selectedSession.id) &&
+                sessionsOverlap(session, selectedSession),
+        );
+
+        if (conflictingSession !== undefined) {
+            setSessionSelectionError(
+                `That time overlaps with ${conflictingSession.title}.`,
+            );
+
+            return;
+        }
+
+        setSelectedSessionIds((selectedIds) => [...selectedIds, session.id]);
+    }
 
     return (
         <>
@@ -150,6 +226,115 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                         endsAt={event.ends_at}
                         className="rounded-xl bg-green-50 p-4 text-base dark:bg-green-950/40"
                     />
+
+                    {event.sessions.length > 0 && (
+                        <section
+                            aria-label="Event agenda"
+                            className="space-y-4 rounded-xl border p-5"
+                        >
+                            <div>
+                                <h2 className="text-xl font-semibold">
+                                    Schedule &amp; agenda
+                                </h2>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    Times are shown in {event.timezone}.
+                                </p>
+                            </div>
+                            {Object.entries(sessionsByDay).map(
+                                ([day, sessions]) => (
+                                    <div key={day} className="space-y-3">
+                                        <h3 className="font-semibold">
+                                            {formatDay(day)}
+                                        </h3>
+                                        <div className="grid gap-3">
+                                            {sessions.map((session) => (
+                                                <article
+                                                    key={session.id}
+                                                    className="space-y-2 rounded-lg bg-muted/40 p-4"
+                                                >
+                                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                                        <div>
+                                                            <h4 className="font-medium">
+                                                                {session.title}
+                                                            </h4>
+                                                            <p className="text-sm text-muted-foreground">
+                                                                {formatEventDate(
+                                                                    session.starts_at,
+                                                                    event.timezone,
+                                                                )}{' '}
+                                                                –{' '}
+                                                                {new Intl.DateTimeFormat(
+                                                                    undefined,
+                                                                    {
+                                                                        timeStyle:
+                                                                            'short',
+                                                                        timeZone:
+                                                                            event.timezone,
+                                                                    },
+                                                                ).format(
+                                                                    new Date(
+                                                                        session.ends_at,
+                                                                    ),
+                                                                )}
+                                                            </p>
+                                                        </div>
+                                                        {session.track && (
+                                                            <span className="rounded-full border px-3 py-1 text-xs">
+                                                                {session.track}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {session.description && (
+                                                        <p className="text-sm text-muted-foreground">
+                                                            {
+                                                                session.description
+                                                            }
+                                                        </p>
+                                                    )}
+                                                    {session.speakers.length >
+                                                        0 && (
+                                                        <ul className="grid gap-1 text-sm">
+                                                            {session.speakers.map(
+                                                                (
+                                                                    speaker,
+                                                                    index,
+                                                                ) => (
+                                                                    <li
+                                                                        key={`${speaker.name}-${index}`}
+                                                                    >
+                                                                        <span className="font-medium">
+                                                                            {
+                                                                                speaker.name
+                                                                            }
+                                                                        </span>
+                                                                        {speaker.affiliation &&
+                                                                            ` · ${speaker.affiliation}`}
+                                                                    </li>
+                                                                ),
+                                                            )}
+                                                        </ul>
+                                                    )}
+                                                    {session.capacity !==
+                                                        null && (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            {Math.max(
+                                                                0,
+                                                                session.capacity -
+                                                                    session.registered_count,
+                                                            )}{' '}
+                                                            of{' '}
+                                                            {session.capacity}{' '}
+                                                            seats available
+                                                        </p>
+                                                    )}
+                                                </article>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ),
+                            )}
+                        </section>
+                    )}
 
                     <section
                         aria-label="Event registration"
@@ -243,6 +428,131 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                     </p>
                                                 )}
                                             </div>
+                                        )}
+
+                                        {event.sessions.length > 0 && (
+                                            <fieldset className="grid gap-3 sm:col-span-2">
+                                                <legend className="font-medium">
+                                                    Choose your sessions
+                                                </legend>
+                                                {event.event_full ? (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        Session choices can be
+                                                        made after your event
+                                                        place is confirmed.
+                                                    </p>
+                                                ) : (
+                                                    <>
+                                                        <p className="text-sm text-muted-foreground">
+                                                            Sessions are
+                                                            optional. You can
+                                                            change your choices
+                                                            later from your
+                                                            private registration
+                                                            page.
+                                                        </p>
+                                                        {event.sessions.map(
+                                                            (session) => {
+                                                                const isSelected =
+                                                                    selectedSessionIds.includes(
+                                                                        session.id,
+                                                                    );
+                                                                const seatsLeft =
+                                                                    session.capacity ===
+                                                                    null
+                                                                        ? null
+                                                                        : Math.max(
+                                                                              0,
+                                                                              session.capacity -
+                                                                                  session.registered_count,
+                                                                          );
+
+                                                                return (
+                                                                    <label
+                                                                        key={
+                                                                            session.id
+                                                                        }
+                                                                        className="flex items-start gap-3 rounded-lg border p-3"
+                                                                    >
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            name="session_ids[]"
+                                                                            value={
+                                                                                session.id
+                                                                            }
+                                                                            checked={
+                                                                                isSelected
+                                                                            }
+                                                                            disabled={
+                                                                                !session.is_available &&
+                                                                                !isSelected
+                                                                            }
+                                                                            onChange={(
+                                                                                change,
+                                                                            ) =>
+                                                                                toggleSession(
+                                                                                    session,
+                                                                                    change
+                                                                                        .target
+                                                                                        .checked,
+                                                                                )
+                                                                            }
+                                                                            className="mt-1 accent-green-700"
+                                                                        />
+                                                                        <span className="grid gap-1 text-sm">
+                                                                            <span className="font-medium">
+                                                                                {
+                                                                                    session.title
+                                                                                }
+                                                                                {session.track &&
+                                                                                    ` · ${session.track}`}
+                                                                            </span>
+                                                                            <span className="text-muted-foreground">
+                                                                                {formatEventDate(
+                                                                                    session.starts_at,
+                                                                                    event.timezone,
+                                                                                )}{' '}
+                                                                                –{' '}
+                                                                                {new Intl.DateTimeFormat(
+                                                                                    undefined,
+                                                                                    {
+                                                                                        timeStyle:
+                                                                                            'short',
+                                                                                        timeZone:
+                                                                                            event.timezone,
+                                                                                    },
+                                                                                ).format(
+                                                                                    new Date(
+                                                                                        session.ends_at,
+                                                                                    ),
+                                                                                )}
+                                                                            </span>
+                                                                            <span className="text-muted-foreground">
+                                                                                {session.is_available
+                                                                                    ? seatsLeft ===
+                                                                                      null
+                                                                                        ? 'Open session'
+                                                                                        : `${seatsLeft} seats left`
+                                                                                    : 'Session full'}
+                                                                            </span>
+                                                                        </span>
+                                                                    </label>
+                                                                );
+                                                            },
+                                                        )}
+                                                    </>
+                                                )}
+                                                {sessionSelectionError && (
+                                                    <p className="text-sm text-destructive">
+                                                        {sessionSelectionError}
+                                                    </p>
+                                                )}
+                                                {errors.session_ids && (
+                                                    <p className="text-sm text-destructive">
+                                                        {errors.session_ids}
+                                                    </p>
+                                                )}
+                                            </fieldset>
                                         )}
 
                                         <div className="grid gap-2">

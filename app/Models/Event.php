@@ -36,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $payment_qr_path
  * @property-read Organization|null $organization
  * @property-read Collection<int, Registration> $registrations
+ * @property-read Collection<int, EventSession> $eventSessions
  * @property-read Collection<int, TicketType> $ticketTypes
  * @property-read Collection<int, TicketPromotion> $ticketPromotions
  * @property-read Collection<int, TicketOrder> $ticketOrders
@@ -103,6 +104,12 @@ class Event extends Model
     public function registrations(): HasMany
     {
         return $this->hasMany(Registration::class);
+    }
+
+    /** @return HasMany<EventSession, $this> */
+    public function eventSessions(): HasMany
+    {
+        return $this->hasMany(EventSession::class);
     }
 
     /** @return HasMany<TicketType, $this> */

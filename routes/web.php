@@ -7,12 +7,14 @@ use App\Http\Controllers\EventAttendeeController;
 use App\Http\Controllers\EventCheckinController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventRegistrationController;
+use App\Http\Controllers\EventScheduleController;
 use App\Http\Controllers\OrganizationAnalyticsController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationDepartmentController;
 use App\Http\Controllers\OrganizationSetupController;
 use App\Http\Controllers\OrganizationStaffController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\SessionRegistrationController;
 use App\Http\Controllers\TicketingController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +35,10 @@ Route::post('/events/{event}/registrations/{registration}/{token}/cancel', [
     RegistrationController::class,
     'cancel',
 ])->scopeBindings()->middleware('throttle:10,1')->name('registrations.cancel');
+Route::post('/events/{event}/registrations/{registration}/{token}/sessions', [
+    SessionRegistrationController::class,
+    'update',
+])->scopeBindings()->middleware('throttle:10,1')->name('registrations.sessions.update');
 
 Route::middleware(['auth', 'verified', 'organization.setup'])->group(function () {
     // Organizer Home – category selection screen
@@ -112,6 +118,12 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
         ->middleware('organization.permission:manage_events')
         ->name('events.edit');
+    Route::get('/events/{event}/schedule', [EventScheduleController::class, 'edit'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.schedule.edit');
+    Route::put('/events/{event}/schedule', [EventScheduleController::class, 'update'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.schedule.update');
     Route::put('/events/{event}', [EventController::class, 'update'])
         ->middleware('organization.permission:manage_events')
         ->name('events.update');

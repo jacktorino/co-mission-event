@@ -95,6 +95,7 @@ class RegisterForEventRequest extends FormRequest
     public function rules(): array
     {
         $event = $this->route('event');
+        $hasSessions = $event instanceof Event && $event->eventSessions()->exists();
         $questions = $event instanceof Event
             ? $event->registration_questions ?? []
             : [];
@@ -120,6 +121,15 @@ class RegisterForEventRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'answers' => $answersRules,
+            'session_ids' => $hasSessions
+                ? ['sometimes', 'array', 'max:200']
+                : ['prohibited'],
+            'session_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('event_sessions', 'id')
+                    ->where('event_id', $event instanceof Event ? $event->id : 0),
+            ],
             'ticket_type_id' => $activeTicketExists
                 ? [
                     'required',
@@ -165,5 +175,11 @@ class RegisterForEventRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    /** @return array<int, int> */
+    public function sessionIds(): array
+    {
+        return array_map('intval', $this->validated()['session_ids'] ?? []);
     }
 }

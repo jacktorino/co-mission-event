@@ -6,6 +6,7 @@ use App\Http\Requests\RegisterForEventRequest;
 use App\Models\Event;
 use App\Models\Registration;
 use App\Services\EventRegistrationService;
+use App\Services\EventSessionRegistrationService;
 use App\Services\TicketOrderService;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -49,6 +50,7 @@ class RegistrationController extends Controller
                 $request->registrationData(),
                 $ticketPurchase,
                 $ticketOrders,
+                $request->sessionIds(),
             );
         } catch (ValidationException $exception) {
             if ($paymentProofPath !== null) {
@@ -64,8 +66,11 @@ class RegistrationController extends Controller
         ])->with('success', 'Your registration has been received.');
     }
 
-    public function show(Registration $registration, string $token): Response
-    {
+    public function show(
+        Registration $registration,
+        string $token,
+        EventSessionRegistrationService $sessionRegistrations,
+    ): Response {
         abort_unless(
             $registration->management_token_hash !== null
                 && hash_equals(
@@ -80,11 +85,19 @@ class RegistrationController extends Controller
             ->with('payment')
             ->latest('id')
             ->first();
+        $sessionOptions = $sessionRegistrations->attendeeOptions(
+            $registration->event,
+            $registration,
+        );
+        $canUpdateSessions = in_array($registration->status, ['pending', 'confirmed'], true)
+            && $registration->event->starts_at->isFuture()
+            && $sessionOptions !== [];
 
         return Inertia::render('registrations/show', [
             'registration' => [
                 'id' => $registration->id,
                 'event_title' => $registration->event->title,
+                'timezone' => $registration->event->timezone,
                 'name' => $registration->name,
                 'status' => $registration->status,
                 'registered_at' => $registration->registered_at?->toIso8601String(),
@@ -118,6 +131,18 @@ class RegistrationController extends Controller
                     'registration' => $registration->id,
                     'token' => $token,
                 ]),
+                'session_options' => $sessionOptions,
+                'session_update_url' => $canUpdateSessions
+                    ? route('registrations.sessions.update', [
+                        'event' => $registration->event_id,
+                        'registration' => $registration->id,
+                        'token' => $token,
+                    ])
+                    : null,
+                'session_selection_message' => $registration->status === 'waitlisted'
+                    && $sessionOptions !== []
+                        ? 'Session selections can be made after your event place is confirmed.'
+                        : null,
                 'answers' => collect($registration->answers ?? [])
                     ->map(function (mixed $answer): array {
                         $value = is_array($answer)

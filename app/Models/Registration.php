@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
@@ -29,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $user
  * @property-read Checkin|null $checkin
  * @property-read Collection<int, AttendeeCommunication> $communications
+ * @property-read Collection<int, EventSession> $eventSessions
  */
 #[Fillable([
     'event_id',
@@ -76,6 +78,13 @@ class Registration extends Model
     public function ticketOrders(): HasMany
     {
         return $this->hasMany(TicketOrder::class);
+    }
+
+    /** @return BelongsToMany<EventSession, $this> */
+    public function eventSessions(): BelongsToMany
+    {
+        return $this->belongsToMany(EventSession::class, 'event_session_registration')
+            ->withTimestamps();
     }
 
     protected function casts(): array

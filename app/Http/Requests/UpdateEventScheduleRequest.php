@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Models\Event;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateEventScheduleRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        $user = $this->user();
+        $event = $this->route('event');
+
+        if ($user === null || ! $event instanceof Event) {
+            return false;
+        }
+
+        abort_unless($event->organization_id === $user->organization_id, 404);
+
+        return $user->hasOrganizationPermission('manage_events');
+    }
+
+    /** @return array<string, ValidationRule|array<mixed>|string> */
+    public function rules(): array
+    {
+        $event = $this->route('event');
+
+        return [
+            'sessions' => ['present', 'array', 'max:200'],
+            'sessions.*' => ['required', 'array:id,title,description,starts_at,ends_at,track,capacity,speakers'],
+            'sessions.*.id' => [
+                'nullable',
+                'integer',
+                'distinct',
+                Rule::exists('event_sessions', 'id')
+                    ->where('event_id', $event instanceof Event ? $event->id : 0),
+            ],
+            'sessions.*.title' => ['required', 'string', 'max:255'],
+            'sessions.*.description' => ['nullable', 'string', 'max:5000'],
+            'sessions.*.starts_at' => ['required', 'date'],
+            'sessions.*.ends_at' => ['required', 'date'],
+            'sessions.*.track' => ['nullable', 'string', 'max:100'],
+            'sessions.*.capacity' => ['nullable', 'integer', 'min:1'],
+            'sessions.*.speakers' => ['nullable', 'array', 'max:10'],
+            'sessions.*.speakers.*' => ['required', 'array:name,affiliation'],
+            'sessions.*.speakers.*.name' => ['required', 'string', 'max:150'],
+            'sessions.*.speakers.*.affiliation' => ['nullable', 'string', 'max:150'],
+        ];
+    }
+}

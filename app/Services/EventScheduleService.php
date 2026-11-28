@@ -1,0 +1,260 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Event;
+use App\Models\EventSession;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * @phpstan-type SessionSpeakerInput array{name: string, affiliation?: string|null}
+ * @phpstan-type SessionInput array{
+ *     id?: int|string|null,
+ *     title: string,
+ *     description?: string|null,
+ *     starts_at: string,
+ *     ends_at: string,
+ *     track?: string|null,
+ *     capacity?: int|string|null,
+ *     speakers?: array<int, SessionSpeakerInput>|null
+ * }
+ * @phpstan-type PlannedSession array{
+ *     id: int|null,
+ *     title: string,
+ *     description: string|null,
+ *     day_date: string,
+ *     track: string|null,
+ *     starts_at: Carbon,
+ *     ends_at: Carbon,
+ *     capacity: int|null,
+ *     speakers: array<int, array{name: string, affiliation: string|null}>,
+ *     sort_order: int
+ * }
+ */
+class EventScheduleService
+{
+    /**
+     * @param  array<int, SessionInput>  $sessions
+     */
+    public function update(Event $event, array $sessions): void
+    {
+        DB::transaction(function () use ($event, $sessions): void {
+            $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
+            $existingSessions = $lockedEvent->eventSessions()
+                ->with('registrations:id')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            $errors = [];
+            $plannedSessions = $this->planSessions($lockedEvent, $sessions, $errors);
+
+            $this->validateScheduleConflicts($plannedSessions, $errors);
+            $this->validateExistingBookings($existingSessions, $plannedSessions, $errors);
+
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            $retainedIds = [];
+
+            foreach ($plannedSessions as $plannedSession) {
+                $sessionId = $plannedSession['id'];
+                unset($plannedSession['id']);
+
+                if ($sessionId !== null) {
+                    $existingSession = $existingSessions->get($sessionId);
+
+                    if ($existingSession === null) {
+                        throw ValidationException::withMessages([
+                            'sessions' => 'A selected session no longer exists. Reload the schedule and try again.',
+                        ]);
+                    }
+
+                    $existingSession->fill($plannedSession)->save();
+                    $retainedIds[] = $sessionId;
+
+                    continue;
+                }
+
+                $createdSession = $lockedEvent->eventSessions()->create($plannedSession);
+                $retainedIds[] = $createdSession->id;
+            }
+
+            $lockedEvent->eventSessions()
+                ->whereNotIn('id', $retainedIds)
+                ->delete();
+        });
+    }
+
+    /**
+     * @param  array<int, SessionInput>  $sessions
+     * @param  array<string, string>  $errors
+     * @return array<int, PlannedSession>
+     */
+    private function planSessions(Event $event, array $sessions, array &$errors): array
+    {
+        $plannedSessions = [];
+
+        foreach ($sessions as $index => $sessionData) {
+            $startsAtLocal = Carbon::parse($sessionData['starts_at'], $event->timezone);
+            $endsAtLocal = Carbon::parse($sessionData['ends_at'], $event->timezone);
+            $startsAt = $startsAtLocal->copy()->utc();
+            $endsAt = $endsAtLocal->copy()->utc();
+            $track = trim($sessionData['track'] ?? '');
+            $speakers = array_map(
+                fn (array $speaker): array => [
+                    'name' => trim($speaker['name']),
+                    'affiliation' => isset($speaker['affiliation'])
+                        ? trim($speaker['affiliation'])
+                        : null,
+                ],
+                $sessionData['speakers'] ?? [],
+            );
+
+            if (! $endsAt->gt($startsAt)) {
+                $errors["sessions.{$index}.ends_at"] = 'The session end must be after its start.';
+            }
+
+            if ($startsAt->lt($event->starts_at)) {
+                $errors["sessions.{$index}.starts_at"] = 'A session cannot start before the event.';
+            }
+
+            if ($event->ends_at !== null && $endsAt->gt($event->ends_at)) {
+                $errors["sessions.{$index}.ends_at"] = 'A session cannot end after the event.';
+            }
+
+            $plannedSessions[] = [
+                'id' => isset($sessionData['id']) ? (int) $sessionData['id'] : null,
+                'title' => trim($sessionData['title']),
+                'description' => $sessionData['description'] ?? null,
+                'day_date' => $startsAtLocal->toDateString(),
+                'track' => $track === '' ? null : $track,
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+                'capacity' => isset($sessionData['capacity'])
+                    ? (int) $sessionData['capacity']
+                    : null,
+                'speakers' => $speakers,
+                'sort_order' => $index,
+            ];
+        }
+
+        return $plannedSessions;
+    }
+
+    /**
+     * @param  array<int, PlannedSession>  $sessions
+     * @param  array<string, string>  $errors
+     */
+    private function validateScheduleConflicts(array $sessions, array &$errors): void
+    {
+        foreach ($sessions as $index => $session) {
+            for ($otherIndex = $index + 1; $otherIndex < count($sessions); $otherIndex++) {
+                $otherSession = $sessions[$otherIndex];
+
+                if (! $this->sessionsOverlap($session, $otherSession)) {
+                    continue;
+                }
+
+                $track = mb_strtolower(trim((string) $session['track']));
+                $otherTrack = mb_strtolower(trim((string) $otherSession['track']));
+
+                if ($track !== '' && $track === $otherTrack) {
+                    $errors["sessions.{$otherIndex}.track"] = 'Sessions on the same track cannot overlap.';
+                }
+
+                $speakerNames = collect($session['speakers'])
+                    ->pluck('name')
+                    ->map(fn (string $name): string => mb_strtolower(trim($name)))
+                    ->filter()
+                    ->all();
+                $sharedSpeaker = collect($otherSession['speakers'])
+                    ->pluck('name')
+                    ->map(fn (string $name): string => mb_strtolower(trim($name)))
+                    ->intersect($speakerNames)
+                    ->isNotEmpty();
+
+                if ($sharedSpeaker) {
+                    $errors["sessions.{$otherIndex}.speakers"] = 'A speaker cannot be assigned to overlapping sessions.';
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  Collection<int, EventSession>  $existingSessions
+     * @param  array<int, PlannedSession>  $plannedSessions
+     * @param  array<string, string>  $errors
+     */
+    private function validateExistingBookings(
+        Collection $existingSessions,
+        array $plannedSessions,
+        array &$errors,
+    ): void {
+        $plannedById = collect($plannedSessions)
+            ->filter(fn (array $session): bool => $session['id'] !== null)
+            ->keyBy('id');
+        $inputIndexById = collect($plannedSessions)
+            ->filter(fn (array $session): bool => $session['id'] !== null)
+            ->mapWithKeys(fn (array $session, int $index): array => [$session['id'] => $index]);
+        $registrationsBySession = [];
+
+        foreach ($existingSessions as $session) {
+            $planned = $plannedById->get($session->id);
+            $registrationCount = $session->registrations->count();
+
+            if ($planned === null) {
+                if ($registrationCount > 0) {
+                    $errors['sessions'] = 'Sessions with attendee bookings cannot be removed.';
+                }
+
+                continue;
+            }
+
+            if (
+                $planned['capacity'] !== null
+                && $registrationCount > $planned['capacity']
+            ) {
+                $index = $inputIndexById->get($session->id);
+                $errors["sessions.{$index}.capacity"] = 'Capacity cannot be lower than the number of existing bookings.';
+            }
+
+            foreach ($session->registrations as $registration) {
+                $registrationsBySession[$registration->id][] = $session->id;
+            }
+        }
+
+        foreach ($registrationsBySession as $sessionIds) {
+            for ($index = 0; $index < count($sessionIds); $index++) {
+                $first = $plannedById->get($sessionIds[$index]);
+
+                if ($first === null) {
+                    continue;
+                }
+
+                for ($otherIndex = $index + 1; $otherIndex < count($sessionIds); $otherIndex++) {
+                    $second = $plannedById->get($sessionIds[$otherIndex]);
+
+                    if ($second !== null && $this->sessionsOverlap($first, $second)) {
+                        $inputIndex = $inputIndexById->get($sessionIds[$otherIndex]);
+                        $errors["sessions.{$inputIndex}.starts_at"] = 'This change conflicts with an attendee’s existing session bookings.';
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  PlannedSession  $first
+     * @param  PlannedSession  $second
+     */
+    private function sessionsOverlap(array $first, array $second): bool
+    {
+        return $first['starts_at']->lt($second['ends_at'])
+            && $first['ends_at']->gt($second['starts_at']);
+    }
+}

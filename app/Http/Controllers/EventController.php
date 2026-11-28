@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreEventRequest;
 use App\Http\Requests\UpdateEventRequest;
 use App\Models\Event;
+use App\Models\EventSession;
 use App\Models\EventType;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -133,6 +135,7 @@ class EventController extends Controller
 
         $oldBannerPath = $event->banner_path;
         $oldGalleryPaths = $event->gallery_paths ?? [];
+        $oldTimezone = $event->timezone;
         $newBanner = $request->file('banner');
         $newGallery = $request->file('gallery');
 
@@ -148,7 +151,20 @@ class EventController extends Controller
             $data['gallery_paths'] = [];
         }
 
-        $event->update($data);
+        DB::transaction(function () use ($event, $data, $oldTimezone, $timezone): void {
+            $event->update($data);
+
+            if ($oldTimezone !== $timezone) {
+                $event->eventSessions()->get()->each(function (EventSession $session) use ($timezone): void {
+                    $session->update([
+                        'day_date' => $session->starts_at
+                            ->copy()
+                            ->setTimezone($timezone)
+                            ->toDateString(),
+                    ]);
+                });
+            }
+        });
 
         if ($oldBannerPath !== null && $event->banner_path !== $oldBannerPath) {
             Storage::disk('public')->delete($oldBannerPath);
@@ -174,6 +190,24 @@ class EventController extends Controller
             ->map(fn (string $path): string => $this->copyMedia($path))
             ->all();
         $duplicate->save();
+        $event->eventSessions()
+            ->orderBy('day_date')
+            ->orderBy('starts_at')
+            ->orderBy('sort_order')
+            ->get()
+            ->each(function (EventSession $session) use ($duplicate): void {
+                $duplicate->eventSessions()->create($session->only([
+                    'title',
+                    'description',
+                    'day_date',
+                    'track',
+                    'starts_at',
+                    'ends_at',
+                    'capacity',
+                    'speakers',
+                    'sort_order',
+                ]));
+            });
         $event->ticketTypes->each(function ($ticketType) use ($duplicate): void {
             $duplicate->ticketTypes()->create($ticketType->only([
                 'name',
@@ -233,6 +267,15 @@ class EventController extends Controller
             ->orderBy('price_cents')
             ->orderBy('id')
             ->get();
+        $registrationCount = $event->registrations()
+            ->whereIn('status', ['confirmed', 'pending'])
+            ->count();
+        $sessions = $event->eventSessions()
+            ->withCount('registrations')
+            ->orderBy('day_date')
+            ->orderBy('starts_at')
+            ->orderBy('sort_order')
+            ->get();
 
         return Inertia::render('events/show', [
             'event' => [
@@ -245,12 +288,27 @@ class EventController extends Controller
                 'ends_at' => $event->ends_at?->toIso8601String(),
                 'timezone' => $event->timezone,
                 'capacity' => $event->capacity,
-                'registration_count' => $event->registrations()
-                    ->whereIn('status', ['confirmed', 'pending'])
-                    ->count(),
+                'registration_count' => $registrationCount,
+                'event_full' => $event->capacity !== null && $registrationCount >= $event->capacity,
                 'registration_open' => $event->starts_at->isFuture(),
                 'registration_requires_approval' => $event->registration_requires_approval,
                 'registration_questions' => $event->registration_questions ?? [],
+                'sessions' => $sessions
+                    ->map(fn (EventSession $session): array => [
+                        'id' => $session->id,
+                        'title' => $session->title,
+                        'description' => $session->description,
+                        'day_date' => $session->day_date->toDateString(),
+                        'track' => $session->track,
+                        'starts_at' => $session->starts_at->toIso8601String(),
+                        'ends_at' => $session->ends_at->toIso8601String(),
+                        'capacity' => $session->capacity,
+                        'registered_count' => $session->registrations_count,
+                        'is_available' => $session->capacity === null
+                            || $session->registrations_count < $session->capacity,
+                        'speakers' => $session->speakers ?? [],
+                    ])
+                    ->all(),
                 'ticket_types' => $ticketTypes
                     ->map(fn ($ticketType): array => [
                         'id' => $ticketType->id,

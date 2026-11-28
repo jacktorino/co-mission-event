@@ -27,16 +27,35 @@ type TicketOrderDetails = {
     payment_qr_url: string | null;
 };
 
+type SessionOption = {
+    id: number;
+    title: string;
+    description: string | null;
+    day_date: string;
+    track: string | null;
+    starts_at: string;
+    ends_at: string;
+    capacity: number | null;
+    registered_count: number;
+    is_selected: boolean;
+    is_available: boolean;
+    speakers: Array<{ name: string; affiliation: string | null }>;
+};
+
 type RegistrationDetails = {
     id: number;
     event_title: string;
     name: string;
     status: string;
+    timezone: string;
     registered_at: string | null;
     qr_code_url: string;
     can_cancel: boolean;
     cancel_url: string;
     ticket_order: TicketOrderDetails | null;
+    session_options: SessionOption[];
+    session_update_url: string | null;
+    session_selection_message: string | null;
     answers: RegistrationAnswer[];
     history: RegistrationHistoryEntry[];
 };
@@ -56,6 +75,14 @@ function formatDate(value: string | null): string {
     return new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium',
         timeStyle: 'short',
+    }).format(new Date(value));
+}
+
+function formatEventDate(value: string, timezone: string): string {
+    return new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: timezone,
     }).format(new Date(value));
 }
 
@@ -113,6 +140,148 @@ export default function RegistrationShow({
                         Registered {formatDate(registration.registered_at)}
                     </p>
                 </section>
+
+                {registration.session_options.length > 0 && (
+                    <section className="space-y-4 rounded-xl border p-5">
+                        <div>
+                            <h2 className="font-semibold">Agenda sessions</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Times are shown in {registration.timezone}.
+                            </p>
+                        </div>
+                        {registration.session_selection_message && (
+                            <p className="text-sm text-muted-foreground">
+                                {registration.session_selection_message}
+                            </p>
+                        )}
+                        {registration.session_update_url ? (
+                            <Form
+                                action={registration.session_update_url}
+                                method="post"
+                                className="grid gap-3"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        {registration.session_options.map(
+                                            (session) => (
+                                                <label
+                                                    key={session.id}
+                                                    className="flex items-start gap-3 rounded-lg border p-3"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        name="session_ids[]"
+                                                        value={session.id}
+                                                        defaultChecked={
+                                                            session.is_selected
+                                                        }
+                                                        disabled={
+                                                            !session.is_available &&
+                                                            !session.is_selected
+                                                        }
+                                                        className="mt-1 accent-green-700"
+                                                    />
+                                                    <span className="grid gap-1 text-sm">
+                                                        <span className="font-medium">
+                                                            {session.title}
+                                                            {session.track &&
+                                                                ` · ${session.track}`}
+                                                        </span>
+                                                        <span className="text-muted-foreground">
+                                                            {formatEventDate(
+                                                                session.starts_at,
+                                                                registration.timezone,
+                                                            )}{' '}
+                                                            –{' '}
+                                                            {new Intl.DateTimeFormat(
+                                                                undefined,
+                                                                {
+                                                                    timeStyle:
+                                                                        'short',
+                                                                    timeZone:
+                                                                        registration.timezone,
+                                                                },
+                                                            ).format(
+                                                                new Date(
+                                                                    session.ends_at,
+                                                                ),
+                                                            )}
+                                                        </span>
+                                                        {session.description && (
+                                                            <span className="text-muted-foreground">
+                                                                {
+                                                                    session.description
+                                                                }
+                                                            </span>
+                                                        )}
+                                                        {session.speakers.map(
+                                                            (
+                                                                speaker,
+                                                                index,
+                                                            ) => (
+                                                                <span
+                                                                    key={`${speaker.name}-${index}`}
+                                                                    className="text-muted-foreground"
+                                                                >
+                                                                    {
+                                                                        speaker.name
+                                                                    }
+                                                                    {speaker.affiliation &&
+                                                                        ` · ${speaker.affiliation}`}
+                                                                </span>
+                                                            ),
+                                                        )}
+                                                        {!session.is_available &&
+                                                            !session.is_selected && (
+                                                                <span className="text-destructive">
+                                                                    Session full
+                                                                </span>
+                                                            )}
+                                                    </span>
+                                                </label>
+                                            ),
+                                        )}
+                                        {errors.session_ids && (
+                                            <p className="text-sm text-destructive">
+                                                {errors.session_ids}
+                                            </p>
+                                        )}
+                                        <Button
+                                            type="submit"
+                                            disabled={processing}
+                                            className="sm:justify-self-start"
+                                        >
+                                            {processing
+                                                ? 'Saving…'
+                                                : 'Update session choices'}
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        ) : (
+                            <ul className="grid gap-3">
+                                {registration.session_options
+                                    .filter((session) => session.is_selected)
+                                    .map((session) => (
+                                        <li
+                                            key={session.id}
+                                            className="rounded-lg border p-3 text-sm"
+                                        >
+                                            <p className="font-medium">
+                                                {session.title}
+                                            </p>
+                                            <p className="text-muted-foreground">
+                                                {formatEventDate(
+                                                    session.starts_at,
+                                                    registration.timezone,
+                                                )}
+                                            </p>
+                                        </li>
+                                    ))}
+                            </ul>
+                        )}
+                    </section>
+                )}
 
                 <section className="flex flex-col items-center gap-3 rounded-xl border p-5 text-center sm:flex-row sm:text-left">
                     <img
