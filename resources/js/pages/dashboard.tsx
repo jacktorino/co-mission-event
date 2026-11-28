@@ -10,6 +10,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    RegistrationQuestionBuilder,
+    type RegistrationQuestion,
+} from '@/components/registration-question-builder';
 import { store as storeEvent } from '@/actions/App/Http/Controllers/EventController';
 import { myEvents } from '@/routes';
 
@@ -68,6 +72,8 @@ type EventFormData = {
     capacity: string;
     timezone: string;
     visibility: 'public' | 'private';
+    registration_requires_approval: boolean;
+    registration_questions: RegistrationQuestion[];
     banner: File | null;
     gallery: File[];
     template_data: Record<string, TemplateSectionValue>;
@@ -173,6 +179,8 @@ export default function Dashboard({
         capacity: '',
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
         visibility: 'public',
+        registration_requires_approval: false,
+        registration_questions: [],
         banner: null,
         gallery: [],
         template_data: {},
@@ -672,6 +680,57 @@ export default function Dashboard({
                                             </select>
                                         </Field>
                                     </div>
+
+                                    <section className="grid gap-4 rounded-xl border p-5">
+                                        <div>
+                                            <h2 className="font-semibold">
+                                                Registration settings
+                                            </h2>
+                                            <p className="text-sm text-muted-foreground">
+                                                Set approval and custom
+                                                questions for attendees.
+                                            </p>
+                                        </div>
+                                        <label className="flex items-start gap-2 text-sm">
+                                            <input
+                                                type="checkbox"
+                                                checked={
+                                                    form.data
+                                                        .registration_requires_approval
+                                                }
+                                                onChange={(event) =>
+                                                    form.setData(
+                                                        'registration_requires_approval',
+                                                        event.target.checked,
+                                                    )
+                                                }
+                                                className="mt-0.5 accent-green-700"
+                                            />
+                                            <span>
+                                                Require organizer approval
+                                                before confirming a registration
+                                            </span>
+                                        </label>
+                                        <RegistrationQuestionBuilder
+                                            value={
+                                                form.data.registration_questions
+                                            }
+                                            onChange={(questions) =>
+                                                form.setData(
+                                                    'registration_questions',
+                                                    questions,
+                                                )
+                                            }
+                                            error={Object.entries(form.errors)
+                                                .filter(([key]) =>
+                                                    key.startsWith(
+                                                        'registration_questions',
+                                                    ),
+                                                )
+                                                .map(([, message]) => message)
+                                                .join(' ')}
+                                        />
+                                    </section>
 
                                     <Field
                                         label="Event banner (optional)"

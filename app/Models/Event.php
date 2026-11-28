@@ -30,6 +30,8 @@ use Illuminate\Support\Carbon;
  * @property string $visibility
  * @property string|null $banner_path
  * @property array<int, string>|null $gallery_paths
+ * @property bool $registration_requires_approval
+ * @property array<int, array<string, mixed>>|null $registration_questions
  * @property-read Organization|null $organization
  * @property-read Collection<int, Registration> $registrations
  */
@@ -49,6 +51,8 @@ use Illuminate\Support\Carbon;
     'visibility',
     'banner_path',
     'gallery_paths',
+    'registration_requires_approval',
+    'registration_questions',
     'status',
     'template_data',
 ])]
@@ -65,6 +69,8 @@ class Event extends Model
             'reminder_sent_at' => 'datetime',
             'template_data' => 'array',
             'gallery_paths' => 'array',
+            'registration_requires_approval' => 'boolean',
+            'registration_questions' => 'array',
         ];
     }
 

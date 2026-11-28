@@ -8,6 +8,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    RegistrationQuestionBuilder,
+    type RegistrationQuestion,
+} from '@/components/registration-question-builder';
 import { myEvents } from '@/routes';
 
 type EventDetails = {
@@ -21,6 +25,9 @@ type EventDetails = {
     capacity: number | null;
     timezone: string;
     visibility: 'public' | 'private';
+    registration_requires_approval: boolean;
+    registration_questions: RegistrationQuestion[];
+    clear_registration_questions: boolean;
     status: string;
     event_type: string | null;
     banner_url: string | null;
@@ -36,6 +43,9 @@ type EventFormData = {
     capacity: string;
     timezone: string;
     visibility: 'public' | 'private';
+    registration_requires_approval: boolean;
+    registration_questions: RegistrationQuestion[];
+    clear_registration_questions: boolean;
     banner: File | null;
     gallery: File[];
     remove_banner: boolean;
@@ -53,6 +63,9 @@ export default function EditEvent({ event }: { event: EventDetails }) {
         capacity: event.capacity?.toString() ?? '',
         timezone: event.timezone,
         visibility: event.visibility,
+        registration_requires_approval: event.registration_requires_approval,
+        registration_questions: event.registration_questions,
+        clear_registration_questions: false,
         banner: null,
         gallery: [],
         remove_banner: false,
@@ -256,6 +269,53 @@ export default function EditEvent({ event }: { event: EventDetails }) {
                                 </p>
                             )}
                         </div>
+                    </section>
+
+                    <section className="space-y-5 rounded-xl border p-5">
+                        <div>
+                            <h2 className="font-semibold">
+                                Registration settings
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Manage attendee approval and custom questions.
+                            </p>
+                        </div>
+                        <label className="flex items-start gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={
+                                    form.data.registration_requires_approval
+                                }
+                                onChange={(event) =>
+                                    form.setData(
+                                        'registration_requires_approval',
+                                        event.target.checked,
+                                    )
+                                }
+                                className="mt-0.5 accent-green-700"
+                            />
+                            <span>
+                                Require organizer approval before confirming a
+                                registration
+                            </span>
+                        </label>
+                        <RegistrationQuestionBuilder
+                            value={form.data.registration_questions}
+                            onChange={(questions) =>
+                                form.setData((data) => ({
+                                    ...data,
+                                    registration_questions: questions,
+                                    clear_registration_questions:
+                                        questions.length === 0,
+                                }))
+                            }
+                            error={Object.entries(form.errors)
+                                .filter(([key]) =>
+                                    key.startsWith('registration_questions'),
+                                )
+                                .map(([, message]) => message)
+                                .join(' ')}
+                        />
                     </section>
 
                     <section className="space-y-5 rounded-xl border p-5">

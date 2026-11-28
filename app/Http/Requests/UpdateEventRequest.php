@@ -6,6 +6,7 @@ use App\Models\Event;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateEventRequest extends FormRequest
 {
@@ -33,11 +34,61 @@ class UpdateEventRequest extends FormRequest
             'capacity' => ['nullable', 'integer', 'min:1'],
             'timezone' => ['required', 'timezone'],
             'visibility' => ['required', Rule::in(['public', 'private'])],
+            'registration_requires_approval' => ['sometimes', 'boolean'],
+            'registration_questions' => ['sometimes', 'array', 'max:20'],
+            'clear_registration_questions' => ['sometimes', 'boolean'],
+            'registration_questions.*' => ['required', 'array:id,label,type,required,options'],
+            'registration_questions.*.id' => [
+                'required',
+                'string',
+                'regex:/\A[a-zA-Z0-9_-]{1,64}\z/',
+                'distinct',
+            ],
+            'registration_questions.*.label' => ['required', 'string', 'max:100'],
+            'registration_questions.*.type' => [
+                'required',
+                Rule::in(['short_text', 'long_text', 'single_choice', 'checkbox']),
+            ],
+            'registration_questions.*.required' => ['required', 'boolean'],
+            'registration_questions.*.options' => ['nullable', 'array', 'min:2', 'max:20'],
+            'registration_questions.*.options.*' => ['required', 'string', 'max:100', 'distinct'],
             'banner' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'gallery' => ['nullable', 'array', 'max:10'],
             'gallery.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'remove_banner' => ['sometimes', 'boolean'],
             'remove_gallery' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<int, \Closure>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $questions = $this->input('registration_questions', []);
+
+                if (! is_array($questions)) {
+                    return;
+                }
+
+                foreach ($questions as $index => $question) {
+                    if (
+                        is_array($question)
+                        && ($question['type'] ?? null) === 'single_choice'
+                        && (
+                            ! is_array($question['options'] ?? null)
+                            || count($question['options']) < 2
+                        )
+                    ) {
+                        $validator->errors()->add(
+                            "registration_questions.{$index}.options",
+                            'Add at least two choices for this question.',
+                        );
+                    }
+                }
+            },
         ];
     }
 }

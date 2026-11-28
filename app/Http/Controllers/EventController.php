@@ -55,6 +55,8 @@ class EventController extends Controller
         $data['slug'] = $this->uniqueSlug($data['title']);
         $data['status'] = 'draft';
         $data['visibility'] = $data['visibility'] ?? 'public';
+        $data['registration_requires_approval'] = $data['registration_requires_approval'] ?? false;
+        $data['registration_questions'] = $data['registration_questions'] ?? [];
         $data['banner_path'] = $this->storeOptionalImage(
             $request->file('banner'),
             'events/banners',
@@ -94,6 +96,8 @@ class EventController extends Controller
                 'capacity' => $event->capacity,
                 'timezone' => $event->timezone,
                 'visibility' => $event->visibility,
+                'registration_requires_approval' => $event->registration_requires_approval,
+                'registration_questions' => $event->registration_questions ?? [],
                 'status' => $event->status,
                 'event_type' => $event->custom_type ?? $event->type?->name,
                 'banner_url' => $event->banner_path
@@ -111,6 +115,12 @@ class EventController extends Controller
         $this->ensureEventBelongsToOrganization($request->user(), $event);
 
         $data = $request->validated();
+        $clearRegistrationQuestions = (bool) ($data['clear_registration_questions'] ?? false);
+        unset($data['clear_registration_questions']);
+        if ($clearRegistrationQuestions) {
+            $data['registration_questions'] = [];
+        }
+
         $removeBanner = (bool) ($data['remove_banner'] ?? false);
         $removeGallery = (bool) ($data['remove_gallery'] ?? false);
         unset($data['remove_banner'], $data['remove_gallery'], $data['banner'], $data['gallery']);
@@ -194,6 +204,7 @@ class EventController extends Controller
 
         return Inertia::render('events/show', [
             'event' => [
+                'slug' => $event->slug,
                 'title' => $event->title,
                 'organization_name' => $event->organization?->name,
                 'description' => $event->description,
@@ -202,6 +213,12 @@ class EventController extends Controller
                 'ends_at' => $event->ends_at?->toIso8601String(),
                 'timezone' => $event->timezone,
                 'capacity' => $event->capacity,
+                'registration_count' => $event->registrations()
+                    ->whereIn('status', ['confirmed', 'pending'])
+                    ->count(),
+                'registration_open' => $event->starts_at->isFuture(),
+                'registration_requires_approval' => $event->registration_requires_approval,
+                'registration_questions' => $event->registration_questions ?? [],
                 'event_type' => $event->custom_type ?? $event->type?->name,
                 'category' => $event->type?->category?->name,
                 'banner_url' => $event->banner_path

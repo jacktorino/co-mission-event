@@ -3,17 +3,28 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\OrganizationAnalyticsController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationDepartmentController;
 use App\Http\Controllers\OrganizationSetupController;
 use App\Http\Controllers\OrganizationStaffController;
+use App\Http\Controllers\RegistrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
 Route::get('/events/{event:slug}', [EventController::class, 'show'])
     ->name('events.show');
+Route::post('/events/{event:slug}/registrations', [RegistrationController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('events.registrations.store');
+Route::get('/registrations/{registration}/{token}', [RegistrationController::class, 'show'])
+    ->name('registrations.show');
+Route::post('/events/{event}/registrations/{registration}/{token}/cancel', [
+    RegistrationController::class,
+    'cancel',
+])->scopeBindings()->middleware('throttle:10,1')->name('registrations.cancel');
 
 Route::middleware(['auth', 'verified', 'organization.setup'])->group(function () {
     // Organizer Home – category selection screen
@@ -29,6 +40,20 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
     Route::post('/events', [EventController::class, 'store'])
         ->middleware('organization.permission:manage_events')
         ->name('events.store');
+    Route::prefix('events/{event}/registrations')
+        ->name('events.registrations.')
+        ->middleware('organization.permission:manage_events')
+        ->scopeBindings()
+        ->group(function () {
+            Route::get('/', [EventRegistrationController::class, 'index'])
+                ->name('index');
+            Route::post('/{registration}/approve', [EventRegistrationController::class, 'approve'])
+                ->name('approve');
+            Route::post('/{registration}/reject', [EventRegistrationController::class, 'reject'])
+                ->name('reject');
+            Route::post('/{registration}/cancel', [EventRegistrationController::class, 'cancel'])
+                ->name('cancel');
+        });
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
         ->middleware('organization.permission:manage_events')
         ->name('events.edit');

@@ -15,6 +15,7 @@ import {
     edit as editEvent,
     publish as publishEvent,
 } from '@/actions/App/Http/Controllers/EventController';
+import { index as registrationsIndex } from '@/actions/App/Http/Controllers/EventRegistrationController';
 import { EventCountdown } from '@/components/event-countdown';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -304,6 +305,19 @@ export default function MyEvents({
                                                             >
                                                                 <Pencil className="size-4" />
                                                                 Edit
+                                                            </Link>
+                                                        </Button>
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            variant="outline"
+                                                        >
+                                                            <Link
+                                                                href={registrationsIndex.url(
+                                                                    event.id,
+                                                                )}
+                                                            >
+                                                                Registrations
                                                             </Link>
                                                         </Button>
                                                         <Button

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -10,13 +11,33 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $event_id
- * @property int $user_id
+ * @property int|null $user_id
+ * @property string $name
+ * @property string $email
+ * @property string $status
  * @property string $qr_token
+ * @property string|null $management_token_hash
+ * @property array<string, mixed>|null $answers
+ * @property array<int, array<string, mixed>>|null $history
+ * @property Carbon|null $registered_at
  * @property Carbon|null $checked_in_at
  * @property-read Event $event
- * @property-read User $user
+ * @property-read User|null $user
  * @property-read Checkin|null $checkin
  */
+#[Fillable([
+    'event_id',
+    'user_id',
+    'name',
+    'email',
+    'status',
+    'qr_token',
+    'management_token_hash',
+    'answers',
+    'registered_at',
+    'history',
+    'checked_in_at',
+])]
 class Registration extends Model
 {
     /** @return BelongsTo<Event, $this> */
@@ -35,5 +56,15 @@ class Registration extends Model
     public function checkin(): HasOne
     {
         return $this->hasOne(Checkin::class);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'answers' => 'array',
+            'history' => 'array',
+            'registered_at' => 'datetime',
+            'checked_in_at' => 'datetime',
+        ];
     }
 }
