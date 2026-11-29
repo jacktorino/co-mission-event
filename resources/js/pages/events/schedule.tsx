@@ -6,10 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { myEvents } from '@/routes';
+import speakersRoute from '@/routes/organization/speakers';
 
-type SpeakerAssignment = {
+type SpeakerProfile = {
+    id: number;
     name: string;
-    affiliation: string;
+    affiliation: string | null;
+    biography: string | null;
+    photo_url: string | null;
 };
 
 type EventSessionForm = {
@@ -20,7 +24,7 @@ type EventSessionForm = {
     ends_at: string;
     track: string;
     capacity: string;
-    speakers: SpeakerAssignment[];
+    speaker_ids: number[];
 };
 
 type EventSchedule = {
@@ -29,12 +33,8 @@ type EventSchedule = {
     timezone: string;
     starts_at: string;
     sessions: Array<
-        Omit<EventSessionForm, 'capacity' | 'speakers'> & {
+        Omit<EventSessionForm, 'capacity'> & {
             capacity: number | null;
-            speakers: Array<{
-                name: string;
-                affiliation: string | null;
-            }>;
         }
     >;
 };
@@ -56,15 +56,17 @@ function formatDay(value: string): string {
     }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
-export default function EventSchedulePage({ event }: { event: EventSchedule }) {
+export default function EventSchedulePage({
+    event,
+    speakers,
+}: {
+    event: EventSchedule;
+    speakers: SpeakerProfile[];
+}) {
     const form = useForm<{ sessions: EventSessionForm[] }>({
         sessions: event.sessions.map((session) => ({
             ...session,
             capacity: session.capacity?.toString() ?? '',
-            speakers: session.speakers.map((speaker) => ({
-                name: speaker.name,
-                affiliation: speaker.affiliation ?? '',
-            })),
         })),
     });
 
@@ -86,7 +88,7 @@ export default function EventSchedulePage({ event }: { event: EventSchedule }) {
                 ends_at: addHour(startsAt),
                 track: '',
                 capacity: '',
-                speakers: [],
+                speaker_ids: [],
             },
         ]);
     }
@@ -104,11 +106,10 @@ export default function EventSchedulePage({ event }: { event: EventSchedule }) {
         );
     }
 
-    function updateSpeaker(
+    function updateSpeakerAssignment(
         sessionIndex: number,
-        speakerIndex: number,
-        key: keyof SpeakerAssignment,
-        value: string,
+        speakerId: number,
+        checked: boolean,
     ): void {
         form.setData(
             'sessions',
@@ -116,11 +117,11 @@ export default function EventSchedulePage({ event }: { event: EventSchedule }) {
                 index === sessionIndex
                     ? {
                           ...session,
-                          speakers: session.speakers.map((speaker, index) =>
-                              index === speakerIndex
-                                  ? { ...speaker, [key]: value }
-                                  : speaker,
-                          ),
+                          speaker_ids: checked
+                              ? [...session.speaker_ids, speakerId]
+                              : session.speaker_ids.filter(
+                                    (id) => id !== speakerId,
+                                ),
                       }
                     : session,
             ),
@@ -143,6 +144,12 @@ export default function EventSchedulePage({ event }: { event: EventSchedule }) {
                         >
                             <ArrowLeft className="size-4" />
                             Back to Event Management
+                        </Link>
+                        <Link
+                            href={speakersRoute.index()}
+                            className="text-sm font-medium text-primary hover:underline"
+                        >
+                            Manage speaker profiles
                         </Link>
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">
@@ -207,7 +214,7 @@ export default function EventSchedulePage({ event }: { event: EventSchedule }) {
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="grid gap-2 sm:col-span-2">
                                     <Label htmlFor={`title-${index}`}>
-                                        Session title
+                                        Presentation / session title
                                     </Label>
                                     <Input
                                         id={`title-${index}`}
@@ -234,7 +241,7 @@ export default function EventSchedulePage({ event }: { event: EventSchedule }) {
                                 </div>
                                 <div className="grid gap-2 sm:col-span-2">
                                     <Label htmlFor={`description-${index}`}>
-                                        Description
+                                        Presentation details
                                     </Label>
                                     <textarea
                                         id={`description-${index}`}
@@ -381,97 +388,79 @@ export default function EventSchedulePage({ event }: { event: EventSchedule }) {
 
                             <div className="grid gap-3">
                                 <div className="flex items-center justify-between gap-3">
-                                    <h3 className="font-medium">Speakers</h3>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={() =>
-                                            updateSession(index, 'speakers', [
-                                                ...session.speakers,
-                                                { name: '', affiliation: '' },
-                                            ])
-                                        }
-                                    >
-                                        <Plus className="size-4" />
-                                        Add speaker
-                                    </Button>
+                                    <h3 className="font-medium">Presenters</h3>
+                                    <p className="text-sm text-muted-foreground">
+                                        Select profiles from your organization
+                                        to assign to this presentation.
+                                    </p>
                                 </div>
-                                {session.speakers.map(
-                                    (speaker, speakerIndex) => (
-                                        <div
-                                            key={`${index}-${speakerIndex}`}
-                                            className="grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2"
-                                        >
-                                            <div className="grid gap-2">
-                                                <Label
-                                                    htmlFor={`speaker-${index}-${speakerIndex}`}
-                                                >
-                                                    Name
-                                                </Label>
-                                                <Input
-                                                    id={`speaker-${index}-${speakerIndex}`}
-                                                    value={speaker.name}
-                                                    onChange={(change) =>
-                                                        updateSpeaker(
-                                                            index,
-                                                            speakerIndex,
-                                                            'name',
-                                                            change.target.value,
-                                                        )
-                                                    }
-                                                    maxLength={150}
-                                                    required
-                                                />
-                                            </div>
-                                            <div className="grid gap-2">
-                                                <Label
-                                                    htmlFor={`affiliation-${index}-${speakerIndex}`}
-                                                >
-                                                    Affiliation
-                                                </Label>
-                                                <Input
-                                                    id={`affiliation-${index}-${speakerIndex}`}
-                                                    value={speaker.affiliation}
-                                                    onChange={(change) =>
-                                                        updateSpeaker(
-                                                            index,
-                                                            speakerIndex,
-                                                            'affiliation',
-                                                            change.target.value,
-                                                        )
-                                                    }
-                                                    maxLength={150}
-                                                />
-                                            </div>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                className="sm:col-span-2 sm:justify-self-start"
-                                                onClick={() =>
-                                                    updateSession(
-                                                        index,
-                                                        'speakers',
-                                                        session.speakers.filter(
-                                                            (_, itemIndex) =>
-                                                                itemIndex !==
-                                                                speakerIndex,
-                                                        ),
-                                                    )
-                                                }
+                                {speakers.length === 0 ? (
+                                    <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                                        Create speaker profiles before assigning
+                                        presenters.
+                                    </p>
+                                ) : (
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                        {speakers.map((speaker) => (
+                                            <label
+                                                key={speaker.id}
+                                                className="flex items-start gap-3 rounded-lg border p-3"
                                             >
-                                                <Trash2 className="size-4" />
-                                                Remove speaker
-                                            </Button>
-                                        </div>
-                                    ),
+                                                <input
+                                                    type="checkbox"
+                                                    checked={session.speaker_ids.includes(
+                                                        speaker.id,
+                                                    )}
+                                                    onChange={(change) =>
+                                                        updateSpeakerAssignment(
+                                                            index,
+                                                            speaker.id,
+                                                            change.target
+                                                                .checked,
+                                                        )
+                                                    }
+                                                />
+                                                {speaker.photo_url ? (
+                                                    <img
+                                                        src={speaker.photo_url}
+                                                        alt=""
+                                                        className="size-10 shrink-0 rounded-full object-cover"
+                                                    />
+                                                ) : (
+                                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground">
+                                                        {speaker.name
+                                                            .slice(0, 1)
+                                                            .toUpperCase()}
+                                                    </span>
+                                                )}
+                                                <span className="min-w-0">
+                                                    <span className="block font-medium">
+                                                        {speaker.name}
+                                                    </span>
+                                                    {speaker.affiliation && (
+                                                        <span className="block text-sm text-muted-foreground">
+                                                            {
+                                                                speaker.affiliation
+                                                            }
+                                                        </span>
+                                                    )}
+                                                    {speaker.biography && (
+                                                        <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">
+                                                            {speaker.biography}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </div>
                                 )}
-                                {form.errors[`sessions.${index}.speakers`] && (
+                                {form.errors[
+                                    `sessions.${index}.speaker_ids`
+                                ] && (
                                     <p className="text-sm text-destructive">
                                         {
                                             form.errors[
-                                                `sessions.${index}.speakers`
+                                                `sessions.${index}.speaker_ids`
                                             ]
                                         }
                                     </p>

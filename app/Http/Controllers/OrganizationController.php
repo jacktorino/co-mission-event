@@ -31,6 +31,7 @@ class OrganizationController extends Controller
                 'manageProfile' => $request->user()->hasOrganizationPermission('manage_profile'),
                 'manageStaff' => $request->user()->hasOrganizationPermission('manage_staff'),
                 'manageDepartments' => $request->user()->hasOrganizationPermission('manage_departments'),
+                'manageEvents' => $request->user()->hasOrganizationPermission('manage_events'),
                 'viewAnalytics' => $request->user()->hasOrganizationPermission('view_analytics'),
             ],
         ]);

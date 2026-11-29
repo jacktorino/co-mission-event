@@ -33,7 +33,13 @@ type PublicEvent = {
         capacity: number | null;
         registered_count: number;
         is_available: boolean;
-        speakers: Array<{ name: string; affiliation: string | null }>;
+        speakers: Array<{
+            id: number | null;
+            name: string;
+            affiliation: string | null;
+            biography: string | null;
+            photo_url: string | null;
+        }>;
     }>;
     ticket_types: Array<{
         id: number;
@@ -293,22 +299,46 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                     )}
                                                     {session.speakers.length >
                                                         0 && (
-                                                        <ul className="grid gap-1 text-sm">
+                                                        <ul className="grid gap-3 sm:grid-cols-2">
                                                             {session.speakers.map(
                                                                 (
                                                                     speaker,
                                                                     index,
                                                                 ) => (
                                                                     <li
-                                                                        key={`${speaker.name}-${index}`}
+                                                                        key={`${speaker.id ?? speaker.name}-${index}`}
+                                                                        className="flex items-start gap-3 rounded-lg bg-muted/40 p-3"
                                                                     >
-                                                                        <span className="font-medium">
-                                                                            {
-                                                                                speaker.name
-                                                                            }
-                                                                        </span>
-                                                                        {speaker.affiliation &&
-                                                                            ` · ${speaker.affiliation}`}
+                                                                        {speaker.photo_url && (
+                                                                            <img
+                                                                                src={
+                                                                                    speaker.photo_url
+                                                                                }
+                                                                                alt={`${speaker.name} profile`}
+                                                                                className="size-12 shrink-0 rounded-full object-cover"
+                                                                            />
+                                                                        )}
+                                                                        <div className="min-w-0">
+                                                                            <p className="font-medium">
+                                                                                {
+                                                                                    speaker.name
+                                                                                }
+                                                                            </p>
+                                                                            {speaker.affiliation && (
+                                                                                <p className="text-sm text-muted-foreground">
+                                                                                    {
+                                                                                        speaker.affiliation
+                                                                                    }
+                                                                                </p>
+                                                                            )}
+                                                                            {speaker.biography && (
+                                                                                <p className="mt-1 text-sm whitespace-pre-wrap text-muted-foreground">
+                                                                                    {
+                                                                                        speaker.biography
+                                                                                    }
+                                                                                </p>
+                                                                            )}
+                                                                        </div>
                                                                     </li>
                                                                 ),
                                                             )}

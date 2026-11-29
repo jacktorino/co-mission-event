@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\Registration;
+use App\Models\Speaker;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -92,7 +93,13 @@ class EventSessionRegistrationService
      *     registered_count: int,
      *     is_selected: bool,
      *     is_available: bool,
-     *     speakers: array<int, array{name: string, affiliation: string|null}>
+     *     speakers: array<int, array{
+     *         id: int|null,
+     *         name: string,
+     *         affiliation: string|null,
+     *         biography: string|null,
+     *         photo_url: string|null
+     *     }>
      * }>
      */
     public function attendeeOptions(Event $event, Registration $registration): array
@@ -103,6 +110,7 @@ class EventSessionRegistrationService
             ->all();
 
         return $event->eventSessions()
+            ->with('presenters')
             ->withCount('registrations')
             ->orderBy('day_date')
             ->orderBy('starts_at')
@@ -122,7 +130,19 @@ class EventSessionRegistrationService
                 'is_available' => in_array($session->id, $selectedIds, true)
                     || $session->capacity === null
                     || $session->registrations_count < $session->capacity,
-                'speakers' => $session->speakers ?? [],
+                'speakers' => $session->presenters->isEmpty()
+                    ? collect($session->speakers ?? [])
+                        ->map(fn (array $speaker): array => [
+                            'id' => null,
+                            'name' => $speaker['name'],
+                            'affiliation' => $speaker['affiliation'] ?? null,
+                            'biography' => null,
+                            'photo_url' => null,
+                        ])
+                        ->all()
+                    : $session->presenters
+                        ->map(fn (Speaker $speaker): array => $speaker->profileData())
+                        ->all(),
             ])
             ->all();
     }

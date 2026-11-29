@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Event;
 use App\Models\EventSession;
+use App\Models\Speaker;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ use Illuminate\Validation\ValidationException;
  *     ends_at: string,
  *     track?: string|null,
  *     capacity?: int|string|null,
+ *     speaker_ids?: array<int, int|string>|null,
  *     speakers?: array<int, SessionSpeakerInput>|null
  * }
  * @phpstan-type PlannedSession array{
@@ -31,6 +33,8 @@ use Illuminate\Validation\ValidationException;
  *     ends_at: Carbon,
  *     capacity: int|null,
  *     speakers: array<int, array{name: string, affiliation: string|null}>,
+ *     speaker_ids: array<int, int>,
+ *     uses_speaker_profiles: bool,
  *     sort_order: int
  * }
  */
@@ -49,8 +53,25 @@ class EventScheduleService
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
+            $speakerIds = collect($sessions)
+                ->flatMap(fn (array $session): array => array_map(
+                    'intval',
+                    $session['speaker_ids'] ?? [],
+                ))
+                ->unique()
+                ->values();
+            $speakersById = Speaker::query()
+                ->where('organization_id', $lockedEvent->organization_id)
+                ->whereIn('id', $speakerIds)
+                ->get()
+                ->keyBy('id');
             $errors = [];
-            $plannedSessions = $this->planSessions($lockedEvent, $sessions, $errors);
+            $plannedSessions = $this->planSessions(
+                $lockedEvent,
+                $sessions,
+                $speakersById,
+                $errors,
+            );
 
             $this->validateScheduleConflicts($plannedSessions, $errors);
             $this->validateExistingBookings($existingSessions, $plannedSessions, $errors);
@@ -63,7 +84,9 @@ class EventScheduleService
 
             foreach ($plannedSessions as $plannedSession) {
                 $sessionId = $plannedSession['id'];
+                $sessionSpeakerIds = $plannedSession['speaker_ids'];
                 unset($plannedSession['id']);
+                unset($plannedSession['speaker_ids'], $plannedSession['uses_speaker_profiles']);
 
                 if ($sessionId !== null) {
                     $existingSession = $existingSessions->get($sessionId);
@@ -75,12 +98,14 @@ class EventScheduleService
                     }
 
                     $existingSession->fill($plannedSession)->save();
+                    $this->syncPresenters($existingSession, $sessionSpeakerIds);
                     $retainedIds[] = $sessionId;
 
                     continue;
                 }
 
                 $createdSession = $lockedEvent->eventSessions()->create($plannedSession);
+                $this->syncPresenters($createdSession, $sessionSpeakerIds);
                 $retainedIds[] = $createdSession->id;
             }
 
@@ -92,11 +117,16 @@ class EventScheduleService
 
     /**
      * @param  array<int, SessionInput>  $sessions
+     * @param  Collection<int, Speaker>  $speakersById
      * @param  array<string, string>  $errors
      * @return array<int, PlannedSession>
      */
-    private function planSessions(Event $event, array $sessions, array &$errors): array
-    {
+    private function planSessions(
+        Event $event,
+        array $sessions,
+        Collection $speakersById,
+        array &$errors,
+    ): array {
         $plannedSessions = [];
 
         foreach ($sessions as $index => $sessionData) {
@@ -105,15 +135,39 @@ class EventScheduleService
             $startsAt = $startsAtLocal->copy()->utc();
             $endsAt = $endsAtLocal->copy()->utc();
             $track = trim($sessionData['track'] ?? '');
-            $speakers = array_map(
-                fn (array $speaker): array => [
-                    'name' => trim($speaker['name']),
-                    'affiliation' => isset($speaker['affiliation'])
-                        ? trim($speaker['affiliation'])
-                        : null,
-                ],
-                $sessionData['speakers'] ?? [],
-            );
+            $speakerIds = array_values(array_unique(array_map(
+                'intval',
+                $sessionData['speaker_ids'] ?? [],
+            )));
+            $speakerProfiles = [];
+
+            foreach ($speakerIds as $speakerId) {
+                $speaker = $speakersById->get($speakerId);
+
+                if ($speaker === null) {
+                    $errors["sessions.{$index}.speaker_ids"] = 'Choose speakers from your organization.';
+
+                    continue;
+                }
+
+                $speakerProfiles[] = [
+                    'name' => $speaker->name,
+                    'affiliation' => $speaker->affiliation,
+                ];
+            }
+
+            $usesSpeakerProfiles = array_key_exists('speaker_ids', $sessionData);
+            $speakers = $usesSpeakerProfiles
+                ? $speakerProfiles
+                : array_map(
+                    fn (array $speaker): array => [
+                        'name' => trim($speaker['name']),
+                        'affiliation' => isset($speaker['affiliation'])
+                            ? trim($speaker['affiliation'])
+                            : null,
+                    ],
+                    $sessionData['speakers'] ?? [],
+                );
 
             if (! $endsAt->gt($startsAt)) {
                 $errors["sessions.{$index}.ends_at"] = 'The session end must be after its start.';
@@ -139,6 +193,8 @@ class EventScheduleService
                     ? (int) $sessionData['capacity']
                     : null,
                 'speakers' => $speakers,
+                'speaker_ids' => $speakerIds,
+                'uses_speaker_profiles' => $usesSpeakerProfiles,
                 'sort_order' => $index,
             ];
         }
@@ -178,8 +234,20 @@ class EventScheduleService
                     ->intersect($speakerNames)
                     ->isNotEmpty();
 
-                if ($sharedSpeaker) {
-                    $errors["sessions.{$otherIndex}.speakers"] = 'A speaker cannot be assigned to overlapping sessions.';
+                $sharedProfile = array_intersect(
+                    $session['speaker_ids'],
+                    $otherSession['speaker_ids'],
+                ) !== [];
+
+                if ($sharedSpeaker && (! $session['uses_speaker_profiles'] || ! $otherSession['uses_speaker_profiles'])) {
+                    $sharedProfile = true;
+                }
+
+                if ($sharedProfile) {
+                    $speakerField = $otherSession['uses_speaker_profiles']
+                        ? 'speaker_ids'
+                        : 'speakers';
+                    $errors["sessions.{$otherIndex}.{$speakerField}"] = 'A speaker cannot be assigned to overlapping sessions.';
                 }
             }
         }
@@ -256,5 +324,20 @@ class EventScheduleService
     {
         return $first['starts_at']->lt($second['ends_at'])
             && $first['ends_at']->gt($second['starts_at']);
+    }
+
+    /**
+     * @param  array<int, int>  $speakerIds
+     */
+    private function syncPresenters(EventSession $session, array $speakerIds): void
+    {
+        $session->presenters()->sync(
+            collect($speakerIds)
+                ->values()
+                ->mapWithKeys(fn (int $speakerId, int $index): array => [
+                    $speakerId => ['sort_order' => $index],
+                ])
+                ->all(),
+        );
     }
 }

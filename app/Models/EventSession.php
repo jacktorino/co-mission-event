@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property int $sort_order
  * @property-read Event $event
  * @property-read Collection<int, Registration> $registrations
+ * @property-read Collection<int, Speaker> $presenters
  */
 #[Fillable([
     'event_id',
@@ -49,6 +50,15 @@ class EventSession extends Model
     {
         return $this->belongsToMany(Registration::class, 'event_session_registration')
             ->withTimestamps();
+    }
+
+    /** @return BelongsToMany<Speaker, $this> */
+    public function presenters(): BelongsToMany
+    {
+        return $this->belongsToMany(Speaker::class, 'event_session_speaker')
+            ->withPivot('sort_order')
+            ->withTimestamps()
+            ->orderByPivot('sort_order');
     }
 
     protected function casts(): array

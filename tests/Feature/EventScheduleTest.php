@@ -5,6 +5,7 @@ use App\Models\EventCategory;
 use App\Models\EventSession;
 use App\Models\EventType;
 use App\Models\Registration;
+use App\Models\Speaker;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
@@ -267,6 +268,116 @@ test('organizers cannot assign one speaker to overlapping sessions', function ()
         ->assertSessionHasErrors([
             'sessions.1.speakers' => 'A speaker cannot be assigned to overlapping sessions.',
         ]);
+
+    $this->assertDatabaseCount('event_sessions', 0);
+});
+
+test('organizers assign speaker profiles to presentations and duplicated events', function () {
+    $this->travelTo('2026-11-28 00:00:00');
+    ['event' => $event, 'owner' => $owner] = makeAgendaEvent();
+    $speaker = Speaker::factory()->for($owner->organization)->create([
+        'name' => 'Avery Speaker',
+        'affiliation' => 'UV',
+        'biography' => 'A researcher and presenter.',
+    ]);
+    $sessionInput = agendaSessionInput(
+        'Opening keynote',
+        '2026-12-01T10:00',
+        '2026-12-01T11:00',
+        'Main stage',
+    );
+    $sessionInput['speaker_ids'] = [$speaker->id];
+
+    $this->actingAs($owner)
+        ->put(route('events.schedule.update', $event), [
+            'sessions' => [$sessionInput],
+        ])
+        ->assertRedirect(route('events.schedule.edit', $event));
+
+    $session = $event->eventSessions()->firstOrFail();
+    $this->assertDatabaseHas('event_session_speaker', [
+        'event_session_id' => $session->id,
+        'speaker_id' => $speaker->id,
+    ]);
+
+    $this->get(route('events.show', $event->slug))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('event.sessions.0.speakers.0.name', 'Avery Speaker')
+            ->where('event.sessions.0.speakers.0.affiliation', 'UV')
+            ->where('event.sessions.0.speakers.0.biography', 'A researcher and presenter.'),
+        );
+
+    $this->actingAs($owner)
+        ->get(route('organization.speakers.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('speakers.0.name', 'Avery Speaker')
+            ->where('speakers.0.sessions.0.title', 'Opening keynote')
+            ->where('speakers.0.sessions.0.description', null),
+        );
+
+    $this->actingAs($owner)
+        ->post(route('events.duplicate', $event))
+        ->assertRedirect(route('my-events'));
+
+    $duplicate = Event::query()
+        ->where('title', 'Copy of Agenda Conference')
+        ->firstOrFail();
+    $duplicateSession = $duplicate->eventSessions()->firstOrFail();
+
+    $this->assertDatabaseHas('event_session_speaker', [
+        'event_session_id' => $duplicateSession->id,
+        'speaker_id' => $speaker->id,
+    ]);
+});
+
+test('organizers cannot assign one speaker profile to overlapping sessions', function () {
+    $this->travelTo('2026-11-28 00:00:00');
+    ['event' => $event, 'owner' => $owner] = makeAgendaEvent();
+    $speaker = Speaker::factory()->for($owner->organization)->create();
+    $firstSession = agendaSessionInput(
+        'Talk A',
+        '2026-12-01T10:00',
+        '2026-12-01T11:00',
+        'Stage A',
+    );
+    $secondSession = agendaSessionInput(
+        'Talk B',
+        '2026-12-01T10:30',
+        '2026-12-01T11:30',
+        'Stage B',
+    );
+    $firstSession['speaker_ids'] = [$speaker->id];
+    $secondSession['speaker_ids'] = [$speaker->id];
+
+    $this->actingAs($owner)
+        ->put(route('events.schedule.update', $event), [
+            'sessions' => [$firstSession, $secondSession],
+        ])
+        ->assertSessionHasErrors([
+            'sessions.1.speaker_ids' => 'A speaker cannot be assigned to overlapping sessions.',
+        ]);
+
+    $this->assertDatabaseCount('event_sessions', 0);
+});
+
+test('organizers cannot assign a speaker profile from another organization', function () {
+    $this->travelTo('2026-11-28 00:00:00');
+    ['event' => $event, 'owner' => $owner] = makeAgendaEvent();
+    $otherOwner = User::factory()->organizationOwner()->create();
+    $otherSpeaker = Speaker::factory()->for($otherOwner->organization)->create();
+    $sessionInput = agendaSessionInput(
+        'Opening keynote',
+        '2026-12-01T10:00',
+        '2026-12-01T11:00',
+        'Main stage',
+    );
+    $sessionInput['speaker_ids'] = [$otherSpeaker->id];
+
+    $this->actingAs($owner)
+        ->put(route('events.schedule.update', $event), [
+            'sessions' => [$sessionInput],
+        ])
+        ->assertSessionHasErrors('sessions.0.speaker_ids.0');
 
     $this->assertDatabaseCount('event_sessions', 0);
 });

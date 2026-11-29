@@ -21,6 +21,7 @@ type Permissions = {
     manageProfile: boolean;
     manageStaff: boolean;
     manageDepartments: boolean;
+    manageEvents: boolean;
     viewAnalytics: boolean;
 };
 

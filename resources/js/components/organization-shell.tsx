@@ -1,15 +1,21 @@
 import type { ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
-import { BarChart3, Building2, Users, Workflow } from 'lucide-react';
+import { BarChart3, Building2, Mic2, Users, Workflow } from 'lucide-react';
 import {
     index as organizationIndex,
     analytics as organizationAnalytics,
 } from '@/routes/organization';
 import departments from '@/routes/organization/departments';
+import speakers from '@/routes/organization/speakers';
 import staff from '@/routes/organization/staff';
 import { cn } from '@/lib/utils';
 
-type OrganizationSection = 'profile' | 'staff' | 'departments' | 'analytics';
+type OrganizationSection =
+    | 'profile'
+    | 'staff'
+    | 'departments'
+    | 'speakers'
+    | 'analytics';
 
 type OrganizationShellProps = {
     active: OrganizationSection;
@@ -17,6 +23,7 @@ type OrganizationShellProps = {
     permissions: {
         manageStaff?: boolean;
         manageDepartments?: boolean;
+        manageEvents?: boolean;
         viewAnalytics?: boolean;
     };
 };
@@ -34,6 +41,12 @@ const navigation = [
         label: 'Departments',
         icon: Workflow,
         href: departments.index(),
+    },
+    {
+        key: 'speakers',
+        label: 'Speakers',
+        icon: Mic2,
+        href: speakers.index(),
     },
     {
         key: 'analytics',
@@ -64,6 +77,8 @@ export function OrganizationShell({
                                 !permissions.manageStaff) ||
                             (item.key === 'departments' &&
                                 !permissions.manageDepartments) ||
+                            (item.key === 'speakers' &&
+                                !permissions.manageEvents) ||
                             (item.key === 'analytics' &&
                                 !permissions.viewAnalytics)
                         ) {

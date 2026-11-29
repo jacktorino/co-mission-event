@@ -39,7 +39,13 @@ type SessionOption = {
     registered_count: number;
     is_selected: boolean;
     is_available: boolean;
-    speakers: Array<{ name: string; affiliation: string | null }>;
+    speakers: Array<{
+        id: number | null;
+        name: string;
+        affiliation: string | null;
+        biography: string | null;
+        photo_url: string | null;
+    }>;
 };
 
 type RegistrationDetails = {
@@ -219,16 +225,36 @@ export default function RegistrationShow({
                                                                 speaker,
                                                                 index,
                                                             ) => (
-                                                                <span
-                                                                    key={`${speaker.name}-${index}`}
-                                                                    className="text-muted-foreground"
+                                                                <div
+                                                                    key={`${speaker.id ?? speaker.name}-${index}`}
+                                                                    className="flex items-start gap-3 text-muted-foreground"
                                                                 >
-                                                                    {
-                                                                        speaker.name
-                                                                    }
-                                                                    {speaker.affiliation &&
-                                                                        ` · ${speaker.affiliation}`}
-                                                                </span>
+                                                                    {speaker.photo_url && (
+                                                                        <img
+                                                                            src={
+                                                                                speaker.photo_url
+                                                                            }
+                                                                            alt={`${speaker.name} profile`}
+                                                                            className="size-10 shrink-0 rounded-full object-cover"
+                                                                        />
+                                                                    )}
+                                                                    <span>
+                                                                        <span className="block font-medium text-foreground">
+                                                                            {
+                                                                                speaker.name
+                                                                            }
+                                                                        </span>
+                                                                        {speaker.affiliation &&
+                                                                            ` · ${speaker.affiliation}`}
+                                                                        {speaker.biography && (
+                                                                            <span className="mt-1 block">
+                                                                                {
+                                                                                    speaker.biography
+                                                                                }
+                                                                            </span>
+                                                                        )}
+                                                                    </span>
+                                                                </div>
                                                             ),
                                                         )}
                                                         {!session.is_available &&

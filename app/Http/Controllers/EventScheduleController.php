@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\UpdateEventScheduleRequest;
 use App\Models\Event;
 use App\Models\EventSession;
+use App\Models\Speaker;
 use App\Services\EventScheduleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class EventScheduleController extends Controller
                     ->setTimezone($event->timezone)
                     ->format('Y-m-d\TH:i'),
                 'sessions' => $event->eventSessions()
+                    ->with('presenters:id,name,affiliation,biography,photo_path')
                     ->orderBy('day_date')
                     ->orderBy('starts_at')
                     ->orderBy('sort_order')
@@ -45,10 +47,18 @@ class EventScheduleController extends Controller
                             ->format('Y-m-d\TH:i'),
                         'track' => $session->track ?? '',
                         'capacity' => $session->capacity,
-                        'speakers' => $session->speakers ?? [],
+                        'speaker_ids' => $session->presenters
+                            ->pluck('id')
+                            ->all(),
                     ])
                     ->all(),
             ],
+            'speakers' => Speaker::query()
+                ->where('organization_id', $request->user()->organization_id)
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Speaker $speaker): array => $speaker->profileData())
+                ->all(),
         ]);
     }
 

@@ -12,6 +12,7 @@ use App\Http\Controllers\OrganizationAnalyticsController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationDepartmentController;
 use App\Http\Controllers\OrganizationSetupController;
+use App\Http\Controllers\OrganizationSpeakerController;
 use App\Http\Controllers\OrganizationStaffController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\SessionRegistrationController;
@@ -175,6 +176,10 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         Route::delete('/departments/{department}', [OrganizationDepartmentController::class, 'destroy'])
             ->middleware('organization.permission:manage_departments')
             ->name('departments.destroy');
+
+        Route::resource('speakers', OrganizationSpeakerController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->middleware('organization.permission:manage_events');
 
         Route::get('/analytics', [OrganizationAnalyticsController::class, 'index'])
             ->middleware('organization.permission:view_analytics')

@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateEventRequest;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\EventType;
+use App\Models\Speaker;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -191,12 +192,13 @@ class EventController extends Controller
             ->all();
         $duplicate->save();
         $event->eventSessions()
+            ->with('presenters')
             ->orderBy('day_date')
             ->orderBy('starts_at')
             ->orderBy('sort_order')
             ->get()
             ->each(function (EventSession $session) use ($duplicate): void {
-                $duplicate->eventSessions()->create($session->only([
+                $duplicateSession = $duplicate->eventSessions()->create($session->only([
                     'title',
                     'description',
                     'day_date',
@@ -207,6 +209,13 @@ class EventController extends Controller
                     'speakers',
                     'sort_order',
                 ]));
+                $duplicateSession->presenters()->sync(
+                    $session->presenters
+                        ->mapWithKeys(fn (Speaker $speaker, int $index): array => [
+                            $speaker->id => ['sort_order' => $index],
+                        ])
+                        ->all(),
+                );
             });
         $event->ticketTypes->each(function ($ticketType) use ($duplicate): void {
             $duplicate->ticketTypes()->create($ticketType->only([
@@ -271,6 +280,7 @@ class EventController extends Controller
             ->whereIn('status', ['confirmed', 'pending'])
             ->count();
         $sessions = $event->eventSessions()
+            ->with('presenters')
             ->withCount('registrations')
             ->orderBy('day_date')
             ->orderBy('starts_at')
@@ -306,7 +316,19 @@ class EventController extends Controller
                         'registered_count' => $session->registrations_count,
                         'is_available' => $session->capacity === null
                             || $session->registrations_count < $session->capacity,
-                        'speakers' => $session->speakers ?? [],
+                        'speakers' => $session->presenters->isEmpty()
+                            ? collect($session->speakers ?? [])
+                                ->map(fn (array $speaker): array => [
+                                    'id' => null,
+                                    'name' => $speaker['name'],
+                                    'affiliation' => $speaker['affiliation'] ?? null,
+                                    'biography' => null,
+                                    'photo_url' => null,
+                                ])
+                                ->all()
+                            : $session->presenters
+                                ->map(fn (Speaker $speaker): array => $speaker->profileData())
+                                ->all(),
                     ])
                     ->all(),
                 'ticket_types' => $ticketTypes
