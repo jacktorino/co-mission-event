@@ -80,7 +80,6 @@ type PublicEvent = {
     event_type: string | null;
     category: string | null;
     banner_url: string | null;
-    gallery_urls: string[];
 };
 
 function formatPrice(priceCents: number): string {
@@ -1156,21 +1155,6 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                         )}
                     </section>
 
-                    {event.gallery_urls.length > 0 && (
-                        <section className="order-6 space-y-3 lg:col-span-2">
-                            <h2 className="text-xl font-semibold">Gallery</h2>
-                            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-                                {event.gallery_urls.map((url) => (
-                                    <img
-                                        key={url}
-                                        src={url}
-                                        alt={`${event.title} gallery`}
-                                        className="aspect-[4/3] size-full rounded-lg object-cover"
-                                    />
-                                ))}
-                            </div>
-                        </section>
-                    )}
                 </article>
             </main>
         </>

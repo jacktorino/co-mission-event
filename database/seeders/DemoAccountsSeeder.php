@@ -5,9 +5,11 @@ namespace Database\Seeders;
 use App\Models\Event;
 use App\Models\EventType;
 use App\Models\Organization;
+use App\Models\Registration;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class DemoAccountsSeeder extends Seeder
 {
@@ -102,6 +104,91 @@ class DemoAccountsSeeder extends Seeder
             $eventOrganizer->id => ['role' => 'organizer'],
             $eventStaff->id => ['role' => 'staff'],
         ]);
+
+        $conferenceOrganizer = $this->seedAccount(
+            'Jack Torino',
+            'jack_torino@uv.edu.ph',
+        );
+        $conferenceStaff = collect(range(1, 4))
+            ->mapWithKeys(fn (int $staffNumber): array => [
+                $this->seedAccount(
+                    "Business Conference Staff {$staffNumber}",
+                    sprintf('business-conference-staff-%02d@example.test', $staffNumber),
+                )->id => ['role' => 'staff'],
+            ]);
+
+        $conferenceEventType = EventType::query()
+            ->where('name', 'Business Conferences')
+            ->where('template', 'conference')
+            ->first();
+
+        if ($conferenceEventType === null) {
+            $this->call(EventCategorySeeder::class);
+            $conferenceEventType = EventType::query()
+                ->where('name', 'Business Conferences')
+                ->where('template', 'conference')
+                ->firstOrFail();
+        }
+
+        $conferenceStartsAt = now('UTC')->addMinutes(30)->startOfMinute();
+        $conference = Event::query()->updateOrCreate(
+            ['slug' => 'demo-business-conference'],
+            [
+                'organizer_id' => $conferenceOrganizer->id,
+                'event_type_id' => $conferenceEventType->id,
+                'title' => 'Business Forward 2026: Strategy, Innovation & Growth',
+                'description' => 'A full-day business conference bringing together local founders, business leaders, and emerging professionals to share practical ideas on strategy, innovation, and sustainable growth.',
+                'venue' => 'University of the Visayas Conference Center, Cebu City',
+                'starts_at' => $conferenceStartsAt,
+                'ends_at' => $conferenceStartsAt->copy()->addHours(8),
+                'capacity' => 150,
+                'timezone' => 'Asia/Manila',
+                'visibility' => 'public',
+                'status' => 'published',
+                'registration_requires_approval' => false,
+                'registration_questions' => [],
+            ],
+        );
+
+        $conference->users()->sync(
+            [$conferenceOrganizer->id => ['role' => 'organizer']]
+                + $conferenceStaff->all(),
+        );
+
+        $attendees = [
+            ['Ava Santos', 'ava.santos@example.test'],
+            ['Liam Reyes', 'liam.reyes@example.test'],
+            ['Mia Cruz', 'mia.cruz@example.test'],
+            ['Noah Garcia', 'noah.garcia@example.test'],
+            ['Isla Mendoza', 'isla.mendoza@example.test'],
+            ['Ethan Flores', 'ethan.flores@example.test'],
+            ['Sofia Ramos', 'sofia.ramos@example.test'],
+            ['Lucas Castillo', 'lucas.castillo@example.test'],
+            ['Amara Villanueva', 'amara.villanueva@example.test'],
+            ['Kai Navarro', 'kai.navarro@example.test'],
+        ];
+
+        foreach ($attendees as [$name, $email]) {
+            Registration::query()->firstOrCreate(
+                [
+                    'event_id' => $conference->id,
+                    'email' => $email,
+                ],
+                [
+                    'name' => $name,
+                    'status' => 'confirmed',
+                    'qr_token' => Str::random(48),
+                    'management_token_hash' => hash('sha256', Str::random(64)),
+                    'answers' => [],
+                    'registered_at' => now(),
+                    'history' => [[
+                        'status' => 'confirmed',
+                        'changed_at' => now()->toIso8601String(),
+                        'note' => 'Demo conference registration.',
+                    ]],
+                ],
+            );
+        }
     }
 
     /**

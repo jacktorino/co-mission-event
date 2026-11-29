@@ -62,10 +62,7 @@ class UpdateEventRequest extends FormRequest
             'registration_questions.*.options' => ['nullable', 'array', 'min:2', 'max:20'],
             'registration_questions.*.options.*' => ['required', 'string', 'max:100', 'distinct'],
             'banner' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'gallery' => ['nullable', 'array', 'max:10'],
-            'gallery.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'remove_banner' => ['sometimes', 'boolean'],
-            'remove_gallery' => ['sometimes', 'boolean'],
         ];
     }
 

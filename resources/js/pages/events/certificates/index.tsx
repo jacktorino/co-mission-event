@@ -1,26 +1,72 @@
-import { type FormEvent } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { useEffect, useState, type FormEvent } from "react";
+import { Head, router, useForm } from "@inertiajs/react";
 import {
     generate as generateCertificates,
-    index as certificatesIndex,
     update as updateCertificateDesign,
-} from '@/actions/App/Http/Controllers/EventCertificateController';
-import { Breadcrumbs } from '@/components/breadcrumbs';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { myEvents } from '@/routes';
-import { manage as manageEvent } from '@/routes/events';
+} from "@/actions/App/Http/Controllers/EventCertificateController";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+    certificateFontFamilies,
+    certificateFontOptions,
+    type CertificateFont,
+} from "@/lib/certificate-fonts";
 
 type CertificateDesign = {
     enabled: boolean;
-    template: 'classic' | 'modern' | 'minimal';
+    template: "classic" | "modern" | "minimal";
     title: string;
     message: string;
     signer_name: string;
     signer_title: string;
     accent_color: string;
+    title_font: CertificateFont;
+    name_font: CertificateFont;
+    body_font: CertificateFont;
+    signer_font: CertificateFont;
+    background_image_url: string | null;
+    signature_image_url: string | null;
 };
+
+type CertificateDesignForm = CertificateDesign & {
+    background_image: File | null;
+    signature_image: File | null;
+    remove_background_image: boolean;
+    remove_signature_image: boolean;
+};
+
+function CertificateFontSelect({
+    id,
+    label,
+    value,
+    onChange,
+}: {
+    id: string;
+    label: string;
+    value: CertificateFont;
+    onChange: (font: CertificateFont) => void;
+}) {
+    return (
+        <div className="grid gap-2">
+            <Label htmlFor={id}>{label}</Label>
+            <select
+                id={id}
+                value={value}
+                onChange={(change) =>
+                    onChange(change.target.value as CertificateFont)
+                }
+                className="h-9 rounded-md border bg-background px-3 text-sm"
+            >
+                {certificateFontOptions.map((font) => (
+                    <option key={font.value} value={font.value}>
+                        {font.label}
+                    </option>
+                ))}
+            </select>
+        </div>
+    );
+}
 
 type IssuedCertificate = {
     id: number;
@@ -37,13 +83,77 @@ export default function EventCertificates({
     issuedCount,
     certificates,
 }: {
+    eventNavigation: {
+        id: number;
+        title: string;
+        status: "draft" | "published" | "archived";
+        can_edit: boolean;
+        can_manage_registrations: boolean;
+        can_manage_attendees: boolean;
+        can_manage_schedule: boolean;
+        can_manage_tickets: boolean;
+        can_check_in: boolean;
+    };
     event: { id: number; title: string };
     design: CertificateDesign;
     eligibleCount: number;
     issuedCount: number;
     certificates: IssuedCertificate[];
 }) {
-    const form = useForm<CertificateDesign>(design);
+    const form = useForm<CertificateDesignForm>({
+        ...design,
+        background_image: null,
+        signature_image: null,
+        remove_background_image: false,
+        remove_signature_image: false,
+    });
+    const [backgroundPreview, setBackgroundPreview] = useState<string | null>(
+        design.background_image_url,
+    );
+    const [signaturePreview, setSignaturePreview] = useState<string | null>(
+        design.signature_image_url,
+    );
+    const canIssueCertificates = design.enabled && form.data.enabled;
+
+    useEffect(() => {
+        if (form.data.background_image === null) {
+            setBackgroundPreview(
+                form.data.remove_background_image
+                    ? null
+                    : form.data.background_image_url,
+            );
+            return;
+        }
+
+        const imageUrl = URL.createObjectURL(form.data.background_image);
+        setBackgroundPreview(imageUrl);
+
+        return () => URL.revokeObjectURL(imageUrl);
+    }, [
+        form.data.background_image,
+        form.data.background_image_url,
+        form.data.remove_background_image,
+    ]);
+
+    useEffect(() => {
+        if (form.data.signature_image === null) {
+            setSignaturePreview(
+                form.data.remove_signature_image
+                    ? null
+                    : form.data.signature_image_url,
+            );
+            return;
+        }
+
+        const imageUrl = URL.createObjectURL(form.data.signature_image);
+        setSignaturePreview(imageUrl);
+
+        return () => URL.revokeObjectURL(imageUrl);
+    }, [
+        form.data.signature_image,
+        form.data.signature_image_url,
+        form.data.remove_signature_image,
+    ]);
 
     function saveDesign(eventTarget: FormEvent<HTMLFormElement>): void {
         eventTarget.preventDefault();
@@ -57,22 +167,6 @@ export default function EventCertificates({
             <Head title={`Certificates · ${event.title}`} />
             <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="space-y-2">
-                    <Breadcrumbs
-                        breadcrumbs={[
-                            { title: 'My Events', href: myEvents() },
-                            {
-                                title: event.title,
-                                href: manageEvent.url(event.id),
-                            },
-                            {
-                                title: 'Certificates',
-                                href: certificatesIndex.url(event.id),
-                            },
-                        ]}
-                    />
-                    <p className="text-sm font-medium text-primary">
-                        {event.title}
-                    </p>
                     <h1 className="text-3xl font-bold tracking-tight">
                         Certificates
                     </h1>
@@ -93,8 +187,8 @@ export default function EventCertificates({
                                     Certificate design
                                 </h2>
                                 <p className="text-sm text-muted-foreground">
-                                    Choose a layout and customize the wording
-                                    and signature.
+                                    Choose a layout, add your own artwork, and
+                                    customize the wording and signature.
                                 </p>
                             </div>
                             <label className="flex shrink-0 items-center gap-2 text-sm font-medium">
@@ -103,7 +197,7 @@ export default function EventCertificates({
                                     checked={form.data.enabled}
                                     onChange={(change) =>
                                         form.setData(
-                                            'enabled',
+                                            "enabled",
                                             change.target.checked,
                                         )
                                     }
@@ -119,25 +213,25 @@ export default function EventCertificates({
                             </legend>
                             <div className="grid gap-2 sm:grid-cols-3">
                                 {(
-                                    ['classic', 'modern', 'minimal'] as const
+                                    ["classic", "modern", "minimal"] as const
                                 ).map((template) => (
                                     <button
                                         key={template}
                                         type="button"
                                         onClick={() =>
-                                            form.setData('template', template)
+                                            form.setData("template", template)
                                         }
-                                        className={`rounded-lg border px-3 py-3 text-left text-sm capitalize ${form.data.template === template ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/60'}`}
+                                        className={`rounded-lg border px-3 py-3 text-left text-sm capitalize ${form.data.template === template ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/60"}`}
                                     >
                                         <span className="font-semibold">
                                             {template}
                                         </span>
                                         <span className="mt-1 block text-xs text-muted-foreground">
-                                            {template === 'classic'
-                                                ? 'Framed and formal'
-                                                : template === 'modern'
-                                                  ? 'Bold color band'
-                                                  : 'Clean and simple'}
+                                            {template === "classic"
+                                                ? "Framed and formal"
+                                                : template === "modern"
+                                                  ? "Bold color band"
+                                                  : "Clean and simple"}
                                         </span>
                                     </button>
                                 ))}
@@ -153,7 +247,7 @@ export default function EventCertificates({
                                 value={form.data.title}
                                 maxLength={120}
                                 onChange={(change) =>
-                                    form.setData('title', change.target.value)
+                                    form.setData("title", change.target.value)
                                 }
                                 required
                             />
@@ -168,7 +262,7 @@ export default function EventCertificates({
                                 maxLength={500}
                                 rows={3}
                                 onChange={(change) =>
-                                    form.setData('message', change.target.value)
+                                    form.setData("message", change.target.value)
                                 }
                                 className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
                             />
@@ -182,7 +276,7 @@ export default function EventCertificates({
                                     maxLength={120}
                                     onChange={(change) =>
                                         form.setData(
-                                            'signer_name',
+                                            "signer_name",
                                             change.target.value,
                                         )
                                     }
@@ -198,13 +292,174 @@ export default function EventCertificates({
                                     maxLength={120}
                                     onChange={(change) =>
                                         form.setData(
-                                            'signer_title',
+                                            "signer_title",
                                             change.target.value,
                                         )
                                     }
                                 />
                             </div>
                         </div>
+                        <fieldset className="grid gap-4 rounded-lg border p-4">
+                            <legend className="px-1 text-sm font-medium">
+                                Certificate fonts
+                            </legend>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <CertificateFontSelect
+                                    id="certificate-title-font"
+                                    label="Heading font"
+                                    value={form.data.title_font}
+                                    onChange={(font) =>
+                                        form.setData("title_font", font)
+                                    }
+                                />
+                                <CertificateFontSelect
+                                    id="certificate-name-font"
+                                    label="Recipient name font"
+                                    value={form.data.name_font}
+                                    onChange={(font) =>
+                                        form.setData("name_font", font)
+                                    }
+                                />
+                                <CertificateFontSelect
+                                    id="certificate-body-font"
+                                    label="Award text font"
+                                    value={form.data.body_font}
+                                    onChange={(font) =>
+                                        form.setData("body_font", font)
+                                    }
+                                />
+                                <CertificateFontSelect
+                                    id="certificate-signer-font"
+                                    label="Signer font"
+                                    value={form.data.signer_font}
+                                    onChange={(font) =>
+                                        form.setData("signer_font", font)
+                                    }
+                                />
+                            </div>
+                        </fieldset>
+
+                        <fieldset className="grid gap-4 rounded-lg border p-4">
+                            <legend className="px-1 text-sm font-medium">
+                                Certificate artwork
+                            </legend>
+                            <div className="grid gap-2">
+                                <Label htmlFor="certificate-background">
+                                    Background design
+                                </Label>
+                                <input
+                                    id="certificate-background"
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    onChange={(change) => {
+                                        form.setData(
+                                            "background_image",
+                                            change.target.files?.[0] ?? null,
+                                        );
+                                        form.setData(
+                                            "remove_background_image",
+                                            false,
+                                        );
+                                    }}
+                                    className="w-full rounded-md border bg-background px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1"
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Upload a landscape PNG, JPG, or WebP image
+                                    up to 5 MB.
+                                </p>
+                                {backgroundPreview && (
+                                    <label className="flex items-center gap-2 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            checked={
+                                                form.data
+                                                    .remove_background_image
+                                            }
+                                            onChange={(change) => {
+                                                form.setData(
+                                                    "remove_background_image",
+                                                    change.target.checked,
+                                                );
+                                                if (change.target.checked) {
+                                                    form.setData(
+                                                        "background_image",
+                                                        null,
+                                                    );
+                                                }
+                                            }}
+                                            className="size-4 accent-primary"
+                                        />
+                                        Remove background artwork
+                                    </label>
+                                )}
+                                {form.errors.background_image && (
+                                    <p
+                                        role="alert"
+                                        className="text-sm text-destructive"
+                                    >
+                                        {form.errors.background_image}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="certificate-signature">
+                                    Electronic signature image
+                                </Label>
+                                <input
+                                    id="certificate-signature"
+                                    type="file"
+                                    accept="image/png,image/webp"
+                                    onChange={(change) => {
+                                        form.setData(
+                                            "signature_image",
+                                            change.target.files?.[0] ?? null,
+                                        );
+                                        form.setData(
+                                            "remove_signature_image",
+                                            false,
+                                        );
+                                    }}
+                                    className="w-full rounded-md border bg-background px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1"
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Transparent PNG or WebP works best, up to 2
+                                    MB.
+                                </p>
+                                {signaturePreview && (
+                                    <label className="flex items-center gap-2 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            checked={
+                                                form.data.remove_signature_image
+                                            }
+                                            onChange={(change) => {
+                                                form.setData(
+                                                    "remove_signature_image",
+                                                    change.target.checked,
+                                                );
+                                                if (change.target.checked) {
+                                                    form.setData(
+                                                        "signature_image",
+                                                        null,
+                                                    );
+                                                }
+                                            }}
+                                            className="size-4 accent-primary"
+                                        />
+                                        Remove signature image
+                                    </label>
+                                )}
+                                {form.errors.signature_image && (
+                                    <p
+                                        role="alert"
+                                        className="text-sm text-destructive"
+                                    >
+                                        {form.errors.signature_image}
+                                    </p>
+                                )}
+                            </div>
+                        </fieldset>
+
                         <div className="grid gap-2">
                             <Label htmlFor="accent-color">Accent color</Label>
                             <div className="flex items-center gap-3">
@@ -214,7 +469,7 @@ export default function EventCertificates({
                                     value={form.data.accent_color}
                                     onChange={(change) =>
                                         form.setData(
-                                            'accent_color',
+                                            "accent_color",
                                             change.target.value,
                                         )
                                     }
@@ -227,12 +482,12 @@ export default function EventCertificates({
                         </div>
                         <div className="flex flex-wrap gap-3">
                             <Button type="submit" disabled={form.processing}>
-                                {form.processing ? 'Saving…' : 'Save design'}
+                                {form.processing ? "Saving…" : "Save design"}
                             </Button>
                             <Button
                                 type="button"
                                 variant="outline"
-                                disabled={!form.data.enabled}
+                                disabled={!canIssueCertificates}
                                 onClick={() =>
                                     router.post(
                                         generateCertificates.url(event.id),
@@ -244,6 +499,12 @@ export default function EventCertificates({
                                 Issue to {eligibleCount} eligible attendees
                             </Button>
                         </div>
+                        {!design.enabled && (
+                            <p className="text-sm text-muted-foreground">
+                                Enable certificates and save the design before
+                                issuing them.
+                            </p>
+                        )}
                         {form.errors.title && (
                             <p
                                 role="alert"
@@ -271,49 +532,111 @@ export default function EventCertificates({
                             </p>
                         </div>
                         <div
-                            className={`relative flex min-h-80 flex-col items-center justify-center gap-4 overflow-hidden border-4 bg-background p-8 text-center shadow-sm ${form.data.template === 'minimal' ? 'border-transparent' : 'rounded-sm'}`}
+                            className={`relative flex min-h-80 flex-col items-center justify-center gap-4 overflow-hidden border-4 bg-cover bg-center p-8 text-center shadow-sm ${form.data.template === "minimal" ? "border-transparent" : "rounded-sm"}`}
                             style={{
                                 borderColor:
-                                    form.data.template === 'minimal'
-                                        ? 'transparent'
+                                    form.data.template === "minimal"
+                                        ? "transparent"
                                         : form.data.accent_color,
+                                backgroundImage: backgroundPreview
+                                    ? `url(${backgroundPreview})`
+                                    : undefined,
                             }}
                         >
-                            {form.data.template === 'modern' && (
+                            {backgroundPreview && (
+                                <div className="absolute inset-0 bg-white/75" />
+                            )}
+                            {form.data.template === "modern" && (
                                 <div
-                                    className="absolute inset-x-0 top-0 h-3"
+                                    className="absolute inset-x-0 top-0 z-10 h-3"
                                     style={{
                                         backgroundColor: form.data.accent_color,
                                     }}
                                 />
                             )}
-                            <p className="text-xs font-semibold tracking-[0.25em] text-muted-foreground uppercase">
-                                {event.title}
-                            </p>
-                            <h3
-                                className="text-2xl font-bold"
-                                style={{ color: form.data.accent_color }}
-                            >
-                                {form.data.title || 'Certificate heading'}
-                            </h3>
-                            <p className="text-sm text-muted-foreground">
-                                This certificate is presented to
-                            </p>
-                            <p className="font-serif text-2xl font-semibold">
-                                Alex Morgan
-                            </p>
-                            <p className="max-w-sm text-sm leading-relaxed">
-                                {form.data.message || 'Award wording'}{' '}
-                                {event.title}.
-                            </p>
-                            <div className="mt-3 min-w-40 border-t pt-2 text-sm">
-                                <p className="font-medium">
-                                    {form.data.signer_name || 'Organizer name'}
+                            <div className="relative z-10 flex flex-col items-center gap-4">
+                                <p
+                                    className="text-xs font-semibold tracking-[0.25em] text-muted-foreground uppercase"
+                                    style={{
+                                        fontFamily:
+                                            certificateFontFamilies[
+                                                form.data.title_font
+                                            ],
+                                    }}
+                                >
+                                    {event.title}
                                 </p>
-                                <p className="text-muted-foreground">
-                                    {form.data.signer_title ||
-                                        'Event organizer'}
+                                <h3
+                                    className="text-2xl font-bold"
+                                    style={{
+                                        color: form.data.accent_color,
+                                        fontFamily:
+                                            certificateFontFamilies[
+                                                form.data.title_font
+                                            ],
+                                    }}
+                                >
+                                    {form.data.title || "Certificate heading"}
+                                </h3>
+                                <p
+                                    className="text-sm text-muted-foreground"
+                                    style={{
+                                        fontFamily:
+                                            certificateFontFamilies[
+                                                form.data.body_font
+                                            ],
+                                    }}
+                                >
+                                    This certificate is presented to
                                 </p>
+                                <p
+                                    className="text-2xl font-semibold"
+                                    style={{
+                                        fontFamily:
+                                            certificateFontFamilies[
+                                                form.data.name_font
+                                            ],
+                                    }}
+                                >
+                                    Alex Morgan
+                                </p>
+                                <p
+                                    className="max-w-sm text-sm leading-relaxed"
+                                    style={{
+                                        fontFamily:
+                                            certificateFontFamilies[
+                                                form.data.body_font
+                                            ],
+                                    }}
+                                >
+                                    {form.data.message || "Award wording"}{" "}
+                                    {event.title}.
+                                </p>
+                                <div
+                                    className="mt-3 flex min-w-40 flex-col items-center border-t pt-2 text-sm"
+                                    style={{
+                                        fontFamily:
+                                            certificateFontFamilies[
+                                                form.data.signer_font
+                                            ],
+                                    }}
+                                >
+                                    {signaturePreview && (
+                                        <img
+                                            src={signaturePreview}
+                                            alt="Electronic signature preview"
+                                            className="mb-1 h-12 max-w-36 object-contain"
+                                        />
+                                    )}
+                                    <p className="font-medium">
+                                        {form.data.signer_name ||
+                                            "Organizer name"}
+                                    </p>
+                                    <p className="text-muted-foreground">
+                                        {form.data.signer_title ||
+                                            "Event organizer"}
+                                    </p>
+                                </div>
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
@@ -380,7 +703,7 @@ export default function EventCertificates({
                                             <td className="px-4 py-3 text-muted-foreground">
                                                 {new Intl.DateTimeFormat(
                                                     undefined,
-                                                    { dateStyle: 'medium' },
+                                                    { dateStyle: "medium" },
                                                 ).format(
                                                     new Date(
                                                         certificate.issued_at,

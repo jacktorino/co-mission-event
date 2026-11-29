@@ -97,7 +97,6 @@ type EventDetails = {
     public_qr_code_url: string | null;
     event_type: string | null;
     banner_url: string | null;
-    gallery_urls: string[];
 };
 
 type EventFormData = {
@@ -114,7 +113,6 @@ type EventFormData = {
     clear_registration_questions: boolean;
     banner: File | null;
     remove_banner: boolean;
-    remove_gallery: boolean;
     _method: 'put';
     venue_ids: number[];
 };
@@ -185,7 +183,6 @@ export default function EditEvent({
         clear_registration_questions: false,
         banner: null,
         remove_banner: false,
-        remove_gallery: false,
         _method: 'put',
     });
     const selectedVenueNames = venues

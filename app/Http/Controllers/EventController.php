@@ -102,10 +102,7 @@ class EventController extends Controller
             $request->file('banner'),
             'events/banners',
         );
-        $data['gallery_paths'] = $this->storeGallery(
-            $request->file('gallery'),
-        );
-        unset($data['banner'], $data['gallery']);
+        unset($data['banner']);
 
         $event = Event::create($data);
 
@@ -199,9 +196,6 @@ class EventController extends Controller
                 'banner_url' => $event->banner_path
                     ? Storage::disk('public')->url($event->banner_path)
                     : null,
-                'gallery_urls' => collect($event->gallery_paths ?? [])
-                    ->map(fn (string $path): string => Storage::disk('public')->url($path))
-                    ->all(),
             ],
             'availabilityBookings' => $availability->bookingsForOrganization(
                 (int) $event->organization_id,
@@ -264,8 +258,7 @@ class EventController extends Controller
         }
 
         $removeBanner = (bool) ($data['remove_banner'] ?? false);
-        $removeGallery = (bool) ($data['remove_gallery'] ?? false);
-        unset($data['remove_banner'], $data['remove_gallery'], $data['banner'], $data['gallery']);
+        unset($data['remove_banner'], $data['banner']);
 
         $timezone = $data['timezone'];
         $data['starts_at'] = Carbon::parse($data['starts_at'], $timezone)->utc();
@@ -300,7 +293,6 @@ class EventController extends Controller
         $oldStartsAt = $event->starts_at->copy();
         $oldEndsAt = $event->ends_at?->copy();
         $oldBannerPath = $event->banner_path;
-        $oldGalleryPaths = $event->gallery_paths ?? [];
         $oldTimezone = $event->timezone;
         $eventScheduleChanged = $oldTitle !== $data['title']
             || ! $oldStartsAt->equalTo($data['starts_at'])
@@ -310,18 +302,11 @@ class EventController extends Controller
         $reminderScheduleChanged = ! $oldStartsAt->equalTo($data['starts_at'])
             || $oldTimezone !== $timezone;
         $newBanner = $request->file('banner');
-        $newGallery = $request->file('gallery');
 
         if ($newBanner instanceof UploadedFile) {
             $data['banner_path'] = $this->storeOptionalImage($newBanner, 'events/banners');
         } elseif ($removeBanner) {
             $data['banner_path'] = null;
-        }
-
-        if (is_array($newGallery) && $newGallery !== []) {
-            $data['gallery_paths'] = $this->storeGallery($newGallery);
-        } elseif ($removeGallery) {
-            $data['gallery_paths'] = [];
         }
 
         DB::transaction(function () use (
@@ -367,10 +352,6 @@ class EventController extends Controller
 
         if ($oldBannerPath !== null && $event->banner_path !== $oldBannerPath) {
             Storage::disk('public')->delete($oldBannerPath);
-        }
-
-        if ($oldGalleryPaths !== $event->gallery_paths) {
-            Storage::disk('public')->delete($oldGalleryPaths);
         }
 
         $event->refresh();
@@ -427,14 +408,11 @@ class EventController extends Controller
     {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
 
-        $duplicate = $event->replicate();
+        $duplicate = $event->replicate(['gallery_paths']);
         $duplicate->title = 'Copy of '.Str::limit($event->title, 240, '');
         $duplicate->slug = $this->uniqueSlug($duplicate->title);
         $duplicate->status = 'draft';
         $duplicate->banner_path = $this->copyMedia($event->banner_path);
-        $duplicate->gallery_paths = collect($event->gallery_paths ?? [])
-            ->map(fn (string $path): string => $this->copyMedia($path))
-            ->all();
         $duplicate->save();
         $duplicate->venues()->sync(
             $event->venues()
@@ -656,9 +634,6 @@ class EventController extends Controller
                 'banner_url' => $event->banner_path
                     ? Storage::disk('public')->url($event->banner_path)
                     : null,
-                'gallery_urls' => collect($event->gallery_paths ?? [])
-                    ->map(fn (string $path): string => Storage::disk('public')->url($path))
-                    ->all(),
             ],
         ]);
     }
@@ -762,32 +737,6 @@ class EventController extends Controller
     private function storeOptionalImage(?UploadedFile $image, string $directory): ?string
     {
         return $image === null ? null : $this->storeImage($image, $directory);
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function storeGallery(mixed $images): array
-    {
-        if ($images === null) {
-            return [];
-        }
-
-        if (! is_array($images)) {
-            throw new RuntimeException('The event gallery upload was not an array.');
-        }
-
-        $paths = [];
-
-        foreach ($images as $image) {
-            if (! $image instanceof UploadedFile) {
-                throw new RuntimeException('The event gallery contains an invalid upload.');
-            }
-
-            $paths[] = $this->storeImage($image, 'events/gallery');
-        }
-
-        return $paths;
     }
 
     private function storeImage(UploadedFile $image, string $directory): string

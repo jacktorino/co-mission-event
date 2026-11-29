@@ -55,11 +55,10 @@ beforeEach(function (): void {
     ]);
 });
 
-test('event creation stores timezone, visibility, banner, and gallery media', function () {
+test('event creation stores timezone, visibility, and banner media', function () {
     Storage::fake('public');
 
     $banner = eventManagementImage('banner.png');
-    $gallery = eventManagementImage('gallery.png');
 
     $this->actingAs($this->user)
         ->post(route('events.store'), [
@@ -73,7 +72,6 @@ test('event creation stores timezone, visibility, banner, and gallery media', fu
             'timezone' => 'Asia/Manila',
             'visibility' => 'private',
             'banner' => $banner,
-            'gallery' => [$gallery],
         ])
         ->assertRedirect()
         ->assertSessionHas('success', 'Event created successfully.');
@@ -92,7 +90,6 @@ test('event creation stores timezone, visibility, banner, and gallery media', fu
         ->toBe('private');
 
     Storage::disk('public')->assertExists($createdEvent->banner_path);
-    Storage::disk('public')->assertExists($createdEvent->gallery_paths[0]);
 });
 
 test('event managers can edit event details and convert local times to utc', function () {
@@ -125,13 +122,11 @@ test('event managers can edit event details and convert local times to utc', fun
         ->and($this->event->visibility)->toBe('private');
 });
 
-test('event managers can duplicate an event as a draft with independent media', function () {
+test('event managers can duplicate an event as a draft with its banner', function () {
     Storage::fake('public');
     Storage::disk('public')->put('events/banners/original.jpg', 'image');
-    Storage::disk('public')->put('events/gallery/original.jpg', 'image');
     $this->event->update([
         'banner_path' => 'events/banners/original.jpg',
-        'gallery_paths' => ['events/gallery/original.jpg'],
         'status' => 'published',
     ]);
 
@@ -143,20 +138,16 @@ test('event managers can duplicate an event as a draft with independent media', 
 
     expect($duplicate->status)->toBe('draft')
         ->and($duplicate->slug)->not->toBe($this->event->slug)
-        ->and($duplicate->banner_path)->not->toBe($this->event->banner_path)
-        ->and($duplicate->gallery_paths[0])->not->toBe($this->event->gallery_paths[0]);
+        ->and($duplicate->banner_path)->not->toBe($this->event->banner_path);
 
     Storage::disk('public')->assertExists($duplicate->banner_path);
-    Storage::disk('public')->assertExists($duplicate->gallery_paths[0]);
 });
 
-test('updating event media replaces and removes the previous files', function () {
+test('updating event banner replaces and removes the previous file', function () {
     Storage::fake('public');
     Storage::disk('public')->put('events/banners/old.png', 'old banner');
-    Storage::disk('public')->put('events/gallery/old.png', 'old gallery');
     $this->event->update([
         'banner_path' => 'events/banners/old.png',
-        'gallery_paths' => ['events/gallery/old.png'],
     ]);
 
     $this->actingAs($this->user)
@@ -170,20 +161,15 @@ test('updating event media replaces and removes the previous files', function ()
             'timezone' => 'Asia/Manila',
             'visibility' => 'public',
             'banner' => eventManagementImage('new-banner.png'),
-            'gallery' => [eventManagementImage('new-gallery.png')],
         ])
         ->assertRedirect(route('my-events'));
 
     $this->event->refresh();
 
-    expect($this->event->banner_path)->not->toBe('events/banners/old.png')
-        ->and($this->event->gallery_paths)
-        ->not->toContain('events/gallery/old.png');
+    expect($this->event->banner_path)->not->toBe('events/banners/old.png');
 
     Storage::disk('public')->assertMissing('events/banners/old.png');
-    Storage::disk('public')->assertMissing('events/gallery/old.png');
     Storage::disk('public')->assertExists($this->event->banner_path);
-    Storage::disk('public')->assertExists($this->event->gallery_paths[0]);
 });
 
 test('event managers can publish, return to draft, and archive events', function () {
@@ -262,7 +248,7 @@ test('members without event management permission cannot edit events', function 
         ->assertForbidden();
 });
 
-test('event media and timezone validation reject invalid inputs', function () {
+test('event timezone validation rejects invalid inputs', function () {
     Storage::fake('public');
 
     $this->actingAs($this->user)
@@ -272,11 +258,8 @@ test('event media and timezone validation reject invalid inputs', function () {
             'starts_at' => '2027-05-20T14:00',
             'timezone' => 'Not/A_Timezone',
             'visibility' => 'public',
-            'gallery' => [
-                UploadedFile::fake()->create('notes.txt', 1, 'text/plain'),
-            ],
         ])
-        ->assertSessionHasErrors(['timezone', 'gallery.0']);
+        ->assertSessionHasErrors(['timezone']);
 
     $this->assertDatabaseMissing('events', [
         'title' => 'Invalid event upload',

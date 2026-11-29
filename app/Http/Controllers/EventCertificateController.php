@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Services\EventCertificateService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -28,6 +29,7 @@ class EventCertificateController extends Controller
             ->count();
 
         return Inertia::render('events/certificates/index', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,
@@ -40,6 +42,20 @@ class EventCertificateController extends Controller
                 'signer_name' => $design?->signer_name ?? '',
                 'signer_title' => $design?->signer_title ?? '',
                 'accent_color' => $design?->accent_color ?? '#166534',
+                'title_font' => $design?->title_font ?? 'sans',
+                'name_font' => $design?->name_font ?? 'serif',
+                'body_font' => $design?->body_font ?? 'sans',
+                'signer_font' => $design?->signer_font ?? 'sans',
+                'title_font' => $design?->title_font ?? 'sans',
+                'name_font' => $design?->name_font ?? 'serif',
+                'body_font' => $design?->body_font ?? 'sans',
+                'signer_font' => $design?->signer_font ?? 'sans',
+                'background_image_url' => $design?->background_image_path
+                    ? Storage::disk('public')->url($design->background_image_path)
+                    : null,
+                'signature_image_url' => $design?->signature_image_path
+                    ? Storage::disk('public')->url($design->signature_image_path)
+                    : null,
             ],
             'eligibleCount' => $eligibleCount,
             'issuedCount' => $event->certificates()->count(),
@@ -55,10 +71,46 @@ class EventCertificateController extends Controller
 
     public function update(UpdateEventCertificateDesignRequest $request, Event $event): RedirectResponse
     {
-        $event->certificateDesign()->updateOrCreate(
-            ['event_id' => $event->id],
-            $request->validated(),
-        );
+        $design = $event->certificateDesign()->firstOrNew();
+        $validated = $request->safe()->only([
+            'enabled',
+            'template',
+            'title',
+            'message',
+            'signer_name',
+            'signer_title',
+            'accent_color',
+            'title_font',
+            'name_font',
+            'body_font',
+            'signer_font',
+        ]);
+        $previousBackgroundPath = $design->background_image_path;
+        $previousSignaturePath = $design->signature_image_path;
+
+        foreach ([
+            'background_image' => 'background_image_path',
+            'signature_image' => 'signature_image_path',
+        ] as $uploadField => $pathField) {
+            if ($request->hasFile($uploadField)) {
+                $validated[$pathField] = $request->file($uploadField)->store('certificates/designs', 'public');
+            } elseif ($request->boolean('remove_'.str_replace('_path', '', $pathField))) {
+                $validated[$pathField] = null;
+            }
+        }
+
+        $design->fill($validated);
+        $design->event()->associate($event);
+        $design->save();
+
+        foreach ([
+            [$previousBackgroundPath, $design->background_image_path],
+            [$previousSignaturePath, $design->signature_image_path],
+        ] as [$previousPath, $currentPath]) {
+            if ($previousPath !== null && $previousPath !== $currentPath) {
+                Storage::disk('public')->delete($previousPath);
+            }
+        }
 
         return back()->with('success', 'Certificate design saved.');
     }
@@ -109,6 +161,12 @@ class EventCertificateController extends Controller
                 'signer_name' => $design?->signer_name,
                 'signer_title' => $design?->signer_title,
                 'accent_color' => $design?->accent_color ?? '#166534',
+                'background_image_url' => $design?->background_image_path
+                    ? Storage::disk('public')->url($design->background_image_path)
+                    : null,
+                'signature_image_url' => $design?->signature_image_path
+                    ? Storage::disk('public')->url($design->signature_image_path)
+                    : null,
                 'verification_url' => route('certificates.show', $certificate->identifier),
             ],
         ]);

@@ -16,6 +16,7 @@ const pageTitles: Record<string, string> = {
     'events/attendees/index': 'Attendees',
     'events/attendees/show': 'Attendee details',
     'events/check-in/index': 'Check-in',
+    'events/certificates/index': 'Certificates',
     'events/modules/index': 'Special modules',
     'events/modules/show': 'Special modules',
     'events/notifications': 'Announcements',

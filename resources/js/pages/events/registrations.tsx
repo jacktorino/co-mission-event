@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import {
     approve as approveRegistration,
     cancel as cancelRegistration,
@@ -81,6 +81,10 @@ export default function EventRegistrations({
     statusCounts: Record<string, number>;
     activeStatus: Filter;
 }) {
+    usePoll(5000, {
+        only: ['registrations', 'statusCounts'],
+    });
+
     return (
         <>
             <Head title={`Registrations - ${event.title}`} />

@@ -10,7 +10,7 @@ test('database seeder creates all demo roles and can be rerun safely', function 
     $this->seed(DatabaseSeeder::class);
     $this->seed(DemoAccountsSeeder::class);
 
-    $this->assertDatabaseCount('users', 6);
+    $this->assertDatabaseCount('users', 11);
 
     $platformAdmin = User::query()->where('email', 'platform-admin@example.test')->firstOrFail();
     $owner = User::query()->where('email', 'organization-owner@example.test')->firstOrFail();
@@ -42,6 +42,41 @@ test('database seeder creates all demo roles and can be rerun safely', function 
     expect($eventOrganizer->canManageEvent($event, 'manage_schedule'))->toBeTrue()
         ->and($eventStaff->canManageEvent($event, 'manage_checkins'))->toBeTrue()
         ->and($eventStaff->canManageEvent($event, 'manage_schedule'))->toBeFalse();
+
+    $conferenceOrganizer = User::query()
+        ->where('email', 'jack_torino@uv.edu.ph')
+        ->firstOrFail();
+    $conference = Event::query()
+        ->where('slug', 'demo-business-conference')
+        ->firstOrFail();
+    $conferenceStaff = User::query()
+        ->where('email', 'like', 'business-conference-staff-%@example.test')
+        ->get();
+
+    expect($conference->status)
+        ->toBe('published')
+        ->and($conference->organizer_id)
+        ->toBe($conferenceOrganizer->id)
+        ->and($conference->starts_at->isFuture())
+        ->toBeTrue()
+        ->and($conference->registrations()->count())
+        ->toBe(10)
+        ->and($conferenceStaff)
+        ->toHaveCount(4);
+
+    $this->assertDatabaseHas('event_user', [
+        'event_id' => $conference->id,
+        'user_id' => $conferenceOrganizer->id,
+        'role' => 'organizer',
+    ]);
+
+    foreach ($conferenceStaff as $staffMember) {
+        $this->assertDatabaseHas('event_user', [
+            'event_id' => $conference->id,
+            'user_id' => $staffMember->id,
+            'role' => 'staff',
+        ]);
+    }
 });
 
 test('demo accounts are not seeded outside local and testing environments', function () {

@@ -85,7 +85,6 @@ type EventItem = {
     event_type: string | null;
     category_color: string | null;
     banner_url: string | null;
-    gallery_urls: string[];
     public_url: string | null;
     public_qr_code_url: string | null;
 };
@@ -922,17 +921,6 @@ export default function MyEvents({
                                                             <span>
                                                                 Capacity:{' '}
                                                                 {event.capacity}
-                                                            </span>
-                                                        )}
-                                                        {event.gallery_urls
-                                                            .length > 0 && (
-                                                            <span>
-                                                                {
-                                                                    event
-                                                                        .gallery_urls
-                                                                        .length
-                                                                }{' '}
-                                                                gallery images
                                                             </span>
                                                         )}
                                                     </div>

@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
 import {
     Dialog,
     DialogContent,
@@ -199,6 +199,10 @@ export default function EventTickets({
     orders: Pagination;
     orderCounts: Record<string, number>;
 }) {
+    usePoll(5000, {
+        only: ['orders', 'orderCounts', 'ticketTypes', 'availabilityBookings'],
+    });
+
     const form = useForm<TicketingFormData>({
         tickets: ticketTypes.map(
             ({

@@ -167,18 +167,6 @@ class StoreEventRequest extends FormRequest
                 'max:5120',
             ],
 
-            'gallery' => [
-                'nullable',
-                'array',
-                'max:10',
-            ],
-
-            'gallery.*' => [
-                'image',
-                'mimes:jpg,jpeg,png,webp',
-                'max:5120',
-            ],
-
             'template_data' => [
                 'nullable',
                 $templateDataKeys === []

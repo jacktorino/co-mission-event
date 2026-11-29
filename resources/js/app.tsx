@@ -19,6 +19,7 @@ const eventManagementPages = new Set([
     'events/attendees/index',
     'events/attendees/show',
     'events/check-in/index',
+    'events/certificates/index',
 ]);
 
 void createInertiaApp({

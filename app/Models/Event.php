@@ -32,7 +32,6 @@ use Illuminate\Support\Carbon;
  * @property string $timezone
  * @property string $visibility
  * @property string|null $banner_path
- * @property array<int, string>|null $gallery_paths
  * @property bool $registration_requires_approval
  * @property array<int, array<string, mixed>>|null $registration_questions
  * @property string|null $payment_instructions
@@ -66,7 +65,6 @@ use Illuminate\Support\Carbon;
     'timezone',
     'visibility',
     'banner_path',
-    'gallery_paths',
     'registration_requires_approval',
     'registration_questions',
     'payment_instructions',
@@ -88,7 +86,6 @@ class Event extends Model
             'ends_at' => 'datetime',
             'reminder_sent_at' => 'datetime',
             'template_data' => 'array',
-            'gallery_paths' => 'array',
             'registration_requires_approval' => 'boolean',
             'registration_questions' => 'array',
         ];

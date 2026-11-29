@@ -250,9 +250,6 @@ class DashboardController extends Controller
                 'banner_url' => $selectedEvent->banner_path
                     ? Storage::disk('public')->url($selectedEvent->banner_path)
                     : null,
-                'gallery_urls' => collect($selectedEvent->gallery_paths ?? [])
-                    ->map(fn (string $path): string => Storage::disk('public')->url($path))
-                    ->all(),
                 'public_url' => $publicShareDetails['public_url'],
                 'public_qr_code_url' => $publicShareDetails['public_qr_code_url'],
             ];

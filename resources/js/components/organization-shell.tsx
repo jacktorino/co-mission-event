@@ -137,7 +137,7 @@ export function OrganizationShell({
                                 {item.key === 'analytics' &&
                                     isActive &&
                                     analyticsEvents && (
-                                        <div className="flex max-w-full shrink-0 gap-1 overflow-x-auto pl-2 md:ml-3 md:max-h-[60svh] md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-l md:pl-3">
+                                        <div className="flex max-w-full shrink-0 gap-1 overflow-x-auto pl-2 md:ml-3 md:max-h-[60svh] md:min-w-0 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-l md:pl-3">
                                             <Link
                                                 href={organizationAnalytics()}
                                                 aria-current={
@@ -171,14 +171,17 @@ export function OrganizationShell({
                                                             ? 'page'
                                                             : undefined
                                                     }
+                                                    title={event.title}
                                                     className={cn(
-                                                        'shrink-0 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-green-100/70 hover:text-foreground dark:hover:bg-zinc-800',
+                                                        'shrink-0 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-green-100/70 hover:text-foreground dark:hover:bg-zinc-800 md:w-full md:min-w-0',
                                                         selectedAnalyticsEventId ===
                                                             event.id &&
                                                             'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
                                                     )}
                                                 >
-                                                    {event.title}
+                                                    <span className="block truncate">
+                                                        {event.title}
+                                                    </span>
                                                 </Link>
                                             ))}
                                         </div>

@@ -1,4 +1,5 @@
 import { Form, Head } from '@inertiajs/react';
+import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 type RegistrationHistoryEntry = {
@@ -486,12 +487,23 @@ export default function RegistrationShow({
                     </section>
                 )}
 
-                <section className="flex flex-col items-center gap-3 rounded-xl border p-5 text-center sm:flex-row sm:text-left">
-                    <img
-                        src={registration.qr_code_url}
-                        alt={`Unique check-in QR code for ${registration.name}`}
-                        className="size-44 rounded-lg border bg-white p-2"
-                    />
+                <section className="flex flex-col items-center gap-4 rounded-xl border p-5 text-center sm:flex-row sm:gap-5 sm:text-left">
+                    <div className="flex shrink-0 flex-col items-center gap-3">
+                        <img
+                            src={registration.qr_code_url}
+                            alt={`Unique check-in QR code for ${registration.name}`}
+                            className="size-40 rounded-lg border bg-white p-2 sm:size-44"
+                        />
+                        <Button asChild variant="outline" size="sm">
+                            <a
+                                href={registration.qr_code_url}
+                                download={`registration-${registration.id}-ticket.svg`}
+                            >
+                                <Download aria-hidden="true" />
+                                Download QR code
+                            </a>
+                        </Button>
+                    </div>
                     <div className="space-y-1">
                         <h2 className="font-semibold">Digital ticket</h2>
                         <p className="text-sm text-muted-foreground">

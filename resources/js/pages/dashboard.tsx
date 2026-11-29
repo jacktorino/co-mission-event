@@ -100,7 +100,6 @@ type EventFormData = {
     registration_requires_approval: boolean;
     registration_questions: RegistrationQuestion[];
     banner: File | null;
-    gallery: File[];
     template_data: Record<string, TemplateSectionValue>;
 };
 
@@ -223,9 +222,7 @@ export default function Dashboard({
     const [typeQ, setTypeQ] = useState('');
     const [failed, setFailed] = useState<Set<number>>(new Set());
     const [isPreparingBanner, setIsPreparingBanner] = useState(false);
-    const [isPreparingGallery, setIsPreparingGallery] = useState(false);
     const bannerSelectionId = useRef(0);
-    const gallerySelectionId = useRef(0);
 
     const form = useForm<EventFormData>({
         event_type_id: '',
@@ -242,7 +239,6 @@ export default function Dashboard({
         registration_requires_approval: false,
         registration_questions: [],
         banner: null,
-        gallery: [],
         template_data: {},
     });
 
@@ -280,9 +276,7 @@ export default function Dashboard({
 
     const discardDraft = () => {
         bannerSelectionId.current += 1;
-        gallerySelectionId.current += 1;
         setIsPreparingBanner(false);
-        setIsPreparingGallery(false);
         setPick(null);
         setIsDialogOpen(false);
         setTypeQ('');
@@ -391,62 +385,6 @@ export default function Dashboard({
         }
     }
 
-    async function selectGallery(files: File[]): Promise<void> {
-        const selectionId = gallerySelectionId.current + 1;
-        gallerySelectionId.current = selectionId;
-        setIsPreparingGallery(false);
-        form.clearErrors(
-            'gallery',
-            ...Array.from(
-                { length: 10 },
-                (_, index): `gallery.${number}` => `gallery.${index}`,
-            ),
-        );
-        form.setData('gallery', []);
-
-        if (files.length > 10) {
-            form.setError('gallery', 'Choose up to 10 gallery images.');
-
-            return;
-        }
-
-        setIsPreparingGallery(files.length > 0);
-
-        try {
-            const preparedGallery: File[] = [];
-
-            for (const file of files) {
-                const preparedImage = await prepareEventImageUpload(
-                    file,
-                    500_000,
-                );
-
-                if (selectionId !== gallerySelectionId.current) {
-                    return;
-                }
-
-                preparedGallery.push(preparedImage);
-            }
-
-            if (selectionId === gallerySelectionId.current) {
-                form.setData('gallery', preparedGallery);
-            }
-        } catch (error) {
-            if (selectionId === gallerySelectionId.current) {
-                form.setError(
-                    'gallery',
-                    error instanceof Error
-                        ? error.message
-                        : 'The gallery images could not be prepared for upload.',
-                );
-            }
-        } finally {
-            if (selectionId === gallerySelectionId.current) {
-                setIsPreparingGallery(false);
-            }
-        }
-    }
-
     const setTemplateSection = (
         sectionKey: string,
         value: TemplateSectionValue,
@@ -460,7 +398,7 @@ export default function Dashboard({
     const submit = (e: FormEvent) => {
         e.preventDefault();
 
-        if (isPreparingBanner || isPreparingGallery) {
+        if (isPreparingBanner) {
             return;
         }
 
@@ -1242,46 +1180,6 @@ export default function Dashboard({
                                         )}
                                     </Field>
 
-                                    <Field
-                                        label="Event gallery (up to 10 images)"
-                                        error={
-                                            form.errors.gallery ??
-                                            form.errors['gallery.0']
-                                        }
-                                    >
-                                        <Input
-                                            type="file"
-                                            accept="image/jpeg,image/png,image/webp"
-                                            multiple
-                                            disabled={isPreparingGallery}
-                                            onChange={(e) => {
-                                                const selectedFiles =
-                                                    Array.from(
-                                                        e.target.files ?? [],
-                                                    );
-                                                e.target.value = '';
-                                                void selectGallery(
-                                                    selectedFiles,
-                                                );
-                                            }}
-                                        />
-                                        <p className="text-xs text-muted-foreground">
-                                            JPEG, PNG, and WebP images up to 25
-                                            MB each are optimized before upload.
-                                        </p>
-                                        {(isPreparingGallery ||
-                                            form.data.gallery.length > 0) && (
-                                            <p
-                                                aria-live="polite"
-                                                className="text-xs text-muted-foreground"
-                                            >
-                                                {isPreparingGallery
-                                                    ? 'Preparing gallery…'
-                                                    : `${form.data.gallery.length} images ready to upload.`}
-                                            </p>
-                                        )}
-                                    </Field>
-
                                     {Object.entries(
                                         template?.sections ?? {},
                                     ).map(([sectionKey, section]) => {
@@ -1503,13 +1401,11 @@ export default function Dashboard({
                                             type="submit"
                                             disabled={
                                                 form.processing ||
-                                                isPreparingBanner ||
-                                                isPreparingGallery
+                                                isPreparingBanner
                                             }
                                         >
-                                            {isPreparingBanner ||
-                                            isPreparingGallery
-                                                ? 'Preparing images…'
+                                            {isPreparingBanner
+                                                ? 'Preparing image…'
                                                 : form.processing
                                                   ? 'Creating...'
                                                   : 'Create event'}

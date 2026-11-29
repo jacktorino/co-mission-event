@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
+    Award,
     BellRing,
     Blocks,
     CalendarDays,
@@ -17,6 +18,7 @@ import EventPlanController from '@/actions/App/Http/Controllers/EventPlanControl
 import { edit as editSchedule } from '@/actions/App/Http/Controllers/EventScheduleController';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
 import { index as checkinIndex } from '@/routes/events/attendees/check-in';
+import { index as certificatesIndex } from '@/actions/App/Http/Controllers/EventCertificateController';
 import { Button } from '@/components/ui/button';
 
 export type EventManagementNavigation = {
@@ -100,6 +102,12 @@ export default function EventManagementSidebar({
             href: checkinIndex.url(event.id),
             icon: <ScanLine className="size-4" />,
             visible: event.can_check_in,
+        },
+        {
+            title: 'Certificates',
+            href: certificatesIndex.url(event.id),
+            icon: <Award className="size-4" />,
+            visible: event.can_edit,
         },
     ];
 
