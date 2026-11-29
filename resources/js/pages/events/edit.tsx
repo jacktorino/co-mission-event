@@ -23,6 +23,7 @@ import {
 } from '@/components/registration-question-builder';
 import { myEvents } from '@/routes';
 import { useClipboard } from '@/hooks/use-clipboard';
+import { prepareEventImageUpload } from '@/lib/prepare-event-image';
 import venuesRoute from '@/routes/organization/venues';
 import {
     update as updateEventStaff,
@@ -87,90 +88,6 @@ type EventStaffMember = {
 };
 
 type OrganizationStaffMember = Omit<EventStaffMember, 'role'>;
-
-const bannerUploadTargetSize = 1_700_000;
-const bannerMaximumSourceSize = 25 * 1024 * 1024;
-
-async function prepareBannerUpload(file: File): Promise<File> {
-    if (file.size > bannerMaximumSourceSize) {
-        throw new Error('Choose a banner smaller than 25 MB.');
-    }
-
-    if (file.size <= bannerUploadTargetSize) {
-        return file;
-    }
-
-    const objectUrl = URL.createObjectURL(file);
-
-    try {
-        const image = new Image();
-        image.src = objectUrl;
-        await image.decode();
-
-        const canvas = document.createElement('canvas');
-        const context = canvas.getContext('2d');
-
-        if (!context) {
-            throw new Error('This image could not be prepared for upload.');
-        }
-
-        let scale = Math.min(
-            1,
-            2560 / Math.max(image.naturalWidth, image.naturalHeight),
-        );
-
-        for (let resizeAttempt = 0; resizeAttempt < 5; resizeAttempt += 1) {
-            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-            canvas.height = Math.max(
-                1,
-                Math.round(image.naturalHeight * scale),
-            );
-            context.clearRect(0, 0, canvas.width, canvas.height);
-            context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-            for (const quality of [0.9, 0.84, 0.78, 0.72, 0.66]) {
-                const blob = await new Promise<Blob>((resolve, reject) => {
-                    canvas.toBlob(
-                        (result) => {
-                            if (result) {
-                                resolve(result);
-                            } else {
-                                reject(
-                                    new Error(
-                                        'This image could not be prepared for upload.',
-                                    ),
-                                );
-                            }
-                        },
-                        'image/webp',
-                        quality,
-                    );
-                });
-
-                if (blob.size <= bannerUploadTargetSize) {
-                    const baseName = file.name.replace(/\.[^.]+$/, '');
-
-                    return new File(
-                        [blob],
-                        `${baseName || 'event-banner'}.webp`,
-                        {
-                            type: 'image/webp',
-                            lastModified: Date.now(),
-                        },
-                    );
-                }
-            }
-
-            scale *= 0.82;
-        }
-
-        throw new Error(
-            'This banner could not be reduced enough to upload. Choose a smaller image.',
-        );
-    } finally {
-        URL.revokeObjectURL(objectUrl);
-    }
-}
 
 export default function EditEvent({
     event,
@@ -239,7 +156,7 @@ export default function EditEvent({
         form.setData('remove_banner', false);
 
         try {
-            const preparedBanner = await prepareBannerUpload(file);
+            const preparedBanner = await prepareEventImageUpload(file);
 
             if (selectionId !== bannerSelectionId.current) {
                 return;

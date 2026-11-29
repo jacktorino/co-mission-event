@@ -1,4 +1,10 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import {
+    useMemo,
+    useRef,
+    useState,
+    type FormEvent,
+    type ReactNode,
+} from 'react';
 import { Link, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
@@ -24,6 +30,7 @@ import {
 } from '@/components/registration-question-builder';
 import { store as storeEvent } from '@/actions/App/Http/Controllers/EventController';
 import { myEvents } from '@/routes';
+import { prepareEventImageUpload } from '@/lib/prepare-event-image';
 
 type TemplateFieldType =
     | 'text'
@@ -174,6 +181,10 @@ export default function Dashboard({
     const [q, setQ] = useState('');
     const [typeQ, setTypeQ] = useState('');
     const [failed, setFailed] = useState<Set<number>>(new Set());
+    const [isPreparingBanner, setIsPreparingBanner] = useState(false);
+    const [isPreparingGallery, setIsPreparingGallery] = useState(false);
+    const bannerSelectionId = useRef(0);
+    const gallerySelectionId = useRef(0);
 
     const form = useForm<EventFormData>({
         event_type_id: '',
@@ -245,11 +256,104 @@ export default function Dashboard({
     };
 
     const close = () => {
+        bannerSelectionId.current += 1;
+        gallerySelectionId.current += 1;
+        setIsPreparingBanner(false);
+        setIsPreparingGallery(false);
         setPick(null);
         setTypeQ('');
         form.reset();
         form.clearErrors();
     };
+
+    async function selectBanner(file: File | null): Promise<void> {
+        const selectionId = bannerSelectionId.current + 1;
+        bannerSelectionId.current = selectionId;
+        setIsPreparingBanner(file !== null);
+        form.clearErrors('banner');
+        form.setData('banner', null);
+
+        if (file === null) {
+            return;
+        }
+
+        try {
+            const preparedBanner = await prepareEventImageUpload(file);
+
+            if (selectionId === bannerSelectionId.current) {
+                form.setData('banner', preparedBanner);
+            }
+        } catch (error) {
+            if (selectionId === bannerSelectionId.current) {
+                form.setError(
+                    'banner',
+                    error instanceof Error
+                        ? error.message
+                        : 'The banner could not be prepared for upload.',
+                );
+            }
+        } finally {
+            if (selectionId === bannerSelectionId.current) {
+                setIsPreparingBanner(false);
+            }
+        }
+    }
+
+    async function selectGallery(files: File[]): Promise<void> {
+        const selectionId = gallerySelectionId.current + 1;
+        gallerySelectionId.current = selectionId;
+        setIsPreparingGallery(false);
+        form.clearErrors(
+            'gallery',
+            ...Array.from(
+                { length: 10 },
+                (_, index): `gallery.${number}` => `gallery.${index}`,
+            ),
+        );
+        form.setData('gallery', []);
+
+        if (files.length > 10) {
+            form.setError('gallery', 'Choose up to 10 gallery images.');
+
+            return;
+        }
+
+        setIsPreparingGallery(files.length > 0);
+
+        try {
+            const preparedGallery: File[] = [];
+
+            for (const file of files) {
+                const preparedImage = await prepareEventImageUpload(
+                    file,
+                    500_000,
+                );
+
+                if (selectionId !== gallerySelectionId.current) {
+                    return;
+                }
+
+                preparedGallery.push(preparedImage);
+            }
+
+            if (selectionId === gallerySelectionId.current) {
+                form.setData('gallery', preparedGallery);
+            }
+        } catch (error) {
+            if (selectionId === gallerySelectionId.current) {
+                form.setError(
+                    'gallery',
+                    error instanceof Error
+                        ? error.message
+                        : 'The gallery images could not be prepared for upload.',
+                );
+            }
+        } finally {
+            if (selectionId === gallerySelectionId.current) {
+                setIsPreparingGallery(false);
+            }
+        }
+    }
 
     const setTemplateSection = (
         sectionKey: string,
@@ -263,6 +367,11 @@ export default function Dashboard({
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
+
+        if (isPreparingBanner || isPreparingGallery) {
+            return;
+        }
+
         const eventsTab = window.open('', '_blank');
 
         form.transform((d) => ({
@@ -957,13 +1066,29 @@ export default function Dashboard({
                                         <Input
                                             type="file"
                                             accept="image/jpeg,image/png,image/webp"
-                                            onChange={(e) =>
-                                                form.setData(
-                                                    'banner',
-                                                    e.target.files?.[0] ?? null,
-                                                )
-                                            }
+                                            disabled={isPreparingBanner}
+                                            onChange={(e) => {
+                                                const selectedFile =
+                                                    e.target.files?.[0] ?? null;
+                                                e.target.value = '';
+                                                void selectBanner(selectedFile);
+                                            }}
                                         />
+                                        <p className="text-xs text-muted-foreground">
+                                            JPEG, PNG, and WebP images up to 25
+                                            MB are optimized before upload.
+                                        </p>
+                                        {(isPreparingBanner ||
+                                            form.data.banner) && (
+                                            <p
+                                                aria-live="polite"
+                                                className="text-xs text-muted-foreground"
+                                            >
+                                                {isPreparingBanner
+                                                    ? 'Preparing banner…'
+                                                    : `Ready to upload: ${form.data.banner?.name}`}
+                                            </p>
+                                        )}
                                     </Field>
 
                                     <Field
@@ -977,15 +1102,33 @@ export default function Dashboard({
                                             type="file"
                                             accept="image/jpeg,image/png,image/webp"
                                             multiple
-                                            onChange={(e) =>
-                                                form.setData(
-                                                    'gallery',
+                                            disabled={isPreparingGallery}
+                                            onChange={(e) => {
+                                                const selectedFiles =
                                                     Array.from(
                                                         e.target.files ?? [],
-                                                    ),
-                                                )
-                                            }
+                                                    );
+                                                e.target.value = '';
+                                                void selectGallery(
+                                                    selectedFiles,
+                                                );
+                                            }}
                                         />
+                                        <p className="text-xs text-muted-foreground">
+                                            JPEG, PNG, and WebP images up to 25
+                                            MB each are optimized before upload.
+                                        </p>
+                                        {(isPreparingGallery ||
+                                            form.data.gallery.length > 0) && (
+                                            <p
+                                                aria-live="polite"
+                                                className="text-xs text-muted-foreground"
+                                            >
+                                                {isPreparingGallery
+                                                    ? 'Preparing gallery…'
+                                                    : `${form.data.gallery.length} images ready to upload.`}
+                                            </p>
+                                        )}
                                     </Field>
 
                                     {Object.entries(
@@ -1185,11 +1328,18 @@ export default function Dashboard({
                                         </Button>
                                         <Button
                                             type="submit"
-                                            disabled={form.processing}
+                                            disabled={
+                                                form.processing ||
+                                                isPreparingBanner ||
+                                                isPreparingGallery
+                                            }
                                         >
-                                            {form.processing
-                                                ? 'Creating...'
-                                                : 'Create event'}
+                                            {isPreparingBanner ||
+                                            isPreparingGallery
+                                                ? 'Preparing images…'
+                                                : form.processing
+                                                  ? 'Creating...'
+                                                  : 'Create event'}
                                         </Button>
                                     </div>
                                 </form>

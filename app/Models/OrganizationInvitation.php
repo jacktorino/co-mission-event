@@ -55,6 +55,6 @@ class OrganizationInvitation extends Model
     /** @return BelongsTo<User, $this> */
     public function inviter(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'invited_by');
+        return $this->belongsTo(User::class, 'invited_by')->withTrashed();
     }
 }

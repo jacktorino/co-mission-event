@@ -26,6 +26,10 @@ class EnsureOrganizationSetup
         }
 
         if ($user->organization_id === null) {
+            if ($user->isPlatformAdmin()) {
+                return redirect()->route('platform.users.index');
+            }
+
             if ($request->routeIs('organization.setup.*')) {
                 return $next($request);
             }

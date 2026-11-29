@@ -1,6 +1,6 @@
 import { type FormEvent } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Plus, Trash2 } from 'lucide-react';
 import { update as updateSchedule } from '@/actions/App/Http/Controllers/EventScheduleController';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -148,9 +148,9 @@ export default function EventSchedulePage({
     return (
         <>
             <Head title={`Schedule · ${event.title}`} />
-            <main className="mx-auto w-full max-w-5xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
-                <header className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-2">
+            <main className="mx-auto w-full max-w-6xl space-y-6 px-3 py-5 sm:space-y-8 sm:px-6 sm:py-8 lg:px-8">
+                <header className="space-y-5">
+                    <div className="flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
                         <Link
                             href={myEvents()}
                             className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
@@ -158,27 +158,45 @@ export default function EventSchedulePage({
                             <ArrowLeft className="size-4" />
                             Back to Event Management
                         </Link>
-                        <Link
-                            href={speakersRoute.index()}
-                            className="text-sm font-medium text-primary hover:underline"
+                        <nav
+                            aria-label="Schedule resources"
+                            className="flex flex-wrap gap-2"
                         >
-                            Manage speaker profiles
-                        </Link>
-                        <Link
-                            href={venuesRoute.index()}
-                            className="block text-sm font-medium text-primary hover:underline"
-                        >
-                            Manage venues
-                        </Link>
-                        <div>
-                            <h1 className="text-3xl font-bold tracking-tight">
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={speakersRoute.index()}>
+                                    Manage speaker profiles
+                                </Link>
+                            </Button>
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={venuesRoute.index()}>
+                                    Manage venues
+                                </Link>
+                            </Button>
+                        </nav>
+                    </div>
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                        <div className="min-w-0">
+                            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
                                 Schedule &amp; agenda
                             </h1>
-                            <p className="mt-1 text-muted-foreground">
-                                {event.title} · times in {event.timezone} ·{' '}
-                                {eventDays} event day
-                                {eventDays === 1 ? '' : 's'}
+                            <p className="mt-1 text-sm break-words text-muted-foreground sm:text-base">
+                                {event.title}
                             </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-sm">
+                            <span className="rounded-md border bg-muted/30 px-3 py-1.5">
+                                {form.data.sessions.length}{' '}
+                                {form.data.sessions.length === 1
+                                    ? 'session'
+                                    : 'sessions'}
+                            </span>
+                            <span className="rounded-md border bg-muted/30 px-3 py-1.5">
+                                {eventDays}{' '}
+                                {eventDays === 1 ? 'event day' : 'event days'}
+                            </span>
+                            <span className="rounded-md border bg-muted/30 px-3 py-1.5">
+                                Times in {event.timezone}
+                            </span>
                         </div>
                     </div>
                 </header>
@@ -189,14 +207,35 @@ export default function EventSchedulePage({
                             {form.errors.sessions}
                         </p>
                     )}
+                    {form.data.sessions.length === 0 && (
+                        <div className="grid justify-items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-8 text-center sm:px-8 sm:py-12">
+                            <CalendarDays
+                                aria-hidden="true"
+                                className="size-8 text-muted-foreground"
+                            />
+                            <div className="grid gap-1">
+                                <h2 className="font-semibold">
+                                    No sessions scheduled yet
+                                </h2>
+                                <p className="max-w-md text-sm text-muted-foreground">
+                                    Add talks, workshops, or other agenda items
+                                    for this event.
+                                </p>
+                            </div>
+                            <Button type="button" onClick={addSession}>
+                                <Plus className="size-4" />
+                                Add your first session
+                            </Button>
+                        </div>
+                    )}
                     {form.data.sessions.map((session, index) => (
                         <section
                             key={session.id ?? `new-${index}`}
-                            className="space-y-5 rounded-xl border p-5"
+                            className="min-w-0 space-y-5 rounded-xl border p-4 sm:p-5"
                         >
                             <header className="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <h2 className="font-semibold">
+                                <div className="min-w-0 flex-1">
+                                    <h2 className="font-semibold break-words">
                                         {session.title ||
                                             `Session ${index + 1}`}
                                     </h2>
@@ -215,6 +254,7 @@ export default function EventSchedulePage({
                                     type="button"
                                     variant="outline"
                                     size="sm"
+                                    className="shrink-0"
                                     onClick={() =>
                                         form.setData(
                                             'sessions',
@@ -231,7 +271,7 @@ export default function EventSchedulePage({
                             </header>
 
                             <div className="grid gap-4 sm:grid-cols-2">
-                                <div className="grid gap-2 sm:col-span-2">
+                                <div className="grid min-w-0 gap-2 sm:col-span-2">
                                     <Label htmlFor={`title-${index}`}>
                                         Presentation / session title
                                     </Label>
@@ -258,7 +298,7 @@ export default function EventSchedulePage({
                                         </p>
                                     )}
                                 </div>
-                                <div className="grid gap-2 sm:col-span-2">
+                                <div className="grid min-w-0 gap-2 sm:col-span-2">
                                     <Label htmlFor={`description-${index}`}>
                                         Presentation details
                                     </Label>
@@ -274,7 +314,7 @@ export default function EventSchedulePage({
                                             )
                                         }
                                         maxLength={5000}
-                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                                        className="w-full min-w-0 resize-y rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
                                     />
                                     {form.errors[
                                         `sessions.${index}.description`
@@ -288,7 +328,7 @@ export default function EventSchedulePage({
                                         </p>
                                     )}
                                 </div>
-                                <div className="grid gap-2">
+                                <div className="grid min-w-0 gap-2">
                                     <Label htmlFor={`starts-at-${index}`}>
                                         Starts
                                     </Label>
@@ -317,7 +357,7 @@ export default function EventSchedulePage({
                                         </p>
                                     )}
                                 </div>
-                                <div className="grid gap-2">
+                                <div className="grid min-w-0 gap-2">
                                     <Label htmlFor={`ends-at-${index}`}>
                                         Ends
                                     </Label>
@@ -346,7 +386,7 @@ export default function EventSchedulePage({
                                         </p>
                                     )}
                                 </div>
-                                <div className="grid gap-2">
+                                <div className="grid min-w-0 gap-2">
                                     <Label htmlFor={`track-${index}`}>
                                         Track
                                     </Label>
@@ -373,7 +413,7 @@ export default function EventSchedulePage({
                                         </p>
                                     )}
                                 </div>
-                                <div className="grid gap-2">
+                                <div className="grid min-w-0 gap-2">
                                     <Label htmlFor={`capacity-${index}`}>
                                         Session capacity
                                     </Label>
@@ -403,7 +443,7 @@ export default function EventSchedulePage({
                                         </p>
                                     )}
                                 </div>
-                                <div className="grid gap-2">
+                                <div className="grid min-w-0 gap-2">
                                     <Label htmlFor={`venue-${index}`}>
                                         Session venue
                                     </Label>
@@ -421,7 +461,7 @@ export default function EventSchedulePage({
                                                       ),
                                             )
                                         }
-                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                                        className="w-full min-w-0 rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
                                     >
                                         <option value="">No venue</option>
                                         {venues.map((venue) => (
@@ -455,9 +495,9 @@ export default function EventSchedulePage({
                             </div>
 
                             <div className="grid gap-3">
-                                <div className="flex items-center justify-between gap-3">
+                                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                     <h3 className="font-medium">Presenters</h3>
-                                    <p className="text-sm text-muted-foreground">
+                                    <p className="text-sm text-muted-foreground sm:text-right">
                                         Select profiles from your organization
                                         to assign to this presentation.
                                     </p>
@@ -472,10 +512,11 @@ export default function EventSchedulePage({
                                         {speakers.map((speaker) => (
                                             <label
                                                 key={speaker.id}
-                                                className="flex items-start gap-3 rounded-lg border p-3"
+                                                className="flex min-w-0 items-start gap-3 rounded-lg border p-3"
                                             >
                                                 <input
                                                     type="checkbox"
+                                                    className="mt-1 shrink-0"
                                                     checked={session.speaker_ids.includes(
                                                         speaker.id,
                                                     )}
@@ -502,11 +543,11 @@ export default function EventSchedulePage({
                                                     </span>
                                                 )}
                                                 <span className="min-w-0">
-                                                    <span className="block font-medium">
+                                                    <span className="block font-medium break-words">
                                                         {speaker.name}
                                                     </span>
                                                     {speaker.affiliation && (
-                                                        <span className="block text-sm text-muted-foreground">
+                                                        <span className="block text-sm break-words text-muted-foreground">
                                                             {
                                                                 speaker.affiliation
                                                             }
@@ -537,16 +578,21 @@ export default function EventSchedulePage({
                         </section>
                     ))}
 
-                    <div className="flex flex-wrap gap-3">
+                    <div className="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t bg-background/95 px-3 py-3 shadow-lg backdrop-blur sm:static sm:mx-0 sm:flex-row sm:justify-end sm:rounded-xl sm:border sm:px-4 sm:shadow-sm">
                         <Button
                             type="button"
                             variant="outline"
+                            className="w-full sm:w-auto"
                             onClick={addSession}
                         >
                             <Plus className="size-4" />
                             Add session
                         </Button>
-                        <Button type="submit" disabled={form.processing}>
+                        <Button
+                            type="submit"
+                            className="w-full sm:w-auto"
+                            disabled={form.processing}
+                        >
                             {form.processing ? 'Saving…' : 'Save schedule'}
                         </Button>
                     </div>

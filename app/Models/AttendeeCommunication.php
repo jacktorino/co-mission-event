@@ -44,7 +44,7 @@ class AttendeeCommunication extends Model
     /** @return BelongsTo<User, $this> */
     public function sentBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'sent_by_user_id');
+        return $this->belongsTo(User::class, 'sent_by_user_id')->withTrashed();
     }
 
     protected function casts(): array

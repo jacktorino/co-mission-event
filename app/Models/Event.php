@@ -100,13 +100,14 @@ class Event extends Model
     /** @return BelongsTo<User, $this> */
     public function organizer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'organizer_id');
+        return $this->belongsTo(User::class, 'organizer_id')->withTrashed();
     }
 
     /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)
+            ->withTrashed()
             ->withPivot('role')
             ->withTimestamps();
     }

@@ -36,7 +36,7 @@ class Checkin extends Model
     /** @return BelongsTo<User, $this> */
     public function scanner(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'scanned_by');
+        return $this->belongsTo(User::class, 'scanned_by')->withTrashed();
     }
 
     protected function casts(): array

@@ -1,10 +1,11 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import {
     BarChart3,
     Building2,
     CalendarDays,
     CalendarRange,
     House,
+    Users,
 } from 'lucide-react';
 
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -26,9 +27,10 @@ import {
     analytics as organizationAnalytics,
     index as organizationIndex,
 } from '@/routes/organization';
+import { index as platformUsersIndex } from '@/routes/platform/users';
 import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
+const organizationNavItems: NavItem[] = [
     {
         title: 'Home',
         href: dashboard(),
@@ -57,6 +59,26 @@ const mainNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
+    const { auth } = usePage().props;
+    const hasOrganization = auth.user.organization_id !== null;
+    const isPlatformAdmin = auth.user.is_platform_admin;
+    const mainNavItems: NavItem[] = [
+        ...(hasOrganization ? organizationNavItems : []),
+        ...(isPlatformAdmin
+            ? [
+                  {
+                      title: 'Users',
+                      href: platformUsersIndex(),
+                      icon: Users,
+                  },
+              ]
+            : []),
+    ];
+    const homeHref =
+        isPlatformAdmin && !hasOrganization
+            ? platformUsersIndex()
+            : dashboard();
+
     return (
         <Sidebar
             collapsible="none"
@@ -70,7 +92,15 @@ export function AppSidebar() {
                             asChild
                             className="mx-auto h-11 w-11 flex-none justify-center rounded-xl text-green-700 hover:bg-green-100 dark:text-green-300 dark:hover:bg-zinc-800"
                         >
-                            <Link href={dashboard()} prefetch aria-label="Home">
+                            <Link
+                                href={homeHref}
+                                prefetch
+                                aria-label={
+                                    isPlatformAdmin && !hasOrganization
+                                        ? 'Platform users'
+                                        : 'Home'
+                                }
+                            >
                                 <AppLogoIcon className="size-11 fill-current" />
                             </Link>
                         </SidebarMenuButton>

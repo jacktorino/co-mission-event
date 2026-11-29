@@ -20,6 +20,7 @@ use App\Http\Controllers\OrganizationSetupController;
 use App\Http\Controllers\OrganizationSpeakerController;
 use App\Http\Controllers\OrganizationStaffController;
 use App\Http\Controllers\OrganizationVenueController;
+use App\Http\Controllers\PlatformUserController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\SessionRegistrationController;
 use App\Http\Controllers\TicketingController;
@@ -264,6 +265,18 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
             ->name('analytics.export');
     });
 });
+
+Route::middleware(['auth', 'verified', 'platform.admin'])
+    ->prefix('platform')
+    ->name('platform.')
+    ->group(function () {
+        Route::resource('users', PlatformUserController::class)
+            ->only(['index', 'store', 'update', 'destroy']);
+        Route::delete('/users/{user}/permanently', [PlatformUserController::class, 'forceDestroy'])
+            ->name('users.force-destroy');
+        Route::post('/users/{user}/restore', [PlatformUserController::class, 'restore'])
+            ->name('users.restore');
+    });
 
 Route::middleware(['auth', 'verified', 'organization.setup'])->group(function () {
     Route::get('/organization/setup', [OrganizationSetupController::class, 'show'])
