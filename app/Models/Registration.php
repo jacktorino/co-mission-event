@@ -68,6 +68,12 @@ class Registration extends Model
         return $this->hasOne(Checkin::class);
     }
 
+    /** @return HasOne<Certificate, $this> */
+    public function certificate(): HasOne
+    {
+        return $this->hasOne(Certificate::class);
+    }
+
     /** @return HasMany<AttendeeCommunication, $this> */
     public function communications(): HasMany
     {

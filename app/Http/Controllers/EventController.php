@@ -393,6 +393,14 @@ class EventController extends Controller
         return $this->setStatus($request, $event, 'archived');
     }
 
+    public function destroy(Request $request, Event $event): RedirectResponse
+    {
+        $this->ensureEventBelongsToOrganization($request->user(), $event);
+        $event->delete();
+
+        return redirect()->route('my-events')->with('success', 'Event deleted.');
+    }
+
     public function show(Event $event): Response
     {
         abort_unless(

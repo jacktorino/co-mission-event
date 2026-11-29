@@ -1,4 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import {
     Archive,
     BellRing,
@@ -8,11 +9,13 @@ import {
     FileText,
     Pencil,
     Send,
+    Trash2,
 } from 'lucide-react';
 import {
     archive as archiveEvent,
     draft as draftEvent,
     duplicate as duplicateEvent,
+    destroy as deleteEvent,
     edit as editEvent,
     publish as publishEvent,
 } from '@/actions/App/Http/Controllers/EventController';
@@ -23,6 +26,15 @@ import { index as registrationsIndex } from '@/actions/App/Http/Controllers/Even
 import { EventCountdown } from '@/components/event-countdown';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { myEvents as myEventsRoute } from '@/routes';
 
@@ -94,6 +106,10 @@ export default function MyEvents({
     activeStatus: EventStatus;
     canManageEvents: boolean;
 }) {
+    const [deletingEvent, setDeletingEvent] = useState<EventItem | null>(null);
+    const [deleteConfirmation, setDeleteConfirmation] = useState('');
+    const [isDeleting, setIsDeleting] = useState(false);
+
     const allCount = Object.values(statusCounts).reduce(
         (total, count) => total + count,
         0,
@@ -242,13 +258,47 @@ export default function MyEvents({
                                                             'Event'}
                                                     </p>
                                                 </div>
-                                                <div className="flex flex-wrap items-center gap-2">
+                                                <div className="flex flex-wrap items-center justify-end gap-2">
                                                     <StatusBadge
                                                         status={event.status}
                                                     />
                                                     <span className="rounded-full border px-2.5 py-1 text-xs capitalize">
                                                         {event.visibility}
                                                     </span>
+                                                    {canManageEvents && (
+                                                        <div className="flex items-center gap-2">
+                                                            <Button
+                                                                asChild
+                                                                size="sm"
+                                                                variant="outline"
+                                                            >
+                                                                <Link
+                                                                    href={editEvent.url(
+                                                                        event.id,
+                                                                    )}
+                                                                >
+                                                                    <Pencil className="size-4" />
+                                                                    Edit
+                                                                </Link>
+                                                            </Button>
+                                                            <Button
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                className="text-destructive hover:text-destructive"
+                                                                onClick={() => {
+                                                                    setDeleteConfirmation(
+                                                                        '',
+                                                                    );
+                                                                    setDeletingEvent(
+                                                                        event,
+                                                                    );
+                                                                }}
+                                                            >
+                                                                <Trash2 className="size-4" />
+                                                                Delete
+                                                            </Button>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -298,20 +348,6 @@ export default function MyEvents({
                                             <div className="flex flex-wrap gap-2 border-t pt-4">
                                                 {canManageEvents && (
                                                     <>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="outline"
-                                                        >
-                                                            <Link
-                                                                href={editEvent.url(
-                                                                    event.id,
-                                                                )}
-                                                            >
-                                                                <Pencil className="size-4" />
-                                                                Edit
-                                                            </Link>
-                                                        </Button>
                                                         <Button
                                                             asChild
                                                             size="sm"
@@ -491,6 +527,120 @@ export default function MyEvents({
                                                             </a>
                                                         </Button>
                                                     )}
+                                                {canManageEvents && (
+                                                    <>
+                                                        <Dialog
+                                                            open={
+                                                                deletingEvent?.id ===
+                                                                event.id
+                                                            }
+                                                            onOpenChange={(
+                                                                open,
+                                                            ) => {
+                                                                if (
+                                                                    !open &&
+                                                                    !isDeleting
+                                                                ) {
+                                                                    setDeletingEvent(
+                                                                        null,
+                                                                    );
+                                                                    setDeleteConfirmation(
+                                                                        '',
+                                                                    );
+                                                                }
+                                                            }}
+                                                        >
+                                                            <DialogContent>
+                                                                <DialogHeader>
+                                                                    <DialogTitle>
+                                                                        Delete
+                                                                        event?
+                                                                    </DialogTitle>
+                                                                    <DialogDescription>
+                                                                        This
+                                                                        will
+                                                                        remove “
+                                                                        {
+                                                                            event.title
+                                                                        }
+                                                                        ” from
+                                                                        event
+                                                                        management.
+                                                                        Type{' '}
+                                                                        <span className="font-semibold text-foreground">
+                                                                            delete
+                                                                        </span>{' '}
+                                                                        to
+                                                                        confirm.
+                                                                    </DialogDescription>
+                                                                </DialogHeader>
+                                                                <Input
+                                                                    autoComplete="off"
+                                                                    autoFocus
+                                                                    aria-label="Type delete to confirm"
+                                                                    value={
+                                                                        deleteConfirmation
+                                                                    }
+                                                                    onChange={(
+                                                                        inputEvent,
+                                                                    ) =>
+                                                                        setDeleteConfirmation(
+                                                                            inputEvent
+                                                                                .target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    placeholder="Type delete"
+                                                                />
+                                                                <DialogFooter>
+                                                                    <Button
+                                                                        variant="outline"
+                                                                        disabled={
+                                                                            isDeleting
+                                                                        }
+                                                                        onClick={() =>
+                                                                            setDeletingEvent(
+                                                                                null,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        Cancel
+                                                                    </Button>
+                                                                    <Button
+                                                                        variant="destructive"
+                                                                        disabled={
+                                                                            deleteConfirmation !==
+                                                                                'delete' ||
+                                                                            isDeleting
+                                                                        }
+                                                                        onClick={() => {
+                                                                            setIsDeleting(
+                                                                                true,
+                                                                            );
+                                                                            router.delete(
+                                                                                deleteEvent.url(
+                                                                                    event.id,
+                                                                                ),
+                                                                                {
+                                                                                    preserveScroll: true,
+                                                                                    onFinish:
+                                                                                        () =>
+                                                                                            setIsDeleting(
+                                                                                                false,
+                                                                                            ),
+                                                                                },
+                                                                            );
+                                                                        }}
+                                                                    >
+                                                                        {isDeleting
+                                                                            ? 'Deleting…'
+                                                                            : 'Delete event'}
+                                                                    </Button>
+                                                                </DialogFooter>
+                                                            </DialogContent>
+                                                        </Dialog>
+                                                    </>
+                                                )}
                                             </div>
                                         </div>
                                     </div>

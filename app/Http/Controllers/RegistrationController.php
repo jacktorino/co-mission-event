@@ -80,7 +80,7 @@ class RegistrationController extends Controller
             404,
         );
 
-        $registration->load('event.venues');
+        $registration->load(['event.venues', 'certificate']);
         $ticketOrder = $registration->ticketOrders()
             ->with('payment')
             ->latest('id')
@@ -97,6 +97,9 @@ class RegistrationController extends Controller
             'registration' => [
                 'id' => $registration->id,
                 'event_title' => $registration->event->title,
+                'certificate_url' => $registration->certificate === null
+                    ? null
+                    : route('certificates.show', $registration->certificate->identifier),
                 'venues' => $registration->event->venues
                     ->map(fn ($venue): array => $venue->attendeeData(
                         $registration->status === 'confirmed',

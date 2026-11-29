@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
 import {
     exportMethod as exportAttendees,
     index as attendeesIndex,
@@ -7,6 +8,7 @@ import {
     show as showAttendee,
 } from '@/actions/App/Http/Controllers/EventAttendeeController';
 import { index as registrationsIndex } from '@/actions/App/Http/Controllers/EventRegistrationController';
+import { index as certificatesIndex } from '@/actions/App/Http/Controllers/EventCertificateController';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -124,8 +126,9 @@ export default function EventAttendees({
                     <div className="space-y-2">
                         <Link
                             href="/my-events"
-                            className="text-sm text-muted-foreground hover:text-foreground"
+                            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
                         >
+                            <ArrowLeft className="size-4" />
                             Back to Event Management
                         </Link>
                         <div>
@@ -138,6 +141,11 @@ export default function EventAttendees({
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        <Button asChild variant="outline">
+                            <Link href={certificatesIndex.url(event.id)}>
+                                Certificates
+                            </Link>
+                        </Button>
                         <Button asChild variant="outline">
                             <Link href={checkInUrl}>QR check-in</Link>
                         </Button>

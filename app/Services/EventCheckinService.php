@@ -11,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 class EventCheckinService
 {
+    public function __construct(private EventCertificateService $certificates) {}
+
     public function checkIn(
         Event $event,
         Registration $registration,
@@ -61,6 +63,7 @@ class EventCheckinService
 
             $checkedInAt = now();
             $lockedRegistration->forceFill(['checked_in_at' => $checkedInAt])->save();
+            $this->certificates->issueIfEligible($event, $lockedRegistration);
             $checkin = $lockedRegistration->checkin()->first();
             $attributes = [
                 'scanned_by' => $actor->id,

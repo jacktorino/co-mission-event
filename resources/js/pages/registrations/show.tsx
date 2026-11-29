@@ -73,6 +73,7 @@ type SessionOption = {
 type RegistrationDetails = {
     id: number;
     event_title: string;
+    certificate_url: string | null;
     name: string;
     status: string;
     timezone: string;
@@ -170,6 +171,25 @@ export default function RegistrationShow({
                         Registered {formatDate(registration.registered_at)}
                     </p>
                 </section>
+
+                {registration.certificate_url && (
+                    <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-5">
+                        <div>
+                            <h2 className="font-semibold">
+                                Your attendance certificate is ready
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Open the certificate to print it or share its
+                                verification page.
+                            </p>
+                        </div>
+                        <Button asChild>
+                            <a href={registration.certificate_url}>
+                                View certificate
+                            </a>
+                        </Button>
+                    </section>
+                )}
 
                 {registration.venues.length > 0 && (
                     <section className="space-y-4 rounded-xl border p-5">

@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
 import {
     approvePayment,
     proof as paymentProof,
@@ -280,8 +281,9 @@ export default function EventTickets({
                     <div className="space-y-2">
                         <Link
                             href={myEvents()}
-                            className="text-sm text-muted-foreground hover:text-foreground"
+                            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
                         >
+                            <ArrowLeft className="size-4" />
                             Back to Event Management
                         </Link>
                         <div>

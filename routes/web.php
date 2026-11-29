@@ -4,6 +4,7 @@
 use App\Http\Controllers\AttendeeCommunicationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EventAttendeeController;
+use App\Http\Controllers\EventCertificateController;
 use App\Http\Controllers\EventCheckinController;
 use App\Http\Controllers\EventCommunicationController;
 use App\Http\Controllers\EventController;
@@ -35,6 +36,8 @@ Route::get('/registrations/{registration}/{token}/ticket-qr', [
     RegistrationController::class,
     'ticketQr',
 ])->name('registrations.qr');
+Route::get('/certificates/{certificate:identifier}', [EventCertificateController::class, 'show'])
+    ->name('certificates.show');
 Route::post('/events/{event}/registrations/{registration}/{token}/cancel', [
     RegistrationController::class,
     'cancel',
@@ -129,6 +132,15 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
                 ->middleware('throttle:10,1')
                 ->name('announcements.store');
         });
+    Route::prefix('events/{event}/certificates')
+        ->name('events.certificates.')
+        ->middleware('organization.permission:manage_events')
+        ->scopeBindings()
+        ->group(function () {
+            Route::get('/', [EventCertificateController::class, 'index'])->name('index');
+            Route::put('/', [EventCertificateController::class, 'update'])->name('update');
+            Route::post('/generate', [EventCertificateController::class, 'generate'])->name('generate');
+        });
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
         ->middleware('organization.permission:manage_events')
         ->name('events.edit');
@@ -141,6 +153,9 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
     Route::put('/events/{event}', [EventController::class, 'update'])
         ->middleware('organization.permission:manage_events')
         ->name('events.update');
+    Route::delete('/events/{event}', [EventController::class, 'destroy'])
+        ->middleware('organization.permission:manage_events')
+        ->name('events.destroy');
     Route::post('/events/{event}/duplicate', [EventController::class, 'duplicate'])
         ->middleware('organization.permission:manage_events')
         ->name('events.duplicate');

@@ -1,4 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
 import {
     approve as approveRegistration,
     cancel as cancelRegistration,
@@ -89,8 +90,9 @@ export default function EventRegistrations({
                     <div className="space-y-2">
                         <Link
                             href={myEvents()}
-                            className="text-sm text-muted-foreground hover:text-foreground"
+                            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
                         >
+                            <ArrowLeft className="size-4" />
                             Back to Event Management
                         </Link>
                         <div>
