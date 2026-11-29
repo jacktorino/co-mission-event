@@ -8,6 +8,7 @@ use App\Http\Controllers\EventCertificateController;
 use App\Http\Controllers\EventCheckinController;
 use App\Http\Controllers\EventCommunicationController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\EventModuleController;
 use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\EventScheduleController;
 use App\Http\Controllers\OrganizationAnalyticsController;
@@ -141,6 +142,22 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
             Route::put('/', [EventCertificateController::class, 'update'])->name('update');
             Route::post('/generate', [EventCertificateController::class, 'generate'])->name('generate');
         });
+    Route::prefix('events/{event}/modules')
+        ->name('events.modules.')
+        ->middleware('organization.permission:manage_events')
+        ->scopeBindings()
+        ->group(function () {
+            Route::get('/', [EventModuleController::class, 'index'])->name('index');
+            Route::put('/', [EventModuleController::class, 'updateModules'])->name('update');
+            Route::get('/{module}', [EventModuleController::class, 'show'])->name('show');
+            Route::post('/{module}/items', [EventModuleController::class, 'storeItem'])->name('items.store');
+            Route::patch('/{module}/items/{item}', [EventModuleController::class, 'updateItem'])
+                ->whereNumber('item')
+                ->name('items.update');
+            Route::delete('/{module}/items/{item}', [EventModuleController::class, 'destroyItem'])
+                ->whereNumber('item')
+                ->name('items.destroy');
+        });
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
         ->middleware('organization.permission:manage_events')
         ->name('events.edit');
@@ -221,6 +238,9 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         Route::get('/analytics', [OrganizationAnalyticsController::class, 'index'])
             ->middleware('organization.permission:view_analytics')
             ->name('analytics');
+        Route::get('/analytics/export', [OrganizationAnalyticsController::class, 'export'])
+            ->middleware('organization.permission:view_analytics')
+            ->name('analytics.export');
     });
 });
 

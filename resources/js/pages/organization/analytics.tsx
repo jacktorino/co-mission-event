@@ -1,23 +1,36 @@
 import { Head } from '@inertiajs/react';
-import { OrganizationShell } from '@/components/organization-shell';
+import { Download } from 'lucide-react';
+
 import Heading from '@/components/heading';
+import { OrganizationShell } from '@/components/organization-shell';
+import { Button } from '@/components/ui/button';
 
 type Summary = {
     events: number;
-    publishedEvents: number;
-    draftEvents: number;
-    members: number;
-    departments: number;
     registrations: number;
-    checkedIn: number;
+    confirmedRegistrations: number;
+    attendees: number;
+    awaitingCheckIn: number;
+    attendanceRate: number;
+    ticketRevenueCents: number;
 };
 
-type RecentEvent = {
+type MonthlyReportPoint = {
+    month: string;
+    label: string;
+    total: number;
+};
+
+type EventPerformance = {
     id: number;
     title: string;
     status: string;
     starts_at: string;
-    registrations_count: number;
+    registrations: number;
+    confirmedRegistrations: number;
+    attendees: number;
+    attendanceRate: number;
+    ticketRevenueCents: number;
 };
 
 type Permissions = {
@@ -26,122 +39,273 @@ type Permissions = {
     viewAnalytics: boolean;
 };
 
+function formatCurrency(amountCents: number): string {
+    return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
+        maximumFractionDigits: 2,
+    }).format(amountCents / 100);
+}
+
+function formatEventDate(value: string): string {
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return 'Date unavailable';
+    }
+
+    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(
+        date,
+    );
+}
+
+function MonthlyBarChart({
+    title,
+    description,
+    data,
+    colorClass,
+}: {
+    title: string;
+    description: string;
+    data: MonthlyReportPoint[];
+    colorClass: string;
+}) {
+    const maximum = Math.max(1, ...data.map((point) => point.total));
+
+    return (
+        <section className="space-y-4 rounded-xl border p-5">
+            <div>
+                <h2 className="font-semibold">{title}</h2>
+                <p className="text-sm text-muted-foreground">{description}</p>
+            </div>
+            {data.every((point) => point.total === 0) ? (
+                <p className="py-12 text-center text-sm text-muted-foreground">
+                    Activity will appear here as your events receive data.
+                </p>
+            ) : (
+                <div
+                    role="img"
+                    aria-label={`${title}, monthly totals for the last 12 months`}
+                    className="grid h-48 grid-cols-12 items-end gap-1 border-b px-1 sm:gap-2"
+                >
+                    {data.map((point) => (
+                        <div
+                            key={point.month}
+                            title={`${point.label} ${point.month.slice(0, 4)}: ${point.total}`}
+                            className="flex h-full min-w-0 flex-col items-center justify-end gap-2"
+                        >
+                            <span className="text-[10px] text-muted-foreground sm:text-xs">
+                                {point.total || ''}
+                            </span>
+                            <div
+                                className={`min-h-1 w-full rounded-t-sm ${colorClass}`}
+                                style={{
+                                    height: `${Math.max(2, (point.total / maximum) * 75)}%`,
+                                }}
+                            />
+                            <span className="pb-2 text-[9px] text-muted-foreground sm:text-[10px]">
+                                {point.label}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+}
+
 export default function OrganizationAnalytics({
     summary,
-    recentEvents,
-    eventsByStatus,
+    registrationTrend,
+    checkInTrend,
+    eventPerformance,
+    exportUrl,
     permissions,
 }: {
     summary: Summary;
-    recentEvents: RecentEvent[];
-    eventsByStatus: { status: string; total: number }[];
+    registrationTrend: MonthlyReportPoint[];
+    checkInTrend: MonthlyReportPoint[];
+    eventPerformance: EventPerformance[];
+    exportUrl: string;
     permissions: Permissions;
 }) {
     const metrics = [
-        { label: 'Total events', value: summary.events },
-        { label: 'Published events', value: summary.publishedEvents },
-        { label: 'Draft events', value: summary.draftEvents },
-        { label: 'Staff members', value: summary.members },
-        { label: 'Departments', value: summary.departments },
-        { label: 'Registrations', value: summary.registrations },
-        { label: 'Check-ins', value: summary.checkedIn },
+        { label: 'Total events', value: summary.events.toLocaleString() },
+        {
+            label: 'Total registrations',
+            value: summary.registrations.toLocaleString(),
+        },
+        { label: 'Total attendees', value: summary.attendees.toLocaleString() },
+        {
+            label: 'Ticket revenue',
+            value: formatCurrency(summary.ticketRevenueCents),
+        },
+        { label: 'Attendance rate', value: `${summary.attendanceRate}%` },
     ];
 
     return (
         <>
-            <Head title="Organization analytics" />
+            <Head title="Reports & Analytics" />
             <OrganizationShell active="analytics" permissions={permissions}>
-                <Heading
-                    title="Organization analytics"
-                    description="A current overview of events, registrations, staff, and check-ins."
-                />
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <Heading
+                        title="Reports & Analytics"
+                        description="Organizer reports for registrations, attendance, check-ins, and ticket revenue."
+                    />
+                    <Button asChild variant="outline">
+                        <a href={exportUrl}>
+                            <Download className="size-4" />
+                            Export CSV
+                        </a>
+                    </Button>
+                </div>
 
                 <section
-                    aria-label="Organization metrics"
-                    className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+                    aria-label="Organization report summary"
+                    className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
                 >
                     {metrics.map((metric) => (
                         <article
                             key={metric.label}
-                            className="rounded-xl border p-5"
+                            className="min-w-0 rounded-xl border p-5"
                         >
                             <p className="text-sm text-muted-foreground">
                                 {metric.label}
                             </p>
-                            <p className="mt-2 text-3xl font-semibold tracking-tight">
+                            <p className="mt-2 truncate text-2xl font-semibold tracking-tight sm:text-3xl">
                                 {metric.value}
                             </p>
                         </article>
                     ))}
                 </section>
 
-                <div className="mt-8 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
-                    <section className="rounded-xl border">
-                        <div className="border-b p-5">
-                            <h2 className="font-semibold">Recent events</h2>
-                        </div>
-                        {recentEvents.length === 0 ? (
-                            <p className="p-5 text-sm text-muted-foreground">
-                                No events to report yet.
-                            </p>
-                        ) : (
-                            <ul className="divide-y">
-                                {recentEvents.map((event) => (
-                                    <li
-                                        key={event.id}
-                                        className="flex flex-wrap items-center justify-between gap-3 p-5"
-                                    >
-                                        <div>
-                                            <p className="font-medium">
-                                                {event.title}
-                                            </p>
-                                            <p className="text-sm text-muted-foreground">
-                                                {new Date(
-                                                    event.starts_at,
-                                                ).toLocaleDateString()}
-                                            </p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-sm font-medium capitalize">
-                                                {event.status}
-                                            </p>
-                                            <p className="text-sm text-muted-foreground">
-                                                {event.registrations_count}{' '}
-                                                registrations
-                                            </p>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
+                <section className="mt-6 grid gap-6 xl:grid-cols-2">
+                    <MonthlyBarChart
+                        title="Registration trends"
+                        description="New registrations by month over the last year."
+                        data={registrationTrend}
+                        colorClass="bg-primary/80"
+                    />
+                    <MonthlyBarChart
+                        title="Check-in analytics"
+                        description="Confirmed attendees checked in each month."
+                        data={checkInTrend}
+                        colorClass="bg-green-600 dark:bg-green-500"
+                    />
+                </section>
 
-                    <section className="rounded-xl border p-5">
-                        <h2 className="font-semibold">Events by status</h2>
-                        {eventsByStatus.length === 0 ? (
-                            <p className="mt-4 text-sm text-muted-foreground">
-                                Status totals will appear when events are
-                                created.
+                <section className="mt-6 rounded-xl border p-5">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <h2 className="font-semibold">Attendance report</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Check-in totals across confirmed registrations.
                             </p>
-                        ) : (
-                            <ul className="mt-4 space-y-3">
-                                {eventsByStatus.map((row) => (
-                                    <li
-                                        key={row.status}
-                                        className="flex items-center justify-between gap-3 text-sm"
-                                    >
-                                        <span className="capitalize">
-                                            {row.status}
-                                        </span>
-                                        <span className="font-semibold">
-                                            {row.total}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-                </div>
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                            {summary.awaitingCheckIn.toLocaleString()} confirmed{' '}
+                            {summary.awaitingCheckIn === 1
+                                ? 'attendee has'
+                                : 'attendees have'}{' '}
+                            not checked in
+                        </p>
+                    </div>
+                    <div className="mt-4 h-3 overflow-hidden rounded-full bg-muted">
+                        <div
+                            className="h-full rounded-full bg-green-600 transition-[width] dark:bg-green-500"
+                            style={{
+                                width: `${Math.min(100, summary.attendanceRate)}%`,
+                            }}
+                        />
+                    </div>
+                    <div className="mt-2 flex justify-between gap-3 text-sm">
+                        <span>
+                            {summary.attendees.toLocaleString()} checked in
+                        </span>
+                        <span className="font-semibold">
+                            {summary.attendanceRate}% attendance
+                        </span>
+                    </div>
+                </section>
+
+                <section className="mt-6 space-y-4">
+                    <div>
+                        <h2 className="font-semibold">Event performance</h2>
+                        <p className="text-sm text-muted-foreground">
+                            The 10 events with the most registrations. Export
+                            the CSV for the full organizer report.
+                        </p>
+                    </div>
+                    {eventPerformance.length === 0 ? (
+                        <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+                            Event performance will appear when events are
+                            created.
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto rounded-xl border">
+                            <table className="w-full min-w-[48rem] text-left text-sm">
+                                <thead className="bg-muted/50 text-muted-foreground">
+                                    <tr>
+                                        <th className="px-4 py-3 font-medium">
+                                            Event
+                                        </th>
+                                        <th className="px-4 py-3 font-medium">
+                                            Registrations
+                                        </th>
+                                        <th className="px-4 py-3 font-medium">
+                                            Attendees
+                                        </th>
+                                        <th className="px-4 py-3 font-medium">
+                                            Attendance
+                                        </th>
+                                        <th className="px-4 py-3 font-medium">
+                                            Ticket revenue
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {eventPerformance.map((event) => (
+                                        <tr key={event.id}>
+                                            <td className="px-4 py-3">
+                                                <p className="font-medium">
+                                                    {event.title}
+                                                </p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    <span className="capitalize">
+                                                        {event.status}
+                                                    </span>{' '}
+                                                    ·{' '}
+                                                    {formatEventDate(
+                                                        event.starts_at,
+                                                    )}
+                                                </p>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                {event.registrations.toLocaleString()}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                {event.attendees.toLocaleString()}{' '}
+                                                <span className="text-xs text-muted-foreground">
+                                                    /{' '}
+                                                    {event.confirmedRegistrations.toLocaleString()}{' '}
+                                                    confirmed
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                {event.attendanceRate}%
+                                            </td>
+                                            <td className="px-4 py-3 font-medium">
+                                                {formatCurrency(
+                                                    event.ticketRevenueCents,
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
             </OrganizationShell>
         </>
     );

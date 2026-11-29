@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
     Archive,
     BellRing,
+    Blocks,
     CalendarDays,
     Copy,
     ExternalLink,
@@ -23,6 +24,7 @@ import { edit as editSchedule } from '@/actions/App/Http/Controllers/EventSchedu
 import { index as attendeesIndex } from '@/actions/App/Http/Controllers/EventAttendeeController';
 import EventCommunicationController from '@/actions/App/Http/Controllers/EventCommunicationController';
 import { index as registrationsIndex } from '@/actions/App/Http/Controllers/EventRegistrationController';
+import { index as eventModulesIndex } from '@/actions/App/Http/Controllers/EventModuleController';
 import { EventCountdown } from '@/components/event-countdown';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
 import { Button } from '@/components/ui/button';
@@ -414,6 +416,20 @@ export default function MyEvents({
                                                                 )}
                                                             >
                                                                 Attendees
+                                                            </Link>
+                                                        </Button>
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            variant="outline"
+                                                        >
+                                                            <Link
+                                                                href={eventModulesIndex.url(
+                                                                    event.id,
+                                                                )}
+                                                            >
+                                                                <Blocks className="size-4" />
+                                                                Special modules
                                                             </Link>
                                                         </Button>
                                                         <Button

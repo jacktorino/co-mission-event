@@ -43,6 +43,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, TicketType> $ticketTypes
  * @property-read Collection<int, TicketPromotion> $ticketPromotions
  * @property-read Collection<int, TicketOrder> $ticketOrders
+ * @property-read Collection<int, EventModuleItem> $moduleItems
+ * @property-read Collection<int, EventModuleSetting> $moduleSettings
  */
 #[Fillable([
     'organizer_id',
@@ -119,6 +121,18 @@ class Event extends Model
     public function certificates(): HasMany
     {
         return $this->hasMany(Certificate::class);
+    }
+
+    /** @return HasMany<EventModuleItem, $this> */
+    public function moduleItems(): HasMany
+    {
+        return $this->hasMany(EventModuleItem::class);
+    }
+
+    /** @return HasMany<EventModuleSetting, $this> */
+    public function moduleSettings(): HasMany
+    {
+        return $this->hasMany(EventModuleSetting::class);
     }
 
     /** @return HasMany<EventSession, $this> */

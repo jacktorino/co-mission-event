@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Building2, CalendarDays, House } from 'lucide-react';
+import { BarChart3, Building2, CalendarDays, House } from 'lucide-react';
 
 import AppLogoIcon from '@/components/app-logo-icon';
 import { NavMain } from '@/components/nav-main';
@@ -16,7 +16,10 @@ import {
 } from '@/components/ui/sidebar';
 
 import { dashboard } from '@/routes';
-import { index as organizationIndex } from '@/routes/organization';
+import {
+    analytics as organizationAnalytics,
+    index as organizationIndex,
+} from '@/routes/organization';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
@@ -34,6 +37,11 @@ const mainNavItems: NavItem[] = [
         title: 'Organization',
         href: organizationIndex(),
         icon: Building2,
+    },
+    {
+        title: 'Reports & Analytics',
+        href: organizationAnalytics(),
+        icon: BarChart3,
     },
 ];
 
