@@ -38,7 +38,10 @@ class OrganizationNotificationTemplateController extends Controller
                 ->all(),
             'placeholders' => NotificationTemplateService::VARIABLES,
             'permissions' => [
-                'manageEvents' => $request->user()->hasOrganizationPermission('manage_events'),
+                'manageStaff' => $request->user()->hasOrganizationPermission('manage_staff'),
+                'manageDepartments' => $request->user()->hasOrganizationPermission('manage_departments'),
+                'manageEventFeatures' => true,
+                'viewAnalytics' => $request->user()->hasOrganizationPermission('view_analytics'),
             ],
         ]);
     }

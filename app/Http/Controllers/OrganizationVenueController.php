@@ -26,7 +26,12 @@ class OrganizationVenueController extends Controller
             'venues' => $venues
                 ->map(fn (Venue $venue): array => $venue->managementData())
                 ->all(),
-            'permissions' => ['manageEvents' => true],
+            'permissions' => [
+                'manageStaff' => $request->user()->hasOrganizationPermission('manage_staff'),
+                'manageDepartments' => $request->user()->hasOrganizationPermission('manage_departments'),
+                'manageEventFeatures' => true,
+                'viewAnalytics' => $request->user()->hasOrganizationPermission('view_analytics'),
+            ],
         ]);
     }
 

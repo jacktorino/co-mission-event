@@ -29,7 +29,7 @@ const mainNavItems: NavItem[] = [
         icon: House,
     },
     {
-        title: 'Event Management',
+        title: 'Events',
         href: '/my-events',
         icon: CalendarDays,
     },
@@ -39,7 +39,7 @@ const mainNavItems: NavItem[] = [
         icon: Building2,
     },
     {
-        title: 'Reports & Analytics',
+        title: 'Analytics',
         href: organizationAnalytics(),
         icon: BarChart3,
     },

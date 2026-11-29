@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { Breadcrumbs } from '@/components/breadcrumbs';
+import { ThemeModeToggle } from '@/components/theme-mode-toggle';
 import type { BreadcrumbItem as BreadcrumbItemType } from '@/types';
 
 export function AppSidebarHeader({
@@ -18,6 +19,9 @@ export function AppSidebarHeader({
                     </span>
                 )}
                 <Breadcrumbs breadcrumbs={breadcrumbs} />
+            </div>
+            <div className="ml-auto shrink-0">
+                <ThemeModeToggle />
             </div>
         </header>
     );

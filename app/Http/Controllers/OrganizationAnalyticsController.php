@@ -8,6 +8,7 @@ use App\Models\TicketOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -20,9 +21,20 @@ class OrganizationAnalyticsController extends Controller
         $organization = $request->user()->organization;
         abort_unless($organization !== null, 404);
         $organizationId = $organization->id;
-        $registrations = $this->registrationsForOrganization($organizationId);
+        $selectedEventId = $this->selectedEventId($request, $organizationId);
+        $registrations = $this->registrationsForOrganization($organizationId, $selectedEventId);
         $confirmedRegistrations = (clone $registrations)->where('status', 'confirmed');
-        $summary = $this->summary($organizationId, $registrations, $confirmedRegistrations);
+        $summary = $this->summary(
+            $organizationId,
+            $registrations,
+            $confirmedRegistrations,
+            $selectedEventId,
+        );
+        $events = Event::query()
+            ->where('organization_id', $organizationId)
+            ->orderByDesc('starts_at')
+            ->orderBy('title')
+            ->get(['id', 'title', 'status', 'starts_at']);
 
         return Inertia::render('organization/analytics', [
             'summary' => $summary,
@@ -31,28 +43,45 @@ class OrganizationAnalyticsController extends Controller
                 (clone $confirmedRegistrations)->whereNotNull('checked_in_at'),
                 'checked_in_at',
             ),
-            'eventPerformance' => $this->eventPerformanceQuery($organizationId)
-                ->orderByDesc('registrations_count')
-                ->orderByDesc('starts_at')
-                ->limit(10)
+            'eventPerformance' => $this->eventPerformanceQuery($organizationId, $selectedEventId)
+                ->when($selectedEventId === null, function (Builder $events): Builder {
+                    return $events
+                        ->orderByDesc('registrations_count')
+                        ->orderByDesc('starts_at')
+                        ->limit(10);
+                })
                 ->get()
                 ->map(fn (Event $event): array => $this->eventPerformanceRow($event)),
             'recentEvents' => Event::query()
                 ->where('organization_id', $organizationId)
+                ->when($selectedEventId !== null, fn (Builder $query): Builder => $query->whereKey($selectedEventId))
                 ->withCount('registrations')
                 ->latest()
                 ->limit(5)
                 ->get(['id', 'title', 'status', 'starts_at']),
             'eventsByStatus' => Event::query()
                 ->where('organization_id', $organizationId)
+                ->when($selectedEventId !== null, fn (Builder $query): Builder => $query->whereKey($selectedEventId))
                 ->selectRaw('status, count(*) as total')
                 ->groupBy('status')
                 ->orderBy('status')
                 ->get(),
-            'exportUrl' => route('organization.analytics.export'),
+            'events' => $events->map(static fn (Event $event): array => [
+                'id' => $event->id,
+                'title' => $event->title,
+                'status' => $event->status,
+                'starts_at' => $event->starts_at->toIso8601String(),
+            ])->values(),
+            'selectedEventId' => $selectedEventId,
+            'selectedEventTitle' => $events->firstWhere('id', $selectedEventId)?->title,
+            'exportUrl' => route(
+                'organization.analytics.export',
+                $selectedEventId === null ? [] : ['event' => $selectedEventId],
+            ),
             'permissions' => [
                 'manageStaff' => $request->user()->hasOrganizationPermission('manage_staff'),
                 'manageDepartments' => $request->user()->hasOrganizationPermission('manage_departments'),
+                'manageEventFeatures' => $request->user()->hasOrganizationPermission('manage_event_features'),
                 'viewAnalytics' => true,
             ],
         ]);
@@ -63,15 +92,23 @@ class OrganizationAnalyticsController extends Controller
         $organization = $request->user()->organization;
         abort_unless($organization !== null, 404);
         $organizationId = $organization->id;
-        $registrations = $this->registrationsForOrganization($organizationId);
+        $selectedEventId = $this->selectedEventId($request, $organizationId);
+        $registrations = $this->registrationsForOrganization($organizationId, $selectedEventId);
         $confirmedRegistrations = (clone $registrations)->where('status', 'confirmed');
-        $summary = $this->summary($organizationId, $registrations, $confirmedRegistrations);
-        $events = $this->eventPerformanceQuery($organizationId)->orderBy('id');
+        $summary = $this->summary(
+            $organizationId,
+            $registrations,
+            $confirmedRegistrations,
+            $selectedEventId,
+        );
+        $events = $this->eventPerformanceQuery($organizationId, $selectedEventId)->orderBy('id');
         $filename = 'organizer-report-'.$organization->slug.'-'.now()->format('Y-m-d').'.csv';
+        $summaryLabel = $selectedEventId === null ? 'Organization total' : 'Selected event total';
 
         return response()->streamDownload(function () use (
             $events,
             $summary,
+            $summaryLabel,
         ): void {
             $output = fopen('php://output', 'wb');
 
@@ -115,7 +152,7 @@ class OrganizationAnalyticsController extends Controller
 
                 $this->writeCsvRow($output, [
                     '',
-                    'Organization total',
+                    $summaryLabel,
                     '',
                     '',
                     $summary['events'],
@@ -132,12 +169,27 @@ class OrganizationAnalyticsController extends Controller
     }
 
     /** @return Builder<Registration> */
-    private function registrationsForOrganization(int $organizationId): Builder
+    private function registrationsForOrganization(int $organizationId, ?int $eventId): Builder
     {
         return Registration::query()->whereHas(
             'event',
-            fn (Builder $events): Builder => $events->where('organization_id', $organizationId),
+            fn (Builder $events): Builder => $events
+                ->where('organization_id', $organizationId)
+                ->when($eventId !== null, fn (Builder $query): Builder => $query->whereKey($eventId)),
         );
+    }
+
+    private function selectedEventId(Request $request, int $organizationId): ?int
+    {
+        $validated = $request->validate([
+            'event' => [
+                'nullable',
+                'integer',
+                Rule::exists('events', 'id')->where('organization_id', $organizationId),
+            ],
+        ]);
+
+        return isset($validated['event']) ? (int) $validated['event'] : null;
     }
 
     /**
@@ -161,14 +213,15 @@ class OrganizationAnalyticsController extends Controller
         int $organizationId,
         Builder $registrations,
         Builder $confirmedRegistrations,
+        ?int $eventId,
     ): array {
-        $eventCount = Event::query()->where('organization_id', $organizationId)->count();
-        $publishedEventCount = Event::query()
-            ->where('organization_id', $organizationId)
+        $events = Event::query()->where('organization_id', $organizationId);
+        $events->when($eventId !== null, fn (Builder $query): Builder => $query->whereKey($eventId));
+        $eventCount = (clone $events)->count();
+        $publishedEventCount = (clone $events)
             ->where('status', 'published')
             ->count();
-        $draftEventCount = Event::query()
-            ->where('organization_id', $organizationId)
+        $draftEventCount = (clone $events)
             ->where('status', 'draft')
             ->count();
         $registrationCount = (clone $registrations)->count();
@@ -192,17 +245,20 @@ class OrganizationAnalyticsController extends Controller
                 ->where('status', 'paid')
                 ->whereHas(
                     'event',
-                    fn (Builder $events): Builder => $events->where('organization_id', $organizationId),
+                    fn (Builder $events): Builder => $events
+                        ->where('organization_id', $organizationId)
+                        ->when($eventId !== null, fn (Builder $query): Builder => $query->whereKey($eventId)),
                 )
                 ->sum('total_cents'),
         ];
     }
 
     /** @return Builder<Event> */
-    private function eventPerformanceQuery(int $organizationId): Builder
+    private function eventPerformanceQuery(int $organizationId, ?int $eventId): Builder
     {
         return Event::query()
             ->where('organization_id', $organizationId)
+            ->when($eventId !== null, fn (Builder $query): Builder => $query->whereKey($eventId))
             ->select(['id', 'title', 'status', 'starts_at'])
             ->withCount([
                 'registrations',

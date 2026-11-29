@@ -47,6 +47,7 @@ type Invitation = {
 type ManagementPermissions = {
     manageStaff: boolean;
     manageDepartments: boolean;
+    manageEventFeatures: boolean;
     viewAnalytics: boolean;
     managePermissions: boolean;
 };

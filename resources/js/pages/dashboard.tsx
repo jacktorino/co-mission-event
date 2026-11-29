@@ -1,6 +1,14 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { useForm } from '@inertiajs/react';
-import { ArrowLeft, ChevronRight, Plus, Search } from 'lucide-react';
+import { Link, useForm } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    ArrowRight,
+    CalendarDays,
+    ChevronRight,
+    Plus,
+    Search,
+    Sparkles,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -204,6 +212,10 @@ export default function Dashboard({
         : null;
     const isOther = type?.id === 0;
     const bannerOk = category?.image && !failed.has(category.id);
+    const totalEventTypes = categories.reduce(
+        (total, currentCategory) => total + currentCategory.types.length,
+        0,
+    );
 
     // Modal-level search within one category
     const filteredTypes = useMemo(() => {
@@ -280,18 +292,61 @@ export default function Dashboard({
         'w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring';
 
     return (
-        <div className="w-full px-6 py-10">
-            <h1 className="text-center text-3xl font-bold tracking-tight">
-                What event will you create today?
-            </h1>
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+            <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-green-50 via-background to-emerald-100/80 px-6 py-8 shadow-sm sm:px-10 sm:py-10 dark:from-green-950/50 dark:via-background dark:to-emerald-950/40">
+                <div
+                    aria-hidden="true"
+                    className="absolute -top-24 -right-16 -z-10 size-72 rounded-full bg-green-300/20 blur-3xl dark:bg-green-500/10"
+                />
+                <div className="flex flex-wrap items-end justify-between gap-6">
+                    <div className="max-w-2xl space-y-4">
+                        <span className="inline-flex items-center gap-2 rounded-full border border-green-200 bg-white/70 px-3 py-1 text-xs font-medium text-green-800 dark:border-green-900 dark:bg-zinc-950/50 dark:text-green-200">
+                            <Sparkles className="size-3.5" />
+                            Your event planning workspace
+                        </span>
+                        <div className="space-y-2">
+                            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+                                What event will you create today?
+                            </h1>
+                            <p className="max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+                                Start with a category, choose the event type,
+                                then make it yours with a few details.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                            <span className="rounded-full border bg-background/70 px-3 py-1.5">
+                                {categories.length.toLocaleString()} event{' '}
+                                {categories.length === 1
+                                    ? 'category'
+                                    : 'categories'}
+                            </span>
+                            <span className="rounded-full border bg-background/70 px-3 py-1.5">
+                                {totalEventTypes.toLocaleString()} event types
+                            </span>
+                        </div>
+                    </div>
+                    <Button
+                        asChild
+                        variant="outline"
+                        className="shrink-0 bg-background/80"
+                    >
+                        <Link href={myEvents.url()}>
+                            <CalendarDays className="size-4" />
+                            My events
+                            <ArrowRight className="size-4" />
+                        </Link>
+                    </Button>
+                </div>
+            </section>
 
-            <div className="relative mx-auto mt-6 max-w-xl">
+            <div className="relative mx-auto mt-8 max-w-2xl">
                 <Search className="absolute top-3.5 left-4 size-4 text-muted-foreground" />
                 <input
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
-                    placeholder="Search weddings, concerts, workshops..."
-                    className="w-full rounded-full border bg-background py-3 pr-4 pl-11 shadow-sm"
+                    placeholder="Search for a category or event type..."
+                    aria-label="Search event categories and types"
+                    className="w-full rounded-full border bg-background py-3 pr-4 pl-11 shadow-sm transition focus-visible:border-green-600 focus-visible:ring-2 focus-visible:ring-green-600/20 focus-visible:outline-none"
                 />
             </div>
 
@@ -337,53 +392,124 @@ export default function Dashboard({
                     )}
                 </div>
             ) : (
-                <div className="mt-10 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
-                    {categories.map((c) => {
-                        const showImage = c.image && !failed.has(c.id);
-                        return (
-                            <button
-                                key={c.id}
-                                onClick={() => openCategory(c)}
-                                aria-haspopup="dialog"
-                                className="group relative aspect-[16/10] overflow-hidden rounded-2xl text-left shadow-sm transition duration-300 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-4 motion-safe:hover:-translate-y-1.5"
-                                style={{ backgroundColor: c.color }}
-                            >
-                                {showImage && (
-                                    <img
-                                        src={c.image!}
-                                        alt=""
-                                        loading="lazy"
-                                        onError={() =>
-                                            setFailed((prev) =>
-                                                new Set(prev).add(c.id),
-                                            )
-                                        }
-                                        className="absolute inset-0 size-full object-cover transition duration-500 ease-out motion-safe:group-hover:scale-110"
+                <section className="mt-10">
+                    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <h2 className="text-xl font-semibold tracking-tight">
+                                Choose a category
+                            </h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Select any card to browse its event types and
+                                templates.
+                            </p>
+                        </div>
+                        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <span className="size-2 rounded-full bg-green-600" />
+                            Click a card to explore
+                        </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-6">
+                        {categories.map((c) => {
+                            const showImage = c.image && !failed.has(c.id);
+                            return (
+                                <button
+                                    key={c.id}
+                                    onClick={() => openCategory(c)}
+                                    aria-haspopup="dialog"
+                                    aria-label={`${c.name}, ${c.types.length} event types. Click to explore.`}
+                                    className="group relative aspect-[16/11] overflow-hidden rounded-2xl text-left shadow-sm transition duration-300 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-700 motion-safe:hover:-translate-y-1"
+                                    style={{ backgroundColor: c.color }}
+                                >
+                                    {showImage && (
+                                        <img
+                                            src={c.image!}
+                                            alt=""
+                                            loading="lazy"
+                                            onError={() =>
+                                                setFailed((prev) =>
+                                                    new Set(prev).add(c.id),
+                                                )
+                                            }
+                                            className="absolute inset-0 size-full object-cover transition duration-500 ease-out motion-safe:group-hover:scale-110"
+                                        />
+                                    )}
+
+                                    <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
+                                    <span
+                                        className="absolute inset-0 opacity-0 mix-blend-multiply transition-opacity duration-300 group-hover:opacity-40 group-focus-visible:opacity-40"
+                                        style={{ background: c.color }}
                                     />
-                                )}
 
-                                {/* readability gradient */}
-                                <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-
-                                {/* category colour wash on hover */}
-                                <span
-                                    className="absolute inset-0 opacity-0 mix-blend-multiply transition-opacity duration-300 group-hover:opacity-40 group-focus-visible:opacity-40"
-                                    style={{ background: c.color }}
-                                />
-
-                                <span className="absolute inset-x-0 bottom-0 p-4">
-                                    <span className="block text-base leading-tight font-bold text-white drop-shadow">
-                                        {c.name}
+                                    <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 sm:p-4">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm leading-tight font-bold text-white drop-shadow sm:text-base">
+                                                {c.name}
+                                            </span>
+                                            <span className="mt-1 block text-[11px] text-white/85 sm:text-xs">
+                                                {c.types.length} event types
+                                            </span>
+                                        </span>
+                                        <span className="mb-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-white/40 bg-white/15 text-white transition group-hover:bg-white/30 group-focus-visible:bg-white/30">
+                                            <ChevronRight className="size-4" />
+                                        </span>
                                     </span>
-                                    <span className="block max-h-0 overflow-hidden text-xs text-white/90 opacity-0 transition-all duration-300 group-hover:mt-1 group-hover:max-h-6 group-hover:opacity-100 group-focus-visible:mt-1 group-focus-visible:max-h-6 group-focus-visible:opacity-100">
-                                        {c.types.length} event types
+                                </button>
+                            );
+                        })}
+                    </div>
+                </section>
+            )}
+
+            <section className="mt-12 grid gap-6 rounded-2xl border bg-muted/20 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                <div>
+                    <h2 className="text-lg font-semibold tracking-tight">
+                        From idea to event page
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        A simple way to get started, with room to customize
+                        everything later.
+                    </p>
+                    <ol className="mt-5 grid gap-4 sm:grid-cols-3">
+                        {[
+                            [
+                                '01',
+                                'Pick a category',
+                                'Find a setup that fits your event.',
+                            ],
+                            [
+                                '02',
+                                'Choose a type',
+                                'Start with a ready-made structure.',
+                            ],
+                            [
+                                '03',
+                                'Add your details',
+                                'Set the schedule, venue, and registration.',
+                            ],
+                        ].map(([number, title, description]) => (
+                            <li key={number} className="flex gap-3">
+                                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-green-100 text-xs font-semibold text-green-800 dark:bg-green-950 dark:text-green-200">
+                                    {number}
+                                </span>
+                                <span>
+                                    <span className="block text-sm font-medium">
+                                        {title}
+                                    </span>
+                                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                                        {description}
                                     </span>
                                 </span>
-                            </button>
-                        );
-                    })}
+                            </li>
+                        ))}
+                    </ol>
                 </div>
-            )}
+                <Button asChild variant="outline" className="shrink-0">
+                    <Link href={myEvents.url()}>
+                        Go to my events
+                        <ArrowRight className="size-4" />
+                    </Link>
+                </Button>
+            </section>
 
             <Dialog
                 open={pick !== null}

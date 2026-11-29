@@ -47,7 +47,12 @@ class OrganizationSpeakerController extends Controller
                         ->all(),
                 ])
                 ->all(),
-            'permissions' => ['manageEvents' => true],
+            'permissions' => [
+                'manageStaff' => $request->user()->hasOrganizationPermission('manage_staff'),
+                'manageDepartments' => $request->user()->hasOrganizationPermission('manage_departments'),
+                'manageEventFeatures' => true,
+                'viewAnalytics' => $request->user()->hasOrganizationPermission('view_analytics'),
+            ],
         ]);
     }
 

@@ -211,10 +211,9 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
         <div className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 className="font-semibold">Scan a ticket QR</h2>
                     <p className="text-sm text-muted-foreground">
-                        Your browser camera will scan the attendee’s digital
-                        ticket.
+                        Place the QR code inside the frame. It will scan
+                        automatically.
                     </p>
                 </div>
                 <Button
@@ -225,14 +224,32 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
                     {active ? 'Stop camera' : 'Start camera'}
                 </Button>
             </div>
-            <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                aria-label="Camera QR scanner"
-                className={`max-h-80 w-full rounded-lg bg-black object-contain ${active ? 'block' : 'hidden'}`}
-            />
+            <div className="flex justify-center">
+                <div className="relative size-[min(65svh,80vw,40rem)] max-w-full overflow-hidden rounded-xl bg-zinc-950">
+                    <video
+                        ref={videoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        aria-label="Camera QR scanner"
+                        className={`absolute inset-0 size-full object-cover ${active ? 'opacity-100' : 'opacity-0'}`}
+                    />
+                    {!active && (
+                        <div className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-zinc-300">
+                            Start the camera to scan a ticket
+                        </div>
+                    )}
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-[12%] rounded-2xl border border-white/40"
+                    >
+                        <span className="absolute -top-px -left-px size-10 rounded-tl-2xl border-t-4 border-l-4 border-emerald-400" />
+                        <span className="absolute -top-px -right-px size-10 rounded-tr-2xl border-t-4 border-r-4 border-emerald-400" />
+                        <span className="absolute -bottom-px -left-px size-10 rounded-bl-2xl border-b-4 border-l-4 border-emerald-400" />
+                        <span className="absolute -right-px -bottom-px size-10 rounded-br-2xl border-r-4 border-b-4 border-emerald-400" />
+                    </div>
+                </div>
+            </div>
             {error && (
                 <p role="status" className="text-sm text-destructive">
                     {error}
@@ -443,7 +460,9 @@ export default function EventCheckin({
         if (!attendee) {
             setFeedback(null);
             setError(
-                'This ticket is not in the cached roster. Download the latest roster while online.',
+                online
+                    ? 'This ticket is not eligible for check-in yet. The registration must be confirmed and any required payment verified. Refresh the roster if it was just approved.'
+                    : 'This ticket is not in the cached roster. Connect to the internet and refresh the roster before scanning it offline.',
             );
             return;
         }
@@ -483,6 +502,14 @@ export default function EventCheckin({
         submission.preventDefault();
         enqueueToken(manualToken, 'manual');
         setManualToken('');
+    }
+
+    async function openScanner() {
+        if (online) {
+            await downloadRoster();
+        }
+
+        setScannerOpen(true);
     }
 
     function clearCachedRoster() {
@@ -806,10 +833,13 @@ export default function EventCheckin({
                             </div>
                             <Button
                                 type="button"
-                                onClick={() => setScannerOpen(true)}
+                                onClick={openScanner}
+                                disabled={busy}
                             >
                                 <QrCode aria-hidden="true" />
-                                Open QR scanner
+                                {busy
+                                    ? 'Loading eligible tickets…'
+                                    : 'Open QR scanner'}
                             </Button>
                         </div>
 
@@ -817,7 +847,7 @@ export default function EventCheckin({
                             open={scannerOpen}
                             onOpenChange={setScannerOpen}
                         >
-                            <DialogContent className="sm:max-w-xl">
+                            <DialogContent className="w-[calc(100vw-2rem)] max-w-none sm:max-w-6xl">
                                 <DialogHeader>
                                     <DialogTitle>QR ticket scanner</DialogTitle>
                                     <DialogDescription>

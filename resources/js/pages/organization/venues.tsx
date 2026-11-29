@@ -304,7 +304,12 @@ export default function OrganizationVenues({
     permissions,
 }: {
     venues: Venue[];
-    permissions: { manageEvents: boolean };
+    permissions: {
+        manageStaff: boolean;
+        manageDepartments: boolean;
+        manageEventFeatures: boolean;
+        viewAnalytics: boolean;
+    };
 }) {
     return (
         <>

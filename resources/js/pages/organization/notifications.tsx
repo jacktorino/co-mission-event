@@ -27,7 +27,12 @@ export default function OrganizationNotifications({
 }: {
     templates: NotificationTemplate[];
     placeholders: string[];
-    permissions: { manageEvents: boolean };
+    permissions: {
+        manageStaff: boolean;
+        manageDepartments: boolean;
+        manageEventFeatures: boolean;
+        viewAnalytics: boolean;
+    };
 }) {
     const form = useForm<TemplateFormData>({
         templates: Object.fromEntries(

@@ -17,6 +17,7 @@ type Department = {
 type Permissions = {
     manageStaff: boolean;
     manageDepartments: boolean;
+    manageEventFeatures: boolean;
     viewAnalytics: boolean;
 };
 

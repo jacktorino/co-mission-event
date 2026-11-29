@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
 import {
     BarChart3,
@@ -32,11 +32,13 @@ type OrganizationSection =
 type OrganizationShellProps = {
     active: OrganizationSection;
     children: ReactNode;
+    analyticsEvents?: Array<{ id: number; title: string; starts_at: string }>;
+    selectedAnalyticsEventId?: number | null;
     permissions: {
-        manageStaff?: boolean;
-        manageDepartments?: boolean;
-        manageEvents?: boolean;
-        viewAnalytics?: boolean;
+        manageStaff: boolean;
+        manageDepartments: boolean;
+        manageEventFeatures: boolean;
+        viewAnalytics: boolean;
     };
 };
 
@@ -83,6 +85,8 @@ const navigation = [
 export function OrganizationShell({
     active,
     children,
+    analyticsEvents,
+    selectedAnalyticsEventId,
     permissions,
 }: OrganizationShellProps) {
     return (
@@ -102,11 +106,11 @@ export function OrganizationShell({
                             (item.key === 'departments' &&
                                 !permissions.manageDepartments) ||
                             (item.key === 'speakers' &&
-                                !permissions.manageEvents) ||
+                                !permissions.manageEventFeatures) ||
                             (item.key === 'venues' &&
-                                !permissions.manageEvents) ||
+                                !permissions.manageEventFeatures) ||
                             (item.key === 'notifications' &&
-                                !permissions.manageEvents) ||
+                                !permissions.manageEventFeatures) ||
                             (item.key === 'analytics' &&
                                 !permissions.viewAnalytics)
                         ) {
@@ -117,19 +121,69 @@ export function OrganizationShell({
                         const Icon = item.icon;
 
                         return (
-                            <Link
-                                key={item.key}
-                                href={item.href}
-                                aria-current={isActive ? 'page' : undefined}
-                                className={cn(
-                                    'flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-green-100/70 hover:text-foreground dark:hover:bg-zinc-800',
+                            <Fragment key={item.key}>
+                                <Link
+                                    href={item.href}
+                                    aria-current={isActive ? 'page' : undefined}
+                                    className={cn(
+                                        'flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-green-100/70 hover:text-foreground dark:hover:bg-zinc-800',
+                                        isActive &&
+                                            'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
+                                    )}
+                                >
+                                    <Icon className="size-4 shrink-0" />
+                                    <span>{item.label}</span>
+                                </Link>
+                                {item.key === 'analytics' &&
                                     isActive &&
-                                        'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
-                                )}
-                            >
-                                <Icon className="size-4 shrink-0" />
-                                <span>{item.label}</span>
-                            </Link>
+                                    analyticsEvents && (
+                                        <div className="flex max-w-full shrink-0 gap-1 overflow-x-auto pl-2 md:ml-3 md:max-h-[60svh] md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-l md:pl-3">
+                                            <Link
+                                                href={organizationAnalytics()}
+                                                aria-current={
+                                                    selectedAnalyticsEventId ==
+                                                    null
+                                                        ? 'page'
+                                                        : undefined
+                                                }
+                                                className={cn(
+                                                    'shrink-0 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-green-100/70 hover:text-foreground dark:hover:bg-zinc-800',
+                                                    selectedAnalyticsEventId ==
+                                                        null &&
+                                                        'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
+                                                )}
+                                            >
+                                                All events
+                                            </Link>
+                                            {analyticsEvents.map((event) => (
+                                                <Link
+                                                    key={event.id}
+                                                    href={organizationAnalytics.url(
+                                                        {
+                                                            query: {
+                                                                event: event.id,
+                                                            },
+                                                        },
+                                                    )}
+                                                    aria-current={
+                                                        selectedAnalyticsEventId ===
+                                                        event.id
+                                                            ? 'page'
+                                                            : undefined
+                                                    }
+                                                    className={cn(
+                                                        'shrink-0 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-green-100/70 hover:text-foreground dark:hover:bg-zinc-800',
+                                                        selectedAnalyticsEventId ===
+                                                            event.id &&
+                                                            'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
+                                                    )}
+                                                >
+                                                    {event.title}
+                                                </Link>
+                                            ))}
+                                        </div>
+                                    )}
+                            </Fragment>
                         );
                     })}
                 </nav>

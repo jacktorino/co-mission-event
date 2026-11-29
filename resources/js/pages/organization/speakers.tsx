@@ -41,7 +41,12 @@ export default function OrganizationSpeakers({
     permissions,
 }: {
     speakers: Speaker[];
-    permissions: { manageEvents: boolean };
+    permissions: {
+        manageStaff: boolean;
+        manageDepartments: boolean;
+        manageEventFeatures: boolean;
+        viewAnalytics: boolean;
+    };
 }) {
     return (
         <>

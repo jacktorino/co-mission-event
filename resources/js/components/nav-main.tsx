@@ -42,7 +42,7 @@ export function NavMain({ items }: { items: NavItem[] }) {
                                             <item.icon className="size-6 shrink-0" />
                                         </span>
                                     )}
-                                    <span className="w-full truncate text-center">
+                                    <span className="w-full truncate text-center text-[10px] leading-tight tracking-tight">
                                         {item.title}
                                     </span>
                                 </Link>

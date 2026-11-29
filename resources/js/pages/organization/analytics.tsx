@@ -33,9 +33,17 @@ type EventPerformance = {
     ticketRevenueCents: number;
 };
 
+type EventOption = {
+    id: number;
+    title: string;
+    status: string;
+    starts_at: string;
+};
+
 type Permissions = {
     manageStaff: boolean;
     manageDepartments: boolean;
+    manageEventFeatures: boolean;
     viewAnalytics: boolean;
 };
 
@@ -119,6 +127,9 @@ export default function OrganizationAnalytics({
     registrationTrend,
     checkInTrend,
     eventPerformance,
+    events,
+    selectedEventId,
+    selectedEventTitle,
     exportUrl,
     permissions,
 }: {
@@ -126,6 +137,9 @@ export default function OrganizationAnalytics({
     registrationTrend: MonthlyReportPoint[];
     checkInTrend: MonthlyReportPoint[];
     eventPerformance: EventPerformance[];
+    events: EventOption[];
+    selectedEventId: number | null;
+    selectedEventTitle: string | null;
     exportUrl: string;
     permissions: Permissions;
 }) {
@@ -146,7 +160,12 @@ export default function OrganizationAnalytics({
     return (
         <>
             <Head title="Reports & Analytics" />
-            <OrganizationShell active="analytics" permissions={permissions}>
+            <OrganizationShell
+                active="analytics"
+                permissions={permissions}
+                analyticsEvents={events}
+                selectedAnalyticsEventId={selectedEventId}
+            >
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
                         title="Reports & Analytics"
@@ -232,8 +251,9 @@ export default function OrganizationAnalytics({
                     <div>
                         <h2 className="font-semibold">Event performance</h2>
                         <p className="text-sm text-muted-foreground">
-                            The 10 events with the most registrations. Export
-                            the CSV for the full organizer report.
+                            {selectedEventTitle
+                                ? `Performance for ${selectedEventTitle}.`
+                                : 'The 10 events with the most registrations. Export the CSV for the full organizer report.'}
                         </p>
                     </div>
                     {eventPerformance.length === 0 ? (
