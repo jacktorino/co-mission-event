@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\Speaker;
+use App\Models\Venue;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ use Illuminate\Validation\ValidationException;
  *     ends_at: string,
  *     track?: string|null,
  *     capacity?: int|string|null,
+ *     venue_id?: int|string|null,
  *     speaker_ids?: array<int, int|string>|null,
  *     speakers?: array<int, SessionSpeakerInput>|null
  * }
@@ -32,6 +34,7 @@ use Illuminate\Validation\ValidationException;
  *     starts_at: Carbon,
  *     ends_at: Carbon,
  *     capacity: int|null,
+ *     venue_id: int|null,
  *     speakers: array<int, array{name: string, affiliation: string|null}>,
  *     speaker_ids: array<int, int>,
  *     uses_speaker_profiles: bool,
@@ -65,11 +68,22 @@ class EventScheduleService
                 ->whereIn('id', $speakerIds)
                 ->get()
                 ->keyBy('id');
+            $venueIds = collect($sessions)
+                ->pluck('venue_id')
+                ->filter()
+                ->map(fn (int|string $id): int => (int) $id)
+                ->unique()
+                ->values();
+            $venuesById = $lockedEvent->venues()
+                ->whereIn('venues.id', $venueIds)
+                ->get(['venues.id', 'venues.capacity'])
+                ->keyBy('id');
             $errors = [];
             $plannedSessions = $this->planSessions(
                 $lockedEvent,
                 $sessions,
                 $speakersById,
+                $venuesById,
                 $errors,
             );
 
@@ -118,6 +132,7 @@ class EventScheduleService
     /**
      * @param  array<int, SessionInput>  $sessions
      * @param  Collection<int, Speaker>  $speakersById
+     * @param  Collection<int, Venue>  $venuesById
      * @param  array<string, string>  $errors
      * @return array<int, PlannedSession>
      */
@@ -125,6 +140,7 @@ class EventScheduleService
         Event $event,
         array $sessions,
         Collection $speakersById,
+        Collection $venuesById,
         array &$errors,
     ): array {
         $plannedSessions = [];
@@ -139,6 +155,9 @@ class EventScheduleService
                 'intval',
                 $sessionData['speaker_ids'] ?? [],
             )));
+            $venueId = isset($sessionData['venue_id'])
+                ? (int) $sessionData['venue_id']
+                : null;
             $speakerProfiles = [];
 
             foreach ($speakerIds as $speakerId) {
@@ -181,6 +200,19 @@ class EventScheduleService
                 $errors["sessions.{$index}.ends_at"] = 'A session cannot end after the event.';
             }
 
+            $venue = $venueId === null ? null : $venuesById->get($venueId);
+
+            if ($venueId !== null && ! $venue instanceof Venue) {
+                $errors["sessions.{$index}.venue_id"] = 'Choose a venue assigned to this event.';
+            } elseif (
+                $venue instanceof Venue
+                && $venue->capacity !== null
+                && isset($sessionData['capacity'])
+                && (int) $sessionData['capacity'] > $venue->capacity
+            ) {
+                $errors["sessions.{$index}.capacity"] = 'Session capacity cannot exceed the assigned venue capacity.';
+            }
+
             $plannedSessions[] = [
                 'id' => isset($sessionData['id']) ? (int) $sessionData['id'] : null,
                 'title' => trim($sessionData['title']),
@@ -192,6 +224,7 @@ class EventScheduleService
                 'capacity' => isset($sessionData['capacity'])
                     ? (int) $sessionData['capacity']
                     : null,
+                'venue_id' => $venueId,
                 'speakers' => $speakers,
                 'speaker_ids' => $speakerIds,
                 'uses_speaker_profiles' => $usesSpeakerProfiles,

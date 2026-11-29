@@ -9,6 +9,7 @@ use App\Models\EventSession;
 use App\Models\EventType;
 use App\Models\Speaker;
 use App\Models\User;
+use App\Models\Venue;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -16,6 +17,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -80,7 +82,7 @@ class EventController extends Controller
     public function edit(Request $request, Event $event): Response
     {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
-        $event->load('type.category');
+        $event->load(['type.category', 'venues']);
 
         return Inertia::render('events/edit', [
             'event' => [
@@ -89,6 +91,7 @@ class EventController extends Controller
                 'title' => $event->title,
                 'description' => $event->description,
                 'venue' => $event->venue,
+                'venue_ids' => $event->venues->pluck('id')->all(),
                 'starts_at' => $event->starts_at
                     ->copy()
                     ->setTimezone($event->timezone)
@@ -110,6 +113,16 @@ class EventController extends Controller
                     ->map(fn (string $path): string => Storage::disk('public')->url($path))
                     ->all(),
             ],
+            'venues' => $request->user()->organization->venues()
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Venue $venue): array => [
+                    'id' => $venue->id,
+                    'name' => $venue->name,
+                    'type' => $venue->type,
+                    'capacity' => $venue->capacity,
+                ])
+                ->all(),
         ]);
     }
 
@@ -118,6 +131,30 @@ class EventController extends Controller
         $this->ensureEventBelongsToOrganization($request->user(), $event);
 
         $data = $request->validated();
+        $venueInput = $data['venue_ids'] ?? null;
+        $venueSync = null;
+
+        if ($venueInput !== null) {
+            if (! is_array($venueInput)) {
+                throw ValidationException::withMessages([
+                    'venue_ids' => 'Choose valid venues for this event.',
+                ]);
+            }
+
+            $venueSync = [];
+
+            foreach ($venueInput as $index => $venueId) {
+                if (! is_int($venueId) && ! is_string($venueId)) {
+                    throw ValidationException::withMessages([
+                        'venue_ids' => 'Choose valid venues for this event.',
+                    ]);
+                }
+
+                $venueSync[(int) $venueId] = ['sort_order' => (int) $index];
+            }
+        }
+
+        unset($data['venue_ids']);
         $clearRegistrationQuestions = (bool) ($data['clear_registration_questions'] ?? false);
         unset($data['clear_registration_questions']);
         if ($clearRegistrationQuestions) {
@@ -152,8 +189,23 @@ class EventController extends Controller
             $data['gallery_paths'] = [];
         }
 
-        DB::transaction(function () use ($event, $data, $oldTimezone, $timezone): void {
+        DB::transaction(function () use ($event, $data, $oldTimezone, $timezone, $venueSync): void {
             $event->update($data);
+
+            if ($venueSync !== null) {
+                if (
+                    $event->eventSessions()
+                        ->whereNotNull('venue_id')
+                        ->whereNotIn('venue_id', array_keys($venueSync))
+                        ->exists()
+                ) {
+                    throw ValidationException::withMessages([
+                        'venue_ids' => 'A venue assigned to a session cannot be removed from this event.',
+                    ]);
+                }
+
+                $event->venues()->sync($venueSync);
+            }
 
             if ($oldTimezone !== $timezone) {
                 $event->eventSessions()->get()->each(function (EventSession $session) use ($timezone): void {
@@ -191,6 +243,15 @@ class EventController extends Controller
             ->map(fn (string $path): string => $this->copyMedia($path))
             ->all();
         $duplicate->save();
+        $duplicate->venues()->sync(
+            $event->venues()
+                ->orderByPivot('sort_order')
+                ->get()
+                ->mapWithKeys(fn (Venue $venue, int $index): array => [
+                    $venue->id => ['sort_order' => $index],
+                ])
+                ->all(),
+        );
         $event->eventSessions()
             ->with('presenters')
             ->orderBy('day_date')
@@ -206,6 +267,7 @@ class EventController extends Controller
                     'starts_at',
                     'ends_at',
                     'capacity',
+                    'venue_id',
                     'speakers',
                     'sort_order',
                 ]));
@@ -266,7 +328,7 @@ class EventController extends Controller
             404,
         );
 
-        $event->load(['organization', 'type.category']);
+        $event->load(['organization', 'type.category', 'venues']);
         $ticketTypes = $event->ticketTypes()
             ->where('is_active', true)
             ->withCount([
@@ -280,7 +342,7 @@ class EventController extends Controller
             ->whereIn('status', ['confirmed', 'pending'])
             ->count();
         $sessions = $event->eventSessions()
-            ->with('presenters')
+            ->with(['presenters', 'venue'])
             ->withCount('registrations')
             ->orderBy('day_date')
             ->orderBy('starts_at')
@@ -294,6 +356,9 @@ class EventController extends Controller
                 'organization_name' => $event->organization?->name,
                 'description' => $event->description,
                 'venue' => $event->venue,
+                'venues' => $event->venues
+                    ->map(fn (Venue $venue): array => $venue->publicData())
+                    ->all(),
                 'starts_at' => $event->starts_at->toIso8601String(),
                 'ends_at' => $event->ends_at?->toIso8601String(),
                 'timezone' => $event->timezone,
@@ -329,6 +394,7 @@ class EventController extends Controller
                             : $session->presenters
                                 ->map(fn (Speaker $speaker): array => $speaker->profileData())
                                 ->all(),
+                        'venue' => $session->venue?->publicData(),
                     ])
                     ->all(),
                 'ticket_types' => $ticketTypes

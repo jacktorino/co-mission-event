@@ -33,6 +33,14 @@ class UpdateEventRequest extends FormRequest
             'starts_at' => ['required', 'date'],
             'ends_at' => ['nullable', 'date', 'after:starts_at'],
             'capacity' => ['nullable', 'integer', 'min:1'],
+            'venue_ids' => ['sometimes', 'array', 'max:20'],
+            'venue_ids.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('venues', 'id')
+                    ->where('organization_id', $this->user()?->organization_id),
+            ],
             'timezone' => ['required', 'timezone'],
             'visibility' => ['required', Rule::in(['public', 'private'])],
             'registration_requires_approval' => ['sometimes', 'boolean'],
@@ -70,6 +78,22 @@ class UpdateEventRequest extends FormRequest
             function (Validator $validator): void {
                 $event = $this->route('event');
                 $questions = $this->input('registration_questions', []);
+                $venueIds = $this->input('venue_ids');
+
+                if (
+                    $event instanceof Event
+                    && is_array($venueIds)
+                    && ! $validator->errors()->has('venue_ids')
+                    && $event->eventSessions()
+                        ->whereNotNull('venue_id')
+                        ->whereNotIn('venue_id', $venueIds)
+                        ->exists()
+                ) {
+                    $validator->errors()->add(
+                        'venue_ids',
+                        'A venue assigned to a session cannot be removed from this event.',
+                    );
+                }
 
                 if (
                     $event instanceof Event

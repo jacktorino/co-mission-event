@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
-import { BarChart3, Building2, Mic2, Users, Workflow } from 'lucide-react';
+import {
+    BarChart3,
+    Building2,
+    MapPin,
+    Mic2,
+    Users,
+    Workflow,
+} from 'lucide-react';
 import {
     index as organizationIndex,
     analytics as organizationAnalytics,
@@ -8,6 +15,7 @@ import {
 import departments from '@/routes/organization/departments';
 import speakers from '@/routes/organization/speakers';
 import staff from '@/routes/organization/staff';
+import venues from '@/routes/organization/venues';
 import { cn } from '@/lib/utils';
 
 type OrganizationSection =
@@ -15,6 +23,7 @@ type OrganizationSection =
     | 'staff'
     | 'departments'
     | 'speakers'
+    | 'venues'
     | 'analytics';
 
 type OrganizationShellProps = {
@@ -49,6 +58,12 @@ const navigation = [
         href: speakers.index(),
     },
     {
+        key: 'venues',
+        label: 'Venues',
+        icon: MapPin,
+        href: venues.index(),
+    },
+    {
         key: 'analytics',
         label: 'Analytics',
         icon: BarChart3,
@@ -78,6 +93,8 @@ export function OrganizationShell({
                             (item.key === 'departments' &&
                                 !permissions.manageDepartments) ||
                             (item.key === 'speakers' &&
+                                !permissions.manageEvents) ||
+                            (item.key === 'venues' &&
                                 !permissions.manageEvents) ||
                             (item.key === 'analytics' &&
                                 !permissions.viewAnalytics)

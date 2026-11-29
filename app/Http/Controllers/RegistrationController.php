@@ -80,7 +80,7 @@ class RegistrationController extends Controller
             404,
         );
 
-        $registration->load('event');
+        $registration->load('event.venues');
         $ticketOrder = $registration->ticketOrders()
             ->with('payment')
             ->latest('id')
@@ -97,6 +97,11 @@ class RegistrationController extends Controller
             'registration' => [
                 'id' => $registration->id,
                 'event_title' => $registration->event->title,
+                'venues' => $registration->event->venues
+                    ->map(fn ($venue): array => $venue->attendeeData(
+                        $registration->status === 'confirmed',
+                    ))
+                    ->all(),
                 'timezone' => $registration->event->timezone,
                 'name' => $registration->name,
                 'status' => $registration->status,

@@ -7,6 +7,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { myEvents } from '@/routes';
 import speakersRoute from '@/routes/organization/speakers';
+import venuesRoute from '@/routes/organization/venues';
+
+type EventVenue = {
+    id: number;
+    name: string;
+    type: 'physical' | 'online' | 'hybrid';
+    capacity: number | null;
+};
 
 type SpeakerProfile = {
     id: number;
@@ -24,6 +32,7 @@ type EventSessionForm = {
     ends_at: string;
     track: string;
     capacity: string;
+    venue_id: number | null;
     speaker_ids: number[];
 };
 
@@ -59,14 +68,17 @@ function formatDay(value: string): string {
 export default function EventSchedulePage({
     event,
     speakers,
+    venues,
 }: {
     event: EventSchedule;
     speakers: SpeakerProfile[];
+    venues: EventVenue[];
 }) {
     const form = useForm<{ sessions: EventSessionForm[] }>({
         sessions: event.sessions.map((session) => ({
             ...session,
             capacity: session.capacity?.toString() ?? '',
+            venue_id: session.venue_id,
         })),
     });
 
@@ -88,6 +100,7 @@ export default function EventSchedulePage({
                 ends_at: addHour(startsAt),
                 track: '',
                 capacity: '',
+                venue_id: null,
                 speaker_ids: [],
             },
         ]);
@@ -150,6 +163,12 @@ export default function EventSchedulePage({
                             className="text-sm font-medium text-primary hover:underline"
                         >
                             Manage speaker profiles
+                        </Link>
+                        <Link
+                            href={venuesRoute.index()}
+                            className="block text-sm font-medium text-primary hover:underline"
+                        >
+                            Manage venues
                         </Link>
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">
@@ -383,6 +402,55 @@ export default function EventSchedulePage({
                                             }
                                         </p>
                                     )}
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor={`venue-${index}`}>
+                                        Session venue
+                                    </Label>
+                                    <select
+                                        id={`venue-${index}`}
+                                        value={session.venue_id ?? ''}
+                                        onChange={(change) =>
+                                            updateSession(
+                                                index,
+                                                'venue_id',
+                                                change.target.value === ''
+                                                    ? null
+                                                    : Number(
+                                                          change.target.value,
+                                                      ),
+                                            )
+                                        }
+                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                                    >
+                                        <option value="">No venue</option>
+                                        {venues.map((venue) => (
+                                            <option
+                                                key={venue.id}
+                                                value={venue.id}
+                                            >
+                                                {venue.name} · {venue.type}
+                                                {venue.capacity !== null
+                                                    ? ` · capacity ${venue.capacity}`
+                                                    : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {form.errors[
+                                        `sessions.${index}.venue_id`
+                                    ] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `sessions.${index}.venue_id`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
+                                    <p className="text-xs text-muted-foreground">
+                                        A session capacity cannot exceed its
+                                        venue’s capacity.
+                                    </p>
                                 </div>
                             </div>
 

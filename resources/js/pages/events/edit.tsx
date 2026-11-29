@@ -13,6 +13,14 @@ import {
     type RegistrationQuestion,
 } from '@/components/registration-question-builder';
 import { myEvents } from '@/routes';
+import venuesRoute from '@/routes/organization/venues';
+
+type EventVenue = {
+    id: number;
+    name: string;
+    type: 'physical' | 'online' | 'hybrid';
+    capacity: number | null;
+};
 
 type EventDetails = {
     id: number;
@@ -20,6 +28,7 @@ type EventDetails = {
     title: string;
     description: string | null;
     venue: string | null;
+    venue_ids: number[];
     starts_at: string;
     ends_at: string | null;
     capacity: number | null;
@@ -51,13 +60,21 @@ type EventFormData = {
     remove_banner: boolean;
     remove_gallery: boolean;
     _method: 'put';
+    venue_ids: number[];
 };
 
-export default function EditEvent({ event }: { event: EventDetails }) {
+export default function EditEvent({
+    event,
+    venues,
+}: {
+    event: EventDetails;
+    venues: EventVenue[];
+}) {
     const form = useForm<EventFormData>({
         title: event.title,
         description: event.description ?? '',
         venue: event.venue ?? '',
+        venue_ids: event.venue_ids,
         starts_at: event.starts_at,
         ends_at: event.ends_at ?? '',
         capacity: event.capacity?.toString() ?? '',
@@ -167,6 +184,84 @@ export default function EditEvent({ event }: { event: EventDetails }) {
                             {form.errors.venue && (
                                 <p className="text-sm text-destructive">
                                     {form.errors.venue}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="grid gap-3 sm:col-span-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <Label>Event venues</Label>
+                                    <p className="text-sm text-muted-foreground">
+                                        Select the locations available for this
+                                        event and its sessions.
+                                    </p>
+                                </div>
+                                <Link
+                                    href={venuesRoute.index()}
+                                    className="text-sm font-medium text-primary hover:underline"
+                                >
+                                    Manage venues
+                                </Link>
+                            </div>
+                            {venues.length === 0 ? (
+                                <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                                    Create venues in Venue Management before
+                                    assigning locations.
+                                </p>
+                            ) : (
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                    {venues.map((venue) => (
+                                        <label
+                                            key={venue.id}
+                                            className="flex items-start gap-3 rounded-lg border p-3"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.venue_ids.includes(
+                                                    venue.id,
+                                                )}
+                                                onChange={(change) =>
+                                                    form.setData(
+                                                        'venue_ids',
+                                                        change.target.checked
+                                                            ? [
+                                                                  ...form.data
+                                                                      .venue_ids,
+                                                                  venue.id,
+                                                              ]
+                                                            : form.data.venue_ids.filter(
+                                                                  (id) =>
+                                                                      id !==
+                                                                      venue.id,
+                                                              ),
+                                                    )
+                                                }
+                                                className="mt-1 accent-green-700"
+                                            />
+                                            <span className="text-sm">
+                                                <span className="block font-medium">
+                                                    {venue.name}
+                                                </span>
+                                                <span className="text-muted-foreground capitalize">
+                                                    {venue.type}
+                                                    {venue.capacity !== null
+                                                        ? ` · capacity ${venue.capacity}`
+                                                        : ''}
+                                                </span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            )}
+                            {form.errors.venue_ids && (
+                                <p className="text-sm text-destructive">
+                                    {form.errors.venue_ids}
+                                </p>
+                            )}
+                            {form.errors['venue_ids.0'] && (
+                                <p className="text-sm text-destructive">
+                                    {form.errors['venue_ids.0']}
                                 </p>
                             )}
                         </div>

@@ -14,6 +14,7 @@ use App\Http\Controllers\OrganizationDepartmentController;
 use App\Http\Controllers\OrganizationSetupController;
 use App\Http\Controllers\OrganizationSpeakerController;
 use App\Http\Controllers\OrganizationStaffController;
+use App\Http\Controllers\OrganizationVenueController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\SessionRegistrationController;
 use App\Http\Controllers\TicketingController;
@@ -178,6 +179,9 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
             ->name('departments.destroy');
 
         Route::resource('speakers', OrganizationSpeakerController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->middleware('organization.permission:manage_events');
+        Route::resource('venues', OrganizationVenueController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->middleware('organization.permission:manage_events');
 

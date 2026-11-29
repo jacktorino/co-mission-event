@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -37,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property-read Organization|null $organization
  * @property-read Collection<int, Registration> $registrations
  * @property-read Collection<int, EventSession> $eventSessions
+ * @property-read Collection<int, Venue> $venues
  * @property-read Collection<int, TicketType> $ticketTypes
  * @property-read Collection<int, TicketPromotion> $ticketPromotions
  * @property-read Collection<int, TicketOrder> $ticketOrders
@@ -110,6 +112,15 @@ class Event extends Model
     public function eventSessions(): HasMany
     {
         return $this->hasMany(EventSession::class);
+    }
+
+    /** @return BelongsToMany<Venue, $this> */
+    public function venues(): BelongsToMany
+    {
+        return $this->belongsToMany(Venue::class, 'event_venue')
+            ->withPivot('sort_order')
+            ->withTimestamps()
+            ->orderByPivot('sort_order');
     }
 
     /** @return HasMany<TicketType, $this> */

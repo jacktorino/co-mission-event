@@ -27,6 +27,19 @@ type TicketOrderDetails = {
     payment_qr_url: string | null;
 };
 
+type AttendeeVenue = {
+    id: number;
+    name: string;
+    type: 'physical' | 'online' | 'hybrid';
+    address: string | null;
+    capacity: number | null;
+    seating_arrangement: string | null;
+    facilities: string[];
+    map_url: string | null;
+    map_image_url: string | null;
+    meeting_url: string | null;
+};
+
 type SessionOption = {
     id: number;
     title: string;
@@ -39,6 +52,7 @@ type SessionOption = {
     registered_count: number;
     is_selected: boolean;
     is_available: boolean;
+    venue: AttendeeVenue | null;
     speakers: Array<{
         id: number | null;
         name: string;
@@ -59,6 +73,7 @@ type RegistrationDetails = {
     can_cancel: boolean;
     cancel_url: string;
     ticket_order: TicketOrderDetails | null;
+    venues: AttendeeVenue[];
     session_options: SessionOption[];
     session_update_url: string | null;
     session_selection_message: string | null;
@@ -147,6 +162,67 @@ export default function RegistrationShow({
                     </p>
                 </section>
 
+                {registration.venues.length > 0 && (
+                    <section className="space-y-4 rounded-xl border p-5">
+                        <h2 className="font-semibold">Event locations</h2>
+                        <div className="grid gap-3">
+                            {registration.venues.map((venue) => (
+                                <article
+                                    key={venue.id}
+                                    className="space-y-2 rounded-lg bg-muted/40 p-4"
+                                >
+                                    <h3 className="font-medium">
+                                        {venue.name}
+                                    </h3>
+                                    {venue.address && (
+                                        <p className="text-sm">
+                                            {venue.address}
+                                        </p>
+                                    )}
+                                    {venue.seating_arrangement && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Seating: {venue.seating_arrangement}
+                                        </p>
+                                    )}
+                                    {venue.facilities.length > 0 && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Facilities:{' '}
+                                            {venue.facilities.join(', ')}
+                                        </p>
+                                    )}
+                                    {venue.meeting_url && (
+                                        <a
+                                            href={venue.meeting_url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="block text-sm font-medium text-primary hover:underline"
+                                        >
+                                            Join online meeting
+                                        </a>
+                                    )}
+                                    {venue.map_url && (
+                                        <a
+                                            href={venue.map_url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="block text-sm font-medium text-primary hover:underline"
+                                        >
+                                            View map
+                                        </a>
+                                    )}
+                                    {venue.map_image_url && (
+                                        <img
+                                            src={venue.map_image_url}
+                                            alt={`${venue.name} map`}
+                                            className="max-h-56 w-full rounded-lg border object-contain"
+                                        />
+                                    )}
+                                </article>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
                 {registration.session_options.length > 0 && (
                     <section className="space-y-4 rounded-xl border p-5">
                         <div>
@@ -218,6 +294,62 @@ export default function RegistrationShow({
                                                                 {
                                                                     session.description
                                                                 }
+                                                            </span>
+                                                        )}
+                                                        {session.venue && (
+                                                            <span className="grid gap-1">
+                                                                <span className="font-medium">
+                                                                    Venue:{' '}
+                                                                    {
+                                                                        session
+                                                                            .venue
+                                                                            .name
+                                                                    }
+                                                                </span>
+                                                                {session.venue
+                                                                    .address && (
+                                                                    <span className="text-muted-foreground">
+                                                                        {
+                                                                            session
+                                                                                .venue
+                                                                                .address
+                                                                        }
+                                                                    </span>
+                                                                )}
+                                                                {session.venue
+                                                                    .meeting_url && (
+                                                                    <a
+                                                                        href={
+                                                                            session
+                                                                                .venue
+                                                                                .meeting_url
+                                                                        }
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        className="font-medium text-primary hover:underline"
+                                                                    >
+                                                                        Join
+                                                                        online
+                                                                        session
+                                                                    </a>
+                                                                )}
+                                                                {session.venue
+                                                                    .map_url && (
+                                                                    <a
+                                                                        href={
+                                                                            session
+                                                                                .venue
+                                                                                .map_url
+                                                                        }
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        className="font-medium text-primary hover:underline"
+                                                                    >
+                                                                        View
+                                                                        venue
+                                                                        map
+                                                                    </a>
+                                                                )}
                                                             </span>
                                                         )}
                                                         {session.speakers.map(
@@ -302,6 +434,19 @@ export default function RegistrationShow({
                                                     registration.timezone,
                                                 )}
                                             </p>
+                                            {session.venue?.meeting_url && (
+                                                <a
+                                                    href={
+                                                        session.venue
+                                                            .meeting_url
+                                                    }
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="mt-2 inline-block font-medium text-primary hover:underline"
+                                                >
+                                                    Join online session
+                                                </a>
+                                            )}
                                         </li>
                                     ))}
                             </ul>

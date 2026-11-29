@@ -90,6 +90,18 @@ class EventSessionRegistrationService
      *     starts_at: string,
      *     ends_at: string,
      *     capacity: int|null,
+     *     venue: array{
+     *         id: int,
+     *         name: string,
+     *         type: string,
+     *         address: string|null,
+     *         capacity: int|null,
+     *         seating_arrangement: string|null,
+     *         facilities: array<int, string>,
+     *         map_url: string|null,
+     *         map_image_url: string|null,
+     *         meeting_url: string|null
+     *     }|null,
      *     registered_count: int,
      *     is_selected: bool,
      *     is_available: bool,
@@ -110,40 +122,47 @@ class EventSessionRegistrationService
             ->all();
 
         return $event->eventSessions()
-            ->with('presenters')
+            ->with(['presenters', 'venue'])
             ->withCount('registrations')
             ->orderBy('day_date')
             ->orderBy('starts_at')
             ->orderBy('sort_order')
             ->get()
-            ->map(fn (EventSession $session): array => [
-                'id' => $session->id,
-                'title' => $session->title,
-                'description' => $session->description,
-                'day_date' => $session->day_date->toDateString(),
-                'track' => $session->track,
-                'starts_at' => $session->starts_at->toIso8601String(),
-                'ends_at' => $session->ends_at->toIso8601String(),
-                'capacity' => $session->capacity,
-                'registered_count' => $session->registrations_count,
-                'is_selected' => in_array($session->id, $selectedIds, true),
-                'is_available' => in_array($session->id, $selectedIds, true)
-                    || $session->capacity === null
-                    || $session->registrations_count < $session->capacity,
-                'speakers' => $session->presenters->isEmpty()
-                    ? collect($session->speakers ?? [])
-                        ->map(fn (array $speaker): array => [
-                            'id' => null,
-                            'name' => $speaker['name'],
-                            'affiliation' => $speaker['affiliation'] ?? null,
-                            'biography' => null,
-                            'photo_url' => null,
-                        ])
-                        ->all()
-                    : $session->presenters
-                        ->map(fn (Speaker $speaker): array => $speaker->profileData())
-                        ->all(),
-            ])
+            ->map(function (EventSession $session) use ($selectedIds, $registration): array {
+                $isSelected = in_array($session->id, $selectedIds, true);
+
+                return [
+                    'id' => $session->id,
+                    'title' => $session->title,
+                    'description' => $session->description,
+                    'day_date' => $session->day_date->toDateString(),
+                    'track' => $session->track,
+                    'starts_at' => $session->starts_at->toIso8601String(),
+                    'ends_at' => $session->ends_at->toIso8601String(),
+                    'capacity' => $session->capacity,
+                    'venue' => $session->venue?->attendeeData(
+                        $registration->status === 'confirmed' && $isSelected,
+                    ),
+                    'registered_count' => $session->registrations_count,
+                    'is_selected' => $isSelected,
+                    'is_available' => $isSelected
+                        || $session->capacity === null
+                        || $session->registrations_count < $session->capacity,
+                    'speakers' => $session->presenters->isEmpty()
+                        ? collect($session->speakers ?? [])
+                            ->map(fn (array $speaker): array => [
+                                'id' => null,
+                                'name' => $speaker['name'],
+                                'affiliation' => $speaker['affiliation'] ?? null,
+                                'biography' => null,
+                                'photo_url' => null,
+                            ])
+                            ->all()
+                        : $session->presenters
+                            ->map(fn (Speaker $speaker): array => $speaker->profileData())
+                            ->all(),
+                ];
+            })
             ->all();
     }
 }

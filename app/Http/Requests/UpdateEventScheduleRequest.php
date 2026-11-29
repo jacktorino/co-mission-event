@@ -30,7 +30,7 @@ class UpdateEventScheduleRequest extends FormRequest
 
         return [
             'sessions' => ['present', 'array', 'max:200'],
-            'sessions.*' => ['required', 'array:id,title,description,starts_at,ends_at,track,capacity,speaker_ids,speakers'],
+            'sessions.*' => ['required', 'array:id,title,description,starts_at,ends_at,track,capacity,venue_id,speaker_ids,speakers'],
             'sessions.*.id' => [
                 'nullable',
                 'integer',
@@ -44,6 +44,14 @@ class UpdateEventScheduleRequest extends FormRequest
             'sessions.*.ends_at' => ['required', 'date'],
             'sessions.*.track' => ['nullable', 'string', 'max:100'],
             'sessions.*.capacity' => ['nullable', 'integer', 'min:1'],
+            'sessions.*.venue_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('venues', 'id')
+                    ->where('organization_id', $this->user()->organization_id),
+                Rule::exists('event_venue', 'venue_id')
+                    ->where('event_id', $event instanceof Event ? $event->id : 0),
+            ],
             'sessions.*.speaker_ids' => ['nullable', 'array', 'max:10'],
             'sessions.*.speaker_ids.*' => [
                 'required',

@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Collection<int, OrganizationInvitation> $invitations
  * @property-read Collection<int, Event> $events
  * @property-read Collection<int, Speaker> $speakers
+ * @property-read Collection<int, Venue> $venues
  */
 #[Fillable([
     'name',
@@ -76,5 +77,11 @@ class Organization extends Model
     public function speakers(): HasMany
     {
         return $this->hasMany(Speaker::class);
+    }
+
+    /** @return HasMany<Venue, $this> */
+    public function venues(): HasMany
+    {
+        return $this->hasMany(Venue::class);
     }
 }

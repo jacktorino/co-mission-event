@@ -29,6 +29,7 @@ class EventScheduleController extends Controller
                     ->format('Y-m-d\TH:i'),
                 'sessions' => $event->eventSessions()
                     ->with('presenters:id,name,affiliation,biography,photo_path')
+                    ->with('venue:id,name,type,capacity')
                     ->orderBy('day_date')
                     ->orderBy('starts_at')
                     ->orderBy('sort_order')
@@ -47,12 +48,23 @@ class EventScheduleController extends Controller
                             ->format('Y-m-d\TH:i'),
                         'track' => $session->track ?? '',
                         'capacity' => $session->capacity,
+                        'venue_id' => $session->venue_id,
                         'speaker_ids' => $session->presenters
                             ->pluck('id')
                             ->all(),
                     ])
                     ->all(),
             ],
+            'venues' => $event->venues()
+                ->orderByPivot('sort_order')
+                ->get(['venues.id', 'venues.name', 'venues.type', 'venues.capacity'])
+                ->map(fn ($venue): array => [
+                    'id' => $venue->id,
+                    'name' => $venue->name,
+                    'type' => $venue->type,
+                    'capacity' => $venue->capacity,
+                ])
+                ->all(),
             'speakers' => Speaker::query()
                 ->where('organization_id', $request->user()->organization_id)
                 ->orderBy('name')

@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $event_id
+ * @property int|null $venue_id
  * @property string $title
  * @property string|null $description
  * @property Carbon $day_date
@@ -22,11 +23,13 @@ use Illuminate\Support\Carbon;
  * @property array<int, array{name: string, affiliation: string|null}>|null $speakers
  * @property int $sort_order
  * @property-read Event $event
+ * @property-read Venue|null $venue
  * @property-read Collection<int, Registration> $registrations
  * @property-read Collection<int, Speaker> $presenters
  */
 #[Fillable([
     'event_id',
+    'venue_id',
     'title',
     'description',
     'day_date',
@@ -43,6 +46,12 @@ class EventSession extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    /** @return BelongsTo<Venue, $this> */
+    public function venue(): BelongsTo
+    {
+        return $this->belongsTo(Venue::class);
     }
 
     /** @return BelongsToMany<Registration, $this> */

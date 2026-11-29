@@ -7,12 +7,25 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+type PublicVenue = {
+    id: number;
+    name: string;
+    type: 'physical' | 'online' | 'hybrid';
+    address: string | null;
+    capacity: number | null;
+    seating_arrangement: string | null;
+    facilities: string[];
+    map_url: string | null;
+    map_image_url: string | null;
+};
+
 type PublicEvent = {
     slug: string;
     title: string;
     organization_name: string | null;
     description: string | null;
     venue: string | null;
+    venues: PublicVenue[];
     starts_at: string;
     ends_at: string | null;
     timezone: string;
@@ -33,6 +46,7 @@ type PublicEvent = {
         capacity: number | null;
         registered_count: number;
         is_available: boolean;
+        venue: PublicVenue | null;
         speakers: Array<{
             id: number | null;
             name: string;
@@ -227,6 +241,69 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                         )}
                     </dl>
 
+                    {event.venues.length > 0 && (
+                        <section
+                            aria-label="Event locations"
+                            className="space-y-4 rounded-xl border p-5"
+                        >
+                            <h2 className="text-xl font-semibold">
+                                Event locations
+                            </h2>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                {event.venues.map((venue) => (
+                                    <article
+                                        key={venue.id}
+                                        className="space-y-2 rounded-lg bg-muted/40 p-4"
+                                    >
+                                        <h3 className="font-medium">
+                                            {venue.name}
+                                        </h3>
+                                        <p className="text-sm text-muted-foreground capitalize">
+                                            {venue.type}
+                                            {venue.capacity !== null
+                                                ? ` · capacity ${venue.capacity}`
+                                                : ''}
+                                        </p>
+                                        {venue.address && (
+                                            <p className="text-sm">
+                                                {venue.address}
+                                            </p>
+                                        )}
+                                        {venue.seating_arrangement && (
+                                            <p className="text-sm text-muted-foreground">
+                                                Seating:{' '}
+                                                {venue.seating_arrangement}
+                                            </p>
+                                        )}
+                                        {venue.facilities.length > 0 && (
+                                            <p className="text-sm text-muted-foreground">
+                                                Facilities:{' '}
+                                                {venue.facilities.join(', ')}
+                                            </p>
+                                        )}
+                                        {venue.map_url && (
+                                            <a
+                                                href={venue.map_url}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-block text-sm font-medium text-primary hover:underline"
+                                            >
+                                                View map
+                                            </a>
+                                        )}
+                                        {venue.map_image_url && (
+                                            <img
+                                                src={venue.map_image_url}
+                                                alt={`${venue.name} map`}
+                                                className="max-h-56 w-full rounded-lg border object-contain"
+                                            />
+                                        )}
+                                    </article>
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
                     <EventCountdown
                         startsAt={event.starts_at}
                         endsAt={event.ends_at}
@@ -295,6 +372,18 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                             {
                                                                 session.description
                                                             }
+                                                        </p>
+                                                    )}
+                                                    {session.venue && (
+                                                        <p className="text-sm">
+                                                            <span className="font-medium">
+                                                                Venue:
+                                                            </span>{' '}
+                                                            {session.venue.name}
+                                                            {session.venue
+                                                                .address
+                                                                ? ` · ${session.venue.address}`
+                                                                : ''}
                                                         </p>
                                                     )}
                                                     {session.speakers.length >
