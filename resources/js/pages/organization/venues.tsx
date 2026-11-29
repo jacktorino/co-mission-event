@@ -7,6 +7,13 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 type VenueType = 'physical' | 'online' | 'hybrid';
 
@@ -105,18 +112,27 @@ function VenueForm({ venue }: { venue?: Venue }) {
             </div>
             <div className="grid gap-2">
                 <Label htmlFor={`${idPrefix}-type`}>Venue type</Label>
-                <select
-                    id={`${idPrefix}-type`}
+                <Select
                     value={form.data.type}
-                    onChange={(event) =>
-                        form.setData('type', event.target.value as VenueType)
-                    }
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                    onValueChange={(value) => {
+                        if (
+                            value === 'physical' ||
+                            value === 'online' ||
+                            value === 'hybrid'
+                        ) {
+                            form.setData('type', value);
+                        }
+                    }}
                 >
-                    <option value="physical">Physical</option>
-                    <option value="online">Online</option>
-                    <option value="hybrid">Hybrid</option>
-                </select>
+                    <SelectTrigger id={`${idPrefix}-type`} className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="physical">Physical</SelectItem>
+                        <SelectItem value="online">Online</SelectItem>
+                        <SelectItem value="hybrid">Hybrid</SelectItem>
+                    </SelectContent>
+                </Select>
                 <InputError message={form.errors.type} />
             </div>
             {(form.data.type === 'physical' || form.data.type === 'hybrid') && (

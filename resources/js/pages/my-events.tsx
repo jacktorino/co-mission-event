@@ -43,6 +43,13 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { useClipboard } from '@/hooks/use-clipboard';
 import {
     Tooltip,
@@ -271,40 +278,64 @@ function EventOverview({
                             }
                             className="sm:max-w-sm"
                         />
-                        <select
-                            aria-label="Filter by status"
+                        <Select
                             value={statusFilter}
-                            onChange={(event) =>
-                                setStatusFilter(
-                                    event.target.value as
-                                        | 'all'
-                                        | EventItem['status'],
-                                )
-                            }
-                            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                            onValueChange={(value) => {
+                                if (
+                                    value === 'all' ||
+                                    value === 'draft' ||
+                                    value === 'published' ||
+                                    value === 'archived'
+                                ) {
+                                    setStatusFilter(value);
+                                }
+                            }}
                         >
-                            <option value="all">All statuses</option>
-                            <option value="draft">Draft</option>
-                            <option value="published">Published</option>
-                            <option value="archived">Archived</option>
-                        </select>
-                        <select
-                            aria-label="Filter by date"
+                            <SelectTrigger
+                                aria-label="Filter by status"
+                                className="w-full sm:w-auto"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">
+                                    All statuses
+                                </SelectItem>
+                                <SelectItem value="draft">Draft</SelectItem>
+                                <SelectItem value="published">
+                                    Published
+                                </SelectItem>
+                                <SelectItem value="archived">
+                                    Archived
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <Select
                             value={dateFilter}
-                            onChange={(event) =>
-                                setDateFilter(
-                                    event.target.value as
-                                        | 'all'
-                                        | 'upcoming'
-                                        | 'past',
-                                )
-                            }
-                            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                            onValueChange={(value) => {
+                                if (
+                                    value === 'all' ||
+                                    value === 'upcoming' ||
+                                    value === 'past'
+                                ) {
+                                    setDateFilter(value);
+                                }
+                            }}
                         >
-                            <option value="all">Any date</option>
-                            <option value="upcoming">Upcoming</option>
-                            <option value="past">Past</option>
-                        </select>
+                            <SelectTrigger
+                                aria-label="Filter by date"
+                                className="w-full sm:w-auto"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Any date</SelectItem>
+                                <SelectItem value="upcoming">
+                                    Upcoming
+                                </SelectItem>
+                                <SelectItem value="past">Past</SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
                 </div>
 
@@ -346,11 +377,7 @@ function EventOverview({
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h3 className="truncate font-semibold">
                                             <Link
-                                                href={myEventsRoute({
-                                                    query: {
-                                                        event: event.id,
-                                                    },
-                                                })}
+                                                href={manageEvent.url(event.id)}
                                                 className="hover:text-primary"
                                             >
                                                 {event.title}
@@ -395,13 +422,7 @@ function EventOverview({
                                         variant="outline"
                                         className="justify-start"
                                     >
-                                        <Link
-                                            href={myEventsRoute({
-                                                query: {
-                                                    event: event.id,
-                                                },
-                                            })}
-                                        >
+                                        <Link href={manageEvent.url(event.id)}>
                                             Manage Event
                                         </Link>
                                     </Button>
@@ -595,12 +616,24 @@ export default function MyEvents({
                     selectedEvent === null ? 'My Events' : selectedEvent.title
                 }
             />
-            <div className="flex min-h-[calc(100svh-5rem)] w-full flex-col lg:flex-row">
+            <div
+                className={cn(
+                    'flex min-h-[calc(100svh-5rem)] w-full flex-col lg:flex-row',
+                    selectedEvent !== null &&
+                        'lg:h-full lg:min-h-0 lg:overflow-hidden',
+                )}
+            >
                 {selectedEvent !== null && (
                     <EventManagementSidebar event={selectedEvent} />
                 )}
 
-                <main className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-12">
+                <main
+                    className={cn(
+                        'min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-12',
+                        selectedEvent !== null &&
+                            'lg:min-h-0 lg:overflow-y-auto',
+                    )}
+                >
                     {selectedEvent !== null && (
                         <div className="mb-4">
                             <Breadcrumbs
@@ -622,12 +655,12 @@ export default function MyEvents({
                             <h1 className="text-3xl font-bold tracking-tight">
                                 {selectedEvent === null
                                     ? 'My Events'
-                                    : selectedEvent.title}
+                                    : 'Event overview'}
                             </h1>
                             <p className="mt-1 text-muted-foreground">
                                 {selectedEvent === null
                                     ? 'Plan upcoming events and keep track of your program.'
-                                    : 'Manage event details and use the sidebar to access available planning, schedule, and attendee tools.'}
+                                    : 'Review event details and the tools available to you.'}
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-3">

@@ -6,6 +6,13 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 type Department = {
     id: number;
@@ -150,50 +157,48 @@ export default function OrganizationDepartments({
                                                                 Add an existing
                                                                 staff member
                                                             </Label>
-                                                            <select
-                                                                id={`department-${department.id}-staff`}
+                                                            <Select
                                                                 name="member_id"
                                                                 required
                                                                 defaultValue=""
-                                                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                                                             >
-                                                                <option
-                                                                    value=""
-                                                                    disabled
+                                                                <SelectTrigger
+                                                                    id={`department-${department.id}-staff`}
+                                                                    className="w-full"
                                                                 >
-                                                                    Select staff
-                                                                </option>
-                                                                {staffMembers
-                                                                    .filter(
-                                                                        (
-                                                                            member,
-                                                                        ) =>
-                                                                            member.department_id !==
-                                                                            department.id,
-                                                                    )
-                                                                    .map(
-                                                                        (
-                                                                            member,
-                                                                        ) => (
-                                                                            <option
-                                                                                key={
-                                                                                    member.id
-                                                                                }
-                                                                                value={
-                                                                                    member.id
-                                                                                }
-                                                                            >
-                                                                                {
-                                                                                    member.name
-                                                                                }{' '}
-                                                                                ·{' '}
-                                                                                {
-                                                                                    member.email
-                                                                                }
-                                                                            </option>
-                                                                        ),
-                                                                    )}
-                                                            </select>
+                                                                    <SelectValue placeholder="Select staff" />
+                                                                </SelectTrigger>
+                                                                <SelectContent>
+                                                                    {staffMembers
+                                                                        .filter(
+                                                                            (
+                                                                                member,
+                                                                            ) =>
+                                                                                member.department_id !==
+                                                                                department.id,
+                                                                        )
+                                                                        .map(
+                                                                            (
+                                                                                member,
+                                                                            ) => (
+                                                                                <SelectItem
+                                                                                    key={
+                                                                                        member.id
+                                                                                    }
+                                                                                    value={member.id.toString()}
+                                                                                >
+                                                                                    {
+                                                                                        member.name
+                                                                                    }{' '}
+                                                                                    ·{' '}
+                                                                                    {
+                                                                                        member.email
+                                                                                    }
+                                                                                </SelectItem>
+                                                                            ),
+                                                                        )}
+                                                                </SelectContent>
+                                                            </Select>
                                                             <InputError
                                                                 message={
                                                                     errors.member_id

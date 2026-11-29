@@ -38,9 +38,9 @@ export default function EventManagementLayout({
         'Event management';
 
     return (
-        <div className="flex min-h-full w-full min-w-0 flex-col lg:flex-row">
+        <div className="flex min-h-full w-full min-w-0 flex-col lg:h-full lg:min-h-0 lg:flex-row lg:overflow-hidden">
             <EventManagementSidebar event={eventNavigation} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 lg:flex lg:min-h-0 lg:flex-col">
                 <div className="border-b px-4 py-4 sm:px-6 lg:px-10">
                     <Breadcrumbs
                         breadcrumbs={[
@@ -53,7 +53,9 @@ export default function EventManagementLayout({
                         ]}
                     />
                 </div>
-                {children}
+                <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                    {children}
+                </div>
             </div>
         </div>
     );

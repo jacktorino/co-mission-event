@@ -31,7 +31,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
-Route::get('/events/{eventId}', [DashboardController::class, 'myEvents'])
+Route::get('/events/{eventId}', [EventController::class, 'manage'])
     ->whereNumber('eventId')
     ->middleware(['auth', 'verified', 'organization.setup'])
     ->name('events.manage');

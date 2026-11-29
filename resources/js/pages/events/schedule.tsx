@@ -5,6 +5,13 @@ import { update as updateSchedule } from '@/actions/App/Http/Controllers/EventSc
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import speakersRoute from '@/routes/organization/speakers';
 import venuesRoute from '@/routes/organization/venues';
 
@@ -439,35 +446,44 @@ export default function EventSchedulePage({
                                     <Label htmlFor={`venue-${index}`}>
                                         Session venue
                                     </Label>
-                                    <select
-                                        id={`venue-${index}`}
-                                        value={session.venue_id ?? ''}
-                                        onChange={(change) =>
+                                    <Select
+                                        value={
+                                            session.venue_id?.toString() ??
+                                            'none'
+                                        }
+                                        onValueChange={(value) =>
                                             updateSession(
                                                 index,
                                                 'venue_id',
-                                                change.target.value === ''
+                                                value === 'none'
                                                     ? null
-                                                    : Number(
-                                                          change.target.value,
-                                                      ),
+                                                    : Number(value),
                                             )
                                         }
-                                        className="w-full min-w-0 rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
                                     >
-                                        <option value="">No venue</option>
-                                        {venues.map((venue) => (
-                                            <option
-                                                key={venue.id}
-                                                value={venue.id}
-                                            >
-                                                {venue.name} · {venue.type}
-                                                {venue.capacity !== null
-                                                    ? ` · capacity ${venue.capacity}`
-                                                    : ''}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger
+                                            id={`venue-${index}`}
+                                            className="w-full min-w-0"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="none">
+                                                No venue
+                                            </SelectItem>
+                                            {venues.map((venue) => (
+                                                <SelectItem
+                                                    key={venue.id}
+                                                    value={venue.id.toString()}
+                                                >
+                                                    {venue.name} · {venue.type}
+                                                    {venue.capacity !== null
+                                                        ? ` · capacity ${venue.capacity}`
+                                                        : ''}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                     {form.errors[
                                         `sessions.${index}.venue_id`
                                     ] && (

@@ -11,6 +11,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 type ModuleField = {
     key: string;
@@ -262,23 +269,29 @@ export default function EventModuleWorkspace({
 
                         <div className="grid gap-2">
                             <Label htmlFor="module-record-status">Status</Label>
-                            <select
-                                id="module-record-status"
+                            <Select
                                 value={form.data.status}
-                                onChange={(change) =>
-                                    form.setData('status', change.target.value)
+                                onValueChange={(value) =>
+                                    form.setData('status', value)
                                 }
-                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                             >
-                                {statusOptions.map((status) => (
-                                    <option
-                                        key={status.value}
-                                        value={status.value}
-                                    >
-                                        {status.label}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger
+                                    id="module-record-status"
+                                    className="w-full"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {statusOptions.map((status) => (
+                                        <SelectItem
+                                            key={status.value}
+                                            value={status.value}
+                                        >
+                                            {status.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
 
                         {selectedItemType?.fields.map((field) => (
@@ -302,28 +315,37 @@ export default function EventModuleWorkspace({
                                         className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
                                     />
                                 ) : field.type === 'select' ? (
-                                    <select
-                                        id={`module-field-${field.key}`}
+                                    <Select
                                         value={form.data.data[field.key] ?? ''}
-                                        onChange={(change) =>
+                                        onValueChange={(value) =>
                                             form.setData('data', {
                                                 ...form.data.data,
-                                                [field.key]:
-                                                    change.target.value,
+                                                [field.key]: value,
                                             })
                                         }
-                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     >
-                                        <option value="">Select…</option>
-                                        {field.options?.map((option) => (
-                                            <option
-                                                key={option.value}
-                                                value={option.value}
-                                            >
-                                                {option.label}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger
+                                            id={`module-field-${field.key}`}
+                                            className="w-full"
+                                        >
+                                            <SelectValue placeholder="Select…" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {field.options
+                                                ?.filter(
+                                                    (option) =>
+                                                        option.value !== '',
+                                                )
+                                                .map((option) => (
+                                                    <SelectItem
+                                                        key={option.value}
+                                                        value={option.value}
+                                                    >
+                                                        {option.label}
+                                                    </SelectItem>
+                                                ))}
+                                        </SelectContent>
+                                    </Select>
                                 ) : (
                                     <Input
                                         id={`module-field-${field.key}`}

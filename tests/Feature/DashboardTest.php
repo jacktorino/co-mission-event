@@ -23,7 +23,7 @@ test('authenticated users can visit the dashboard', function () {
         );
 });
 
-test('organizers can open an event management overview by event id', function () {
+test('organizers can open the event workspace by event id', function () {
     $organizer = User::factory()->organizationOwner()->create();
     $event = Event::factory()->create([
         'organizer_id' => $organizer->id,
@@ -34,13 +34,14 @@ test('organizers can open an event management overview by event id', function ()
         ->get(route('events.manage', ['eventId' => $event->id]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('my-events')
-            ->where('selectedEvent.id', $event->id)
-            ->where('selectedEvent.title', $event->title),
+            ->component('events/edit')
+            ->where('event.id', $event->id)
+            ->where('event.title', $event->title)
+            ->where('event.can_edit', true),
         );
 });
 
-test('organizers cannot open another organization event management overview', function () {
+test('organizers cannot open another organization event workspace', function () {
     $organizer = User::factory()->organizationOwner()->create();
     $otherOrganizer = User::factory()->organizationOwner()->create();
     $event = Event::factory()->create([
@@ -53,7 +54,29 @@ test('organizers cannot open another organization event management overview', fu
         ->assertNotFound();
 });
 
-test('only public published events expose share details in the event overview', function () {
+test('members without edit access retain the read-only event overview', function () {
+    $owner = User::factory()->organizationOwner()->create();
+    $member = User::factory()->create([
+        'organization_id' => $owner->organization_id,
+        'organization_role' => 'member',
+        'organization_permissions' => ['view_events'],
+    ]);
+    $event = Event::factory()->create([
+        'organizer_id' => $owner->id,
+        'organization_id' => $owner->organization_id,
+    ]);
+
+    $this->actingAs($member)
+        ->get(route('events.manage', ['eventId' => $event->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('my-events')
+            ->where('selectedEvent.id', $event->id)
+            ->where('selectedEvent.can_edit', false),
+        );
+});
+
+test('only public published events expose share details in the event workspace', function () {
     $organizer = User::factory()->organizationOwner()->create();
     $event = Event::factory()->create([
         'organizer_id' => $organizer->id,
@@ -63,8 +86,8 @@ test('only public published events expose share details in the event overview', 
     $this->actingAs($organizer)
         ->get(route('events.manage', ['eventId' => $event->id]))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('selectedEvent.public_url', route('events.show', $event->slug))
-            ->where('selectedEvent.public_qr_code_url', route('events.qr', $event->slug)),
+            ->where('event.public_url', route('events.show', $event->slug))
+            ->where('event.public_qr_code_url', route('events.qr', $event->slug)),
         );
 
     $event->update(['visibility' => 'private']);
@@ -72,8 +95,8 @@ test('only public published events expose share details in the event overview', 
     $this->actingAs($organizer)
         ->get(route('events.manage', ['eventId' => $event->id]))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('selectedEvent.public_url', null)
-            ->where('selectedEvent.public_qr_code_url', null),
+            ->where('event.public_url', null)
+            ->where('event.public_qr_code_url', null),
         );
 
     $event->update(['status' => 'draft', 'visibility' => 'public']);
@@ -81,8 +104,8 @@ test('only public published events expose share details in the event overview', 
     $this->actingAs($organizer)
         ->get(route('events.manage', ['eventId' => $event->id]))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('selectedEvent.public_url', null)
-            ->where('selectedEvent.public_qr_code_url', null),
+            ->where('event.public_url', null)
+            ->where('event.public_qr_code_url', null),
         );
 });
 

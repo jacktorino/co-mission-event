@@ -1,32 +1,56 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Copy, ExternalLink, FileText, Pencil, QrCode } from 'lucide-react';
+import {
+    CalendarDays,
+    Check,
+    ChevronDown,
+    Copy,
+    Download,
+    ExternalLink,
+    FileText,
+    MapPin,
+    Pencil,
+    Plus,
+    QrCode,
+    Send,
+    Share2,
+    Trash2,
+    UsersRound,
+} from 'lucide-react';
 import {
     draft as draftEvent,
+    publish as publishEvent,
     update as updateEvent,
 } from '@/actions/App/Http/Controllers/EventController';
 import { Button } from '@/components/ui/button';
 import { Breadcrumbs } from '@/components/breadcrumbs';
+import EventManagementSidebar from '@/components/event-management-sidebar';
+import { EventCountdown } from '@/components/event-countdown';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
-    Dialog,
-    DialogContent,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     RegistrationQuestionBuilder,
     type RegistrationQuestion,
 } from '@/components/registration-question-builder';
 import { myEvents } from '@/routes';
 import { manage as manageEvent } from '@/routes/events';
+import { useInitials } from '@/hooks/use-initials';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { prepareEventImageUpload } from '@/lib/prepare-event-image';
 import venuesRoute from '@/routes/organization/venues';
@@ -44,6 +68,12 @@ type EventVenue = {
 
 type EventDetails = {
     id: number;
+    can_edit: boolean;
+    can_manage_registrations: boolean;
+    can_manage_attendees: boolean;
+    can_manage_schedule: boolean;
+    can_manage_tickets: boolean;
+    can_check_in: boolean;
     slug: string;
     title: string;
     description: string | null;
@@ -57,7 +87,7 @@ type EventDetails = {
     registration_requires_approval: boolean;
     registration_questions: RegistrationQuestion[];
     clear_registration_questions: boolean;
-    status: string;
+    status: 'draft' | 'published' | 'archived';
     public_url: string | null;
     public_qr_code_url: string | null;
     event_type: string | null;
@@ -78,7 +108,6 @@ type EventFormData = {
     registration_questions: RegistrationQuestion[];
     clear_registration_questions: boolean;
     banner: File | null;
-    gallery: File[];
     remove_banner: boolean;
     remove_gallery: boolean;
     _method: 'put';
@@ -94,6 +123,18 @@ type EventStaffMember = {
 
 type OrganizationStaffMember = Omit<EventStaffMember, 'role'>;
 
+function formatEventDate(value: string): string {
+    const [date, time] = value.split('T');
+
+    if (!date || !time) {
+        return value;
+    }
+
+    const localDate = new Date(`${date}T12:00:00`);
+
+    return `${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(localDate)} · ${time}`;
+}
+
 export default function EditEvent({
     event,
     venues,
@@ -107,9 +148,10 @@ export default function EditEvent({
     organizationStaff: OrganizationStaffMember[];
     canManageStaff: boolean;
 }) {
+    const [copiedText, copyLink] = useClipboard();
+    const [copyFailed, setCopyFailed] = useState(false);
     const [selectedStaffId, setSelectedStaffId] = useState('');
-    const [isQrDialogOpen, setIsQrDialogOpen] = useState(false);
-    const [copiedText, copyText] = useClipboard();
+    const [isEditFormVisible, setIsEditFormVisible] = useState(false);
     const [selectedRole, setSelectedRole] = useState<'organizer' | 'staff'>(
         'staff',
     );
@@ -118,7 +160,9 @@ export default function EditEvent({
     );
     const [isPreparingBanner, setIsPreparingBanner] = useState(false);
     const bannerInputRef = useRef<HTMLInputElement>(null);
+    const staffSelectRef = useRef<HTMLButtonElement>(null);
     const bannerSelectionId = useRef(0);
+    const getInitials = useInitials();
     const form = useForm<EventFormData>({
         title: event.title,
         description: event.description ?? '',
@@ -133,7 +177,6 @@ export default function EditEvent({
         registration_questions: event.registration_questions,
         clear_registration_questions: false,
         banner: null,
-        gallery: [],
         remove_banner: false,
         remove_gallery: false,
         _method: 'put',
@@ -189,233 +232,328 @@ export default function EditEvent({
         submission.preventDefault();
         form.post(updateEvent.url(event.id), { forceFormData: true });
     };
+    const availableStaff = organizationStaff.filter(
+        (member) => !eventStaff.some((assigned) => assigned.id === member.id),
+    );
+    const heroBannerUrl =
+        bannerPreviewUrl ?? (form.data.remove_banner ? null : event.banner_url);
+
+    async function handleCopyLink(): Promise<void> {
+        if (event.public_url === null) {
+            return;
+        }
+
+        setCopyFailed(false);
+
+        if (!(await copyLink(event.public_url))) {
+            setCopyFailed(true);
+        }
+    }
 
     return (
         <>
-            <Head title={`Edit ${event.title}`} />
-            <main className="mx-auto w-full max-w-5xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
-                <header className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-2">
+            <Head title={event.title} />
+            <div className="flex min-h-[calc(100svh-5rem)] w-full min-w-0 flex-col lg:h-full lg:min-h-0 lg:flex-row lg:overflow-hidden">
+                <EventManagementSidebar event={event} />
+                <main className="min-h-[calc(100svh-5rem)] min-w-0 flex-1 space-y-6 px-4 py-6 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:px-10">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                         <Breadcrumbs
                             breadcrumbs={[
-                                { title: 'My Events', href: myEvents() },
+                                { title: 'Events', href: myEvents() },
                                 {
                                     title: event.title,
                                     href: manageEvent.url(event.id),
                                 },
                             ]}
                         />
-                        <div>
-                            <h1 className="text-3xl font-bold tracking-tight">
-                                Edit event
-                            </h1>
-                            <p className="mt-1 text-muted-foreground">
-                                {event.event_type ?? 'Event'} ·{' '}
-                                <span className="capitalize">
-                                    {event.status}
-                                </span>
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        {event.status !== 'draft' && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() =>
-                                    router.post(
-                                        draftEvent.url(event.id),
-                                        {},
-                                        { preserveScroll: true },
-                                    )
-                                }
-                            >
-                                <FileText className="size-4" />
-                                {event.status === 'archived'
-                                    ? 'Restore as draft'
-                                    : 'Make draft'}
-                            </Button>
-                        )}
-                        {event.public_url && (
-                            <>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    onClick={() =>
-                                        void copyText(event.public_url!)
-                                    }
+                                    size="sm"
                                 >
-                                    <Copy className="size-4" />
-                                    {copiedText === event.public_url
-                                        ? 'Link copied'
-                                        : 'Copy link'}
+                                    <Share2 className="size-4" />
+                                    Share
+                                    <ChevronDown className="size-4" />
                                 </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => setIsQrDialogOpen(true)}
-                                >
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                                align="end"
+                                className="w-80 p-3"
+                            >
+                                <DropdownMenuLabel className="flex items-center gap-2 px-2">
                                     <QrCode className="size-4" />
-                                    QR code
-                                </Button>
-                                <Button variant="outline" asChild>
-                                    <a
-                                        href={event.public_url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        <ExternalLink className="size-4" />
-                                        View public page
-                                    </a>
-                                </Button>
-                            </>
-                        )}
+                                    Share event
+                                </DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                {event.public_url !== null &&
+                                event.public_qr_code_url !== null ? (
+                                    <div className="space-y-3">
+                                        <img
+                                            src={event.public_qr_code_url}
+                                            alt={`QR code for ${event.title}`}
+                                            className="mx-auto size-48 rounded border bg-white p-2"
+                                        />
+                                        <DropdownMenuItem
+                                            asChild
+                                            className="h-9 justify-center rounded-md border bg-background px-3 text-sm font-medium hover:bg-accent"
+                                        >
+                                            <a
+                                                href={event.public_qr_code_url}
+                                                download={`${event.slug}-qr.svg`}
+                                            >
+                                                <Download className="size-4" />
+                                                Download QR code
+                                            </a>
+                                        </DropdownMenuItem>
+                                        <div className="flex min-w-0 items-center gap-2">
+                                            <p
+                                                className="min-w-0 flex-1 truncate rounded-md border bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
+                                                title={event.public_url}
+                                            >
+                                                {event.public_url}
+                                            </p>
+                                            <DropdownMenuItem
+                                                onSelect={(selection) => {
+                                                    selection.preventDefault();
+                                                    void handleCopyLink();
+                                                }}
+                                                className="h-9 shrink-0 border bg-background px-3"
+                                            >
+                                                {copiedText ===
+                                                event.public_url ? (
+                                                    <Check className="size-4" />
+                                                ) : (
+                                                    <Copy className="size-4" />
+                                                )}
+                                                {copiedText === event.public_url
+                                                    ? 'Copied'
+                                                    : 'Copy'}
+                                            </DropdownMenuItem>
+                                        </div>
+                                        {copyFailed && (
+                                            <p
+                                                role="alert"
+                                                className="px-2 text-xs text-destructive"
+                                            >
+                                                Could not copy the link. Please
+                                                copy it manually.
+                                            </p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <p className="px-2 py-2 text-sm text-muted-foreground">
+                                        {event.status === 'published'
+                                            ? 'Make this event public to share it.'
+                                            : 'Publish this event to make it shareable.'}
+                                    </p>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
-                </header>
-
-                <Dialog open={isQrDialogOpen} onOpenChange={setIsQrDialogOpen}>
-                    <DialogContent className="sm:max-w-md">
-                        <DialogHeader>
-                            <DialogTitle>Share your event</DialogTitle>
-                        </DialogHeader>
-                        {event.public_qr_code_url && event.public_url && (
-                            <div className="grid justify-items-center gap-4">
-                                <img
-                                    src={event.public_qr_code_url}
-                                    alt={`QR code linking to ${event.title}`}
-                                    className="size-64 rounded-lg border bg-white p-3"
-                                />
-                                <p className="w-full text-center text-sm break-all text-muted-foreground">
-                                    {event.public_url}
-                                </p>
-                            </div>
-                        )}
-                        <DialogFooter>
-                            {event.public_qr_code_url && (
-                                <Button variant="outline" asChild>
-                                    <a
-                                        href={event.public_qr_code_url}
-                                        download={`${event.slug}-qr.svg`}
-                                    >
-                                        Download QR code
-                                    </a>
-                                </Button>
-                            )}
-                            <Button
-                                type="button"
-                                onClick={() =>
-                                    void copyText(event.public_url ?? '')
-                                }
-                            >
-                                <Copy className="size-4" />
-                                {copiedText === event.public_url
-                                    ? 'Link copied'
-                                    : 'Copy event link'}
-                            </Button>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-
-                <nav
-                    aria-label="Edit event sections"
-                    className="sticky top-16 z-20 flex flex-wrap gap-2 rounded-xl border bg-background/95 p-3 shadow-sm backdrop-blur"
-                >
-                    <a
-                        href="#event-media"
-                        className="rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent"
-                    >
-                        Banner &amp; gallery
-                    </a>
-                    <a
-                        href="#event-details"
-                        className="rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent"
-                    >
-                        Event details
-                    </a>
-                    <a
-                        href="#registration-settings"
-                        className="rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent"
-                    >
-                        Registration
-                    </a>
-                    {canManageStaff && (
-                        <a
-                            href="#event-access"
-                            className="rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent"
-                        >
-                            Event access
-                        </a>
-                    )}
-                </nav>
-
-                <form onSubmit={submit} className="space-y-6">
-                    <section
-                        id="event-media"
-                        className="scroll-mt-36 space-y-5 rounded-xl border p-5"
-                    >
-                        <div>
-                            <h2 className="text-lg font-semibold">
-                                Banner and gallery
-                            </h2>
-                            <p className="text-sm text-muted-foreground">
-                                Choose a JPG, PNG, or WebP banner. Large images
-                                are optimized automatically before upload.
-                            </p>
-                        </div>
-
-                        <div className="relative h-48 overflow-hidden rounded-xl bg-muted sm:h-64">
-                            {bannerPreviewUrl ? (
-                                <img
-                                    src={bannerPreviewUrl}
-                                    alt="Preview of the new event banner"
-                                    className="size-full object-cover object-center"
-                                />
-                            ) : event.banner_url && !form.data.remove_banner ? (
-                                <img
-                                    src={event.banner_url}
-                                    alt={`${event.title} banner`}
-                                    className="size-full object-cover object-center"
-                                />
-                            ) : (
-                                <div className="flex size-full items-center justify-center text-sm text-muted-foreground">
-                                    No banner selected
-                                </div>
-                            )}
-                            <div
+                    <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-emerald-500/10 via-background to-sky-500/10 shadow-sm">
+                        {heroBannerUrl && (
+                            <img
+                                src={heroBannerUrl}
+                                alt=""
                                 aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-black/10"
+                                className="absolute inset-0 size-full object-cover opacity-25"
                             />
-                            <p className="absolute right-16 bottom-4 left-4 truncate text-sm font-medium text-white drop-shadow">
-                                {isPreparingBanner
-                                    ? 'Preparing banner preview…'
-                                    : bannerPreviewUrl
-                                      ? `Preview: ${form.data.banner?.name ?? 'New banner'}`
-                                      : event.banner_url &&
-                                          !form.data.remove_banner
-                                        ? 'Current event banner'
-                                        : 'Choose a banner image'}
-                            </p>
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <Button
-                                        type="button"
-                                        size="icon"
-                                        variant="outline"
-                                        aria-label="Choose banner image"
-                                        disabled={isPreparingBanner}
-                                        className="absolute top-3 right-3 z-10 border-white/40 bg-black/45 text-white shadow-md backdrop-blur-md hover:bg-black/65 hover:text-white"
-                                        onClick={() =>
-                                            bannerInputRef.current?.click()
+                        )}
+                        <div
+                            aria-hidden="true"
+                            className="absolute inset-0 bg-gradient-to-r from-background/90 via-background/75 to-emerald-500/15"
+                        />
+                        <div className="relative space-y-7 p-5 sm:p-8">
+                            <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-start">
+                                <div className="min-w-0 space-y-3">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold tracking-wide text-primary uppercase">
+                                            {event.event_type ?? 'Event'}
+                                        </span>
+                                        <span className="rounded-full border bg-background/80 px-3 py-1 text-xs font-medium capitalize">
+                                            {event.status}
+                                        </span>
+                                        <span className="rounded-full border bg-background/80 px-3 py-1 text-xs font-medium capitalize">
+                                            {event.visibility}
+                                        </span>
+                                    </div>
+                                    <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-4xl">
+                                        {event.title}
+                                    </h1>
+                                    {event.description && (
+                                        <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
+                                            {event.description}
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-5">
+                                    <div className="flex flex-wrap items-center justify-end gap-2">
+                                        {event.status !== 'draft' && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={() =>
+                                                    router.post(
+                                                        draftEvent.url(
+                                                            event.id,
+                                                        ),
+                                                        {},
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    )
+                                                }
+                                            >
+                                                <FileText className="size-4" />
+                                                {event.status === 'archived'
+                                                    ? 'Restore as draft'
+                                                    : 'Make draft'}
+                                            </Button>
+                                        )}
+                                        {event.public_url && (
+                                            <Button variant="outline" asChild>
+                                                <a
+                                                    href={event.public_url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                >
+                                                    <ExternalLink className="size-4" />
+                                                    View public page
+                                                </a>
+                                            </Button>
+                                        )}
+                                    </div>
+                                    {event.status !== 'archived' && (
+                                        <div className="p-4 drop-shadow-[0_2px_5px_rgba(0,0,0,0.45)]">
+                                            <EventCountdown
+                                                startsAt={event.starts_at}
+                                                endsAt={event.ends_at}
+                                                className="text-slate-950 [&_span]:text-slate-950"
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            <div className="grid gap-3 border-t border-border/70 pt-5 sm:grid-cols-2 xl:grid-cols-3">
+                                <div className="flex items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                        <CalendarDays className="size-5" />
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-muted-foreground">
+                                            Date and time
+                                        </p>
+                                        <p className="truncate text-sm font-medium">
+                                            {formatEventDate(event.starts_at)}
+                                            <span className="ml-1 text-muted-foreground">
+                                                {event.timezone}
+                                            </span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                        <MapPin className="size-5" />
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-muted-foreground">
+                                            Location
+                                        </p>
+                                        <p className="truncate text-sm font-medium">
+                                            {event.venue ?? 'Add a location'}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                        <UsersRound className="size-5" />
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-muted-foreground">
+                                            Capacity
+                                        </p>
+                                        <p className="truncate text-sm font-medium">
+                                            {event.capacity
+                                                ? `${event.capacity.toLocaleString()} places`
+                                                : 'No capacity limit'}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="outline"
+                                    aria-label="Edit event options"
+                                    title="Edit event options"
+                                >
+                                    <Pencil className="size-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>
+                                    Edit options
+                                </DropdownMenuLabel>
+                                {event.can_edit && (
+                                    <DropdownMenuItem
+                                        onSelect={() =>
+                                            setIsEditFormVisible(
+                                                (isVisible) => !isVisible,
+                                            )
                                         }
                                     >
-                                        <Pencil />
-                                    </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                    Choose or replace banner
-                                </TooltipContent>
-                            </Tooltip>
-                        </div>
+                                        <FileText className="size-4" />
+                                        {isEditFormVisible
+                                            ? 'Hide event editor'
+                                            : 'Edit event details'}
+                                    </DropdownMenuItem>
+                                )}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuLabel>
+                                    Banner image
+                                </DropdownMenuLabel>
+                                <DropdownMenuItem
+                                    disabled={isPreparingBanner}
+                                    onSelect={() =>
+                                        bannerInputRef.current?.click()
+                                    }
+                                >
+                                    <Pencil className="size-4" />
+                                    Change banner
+                                </DropdownMenuItem>
+                                {(event.banner_url || bannerPreviewUrl) && (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem
+                                            disabled={isPreparingBanner}
+                                            className="text-destructive focus:text-destructive"
+                                            onSelect={() => {
+                                                setBannerPreviewUrl(null);
+                                                form.setData('banner', null);
+                                                form.setData(
+                                                    'remove_banner',
+                                                    event.banner_url !== null,
+                                                );
+                                                form.clearErrors('banner');
+                                            }}
+                                        >
+                                            <Trash2 className="size-4" />
+                                            {bannerPreviewUrl
+                                                ? 'Remove banner'
+                                                : 'Remove current banner'}
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         <Input
                             ref={bannerInputRef}
                             id="banner"
@@ -430,520 +568,602 @@ export default function EditEvent({
                                 void selectBanner(selectedFile);
                             }}
                         />
-                        {bannerPreviewUrl && (
-                            <p className="text-sm text-emerald-800 dark:text-emerald-300">
-                                New banner preview. Save changes to apply it.
-                            </p>
-                        )}
-                        {form.errors.banner && (
-                            <p className="text-sm text-destructive">
-                                {form.errors.banner}
-                            </p>
-                        )}
-                        {event.banner_url && !bannerPreviewUrl && (
-                            <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    checked={form.data.remove_banner}
-                                    onChange={(change) =>
-                                        form.setData(
-                                            'remove_banner',
-                                            change.target.checked,
-                                        )
-                                    }
-                                />
-                                Remove current banner
-                            </label>
-                        )}
-
-                        {event.gallery_urls.length > 0 && (
-                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                {event.gallery_urls.map((url) => (
-                                    <img
-                                        key={url}
-                                        src={url}
-                                        alt={`${event.title} gallery image`}
-                                        className="aspect-square size-full rounded-lg object-cover"
-                                    />
-                                ))}
-                            </div>
-                        )}
-                        <div className="grid gap-2">
-                            <Label htmlFor="gallery">
-                                Replace gallery (up to 10 images)
-                            </Label>
-                            <Input
-                                id="gallery"
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                multiple
-                                onChange={(e) =>
-                                    form.setData(
-                                        'gallery',
-                                        Array.from(e.target.files ?? []),
-                                    )
-                                }
-                            />
-                            {form.errors.gallery && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.gallery}
-                                </p>
-                            )}
-                            {form.errors['gallery.0'] && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors['gallery.0']}
-                                </p>
-                            )}
-                        </div>
-                        {event.gallery_urls.length > 0 && (
-                            <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    checked={form.data.remove_gallery}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'remove_gallery',
-                                            e.target.checked,
-                                        )
-                                    }
-                                />
-                                Remove current gallery
-                            </label>
-                        )}
-                    </section>
-                    <section
-                        id="event-details"
-                        className="grid scroll-mt-36 gap-5 rounded-xl border p-5 sm:grid-cols-2"
-                    >
-                        <div className="grid gap-2 sm:col-span-2">
-                            <Label htmlFor="title">Event title</Label>
-                            <Input
-                                id="title"
-                                value={form.data.title}
-                                onChange={(e) =>
-                                    form.setData('title', e.target.value)
-                                }
-                                required
-                            />
-                            {form.errors.title && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.title}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="grid gap-2 sm:col-span-2">
-                            <Label htmlFor="description">Description</Label>
-                            <textarea
-                                id="description"
-                                rows={5}
-                                value={form.data.description}
-                                onChange={(e) =>
-                                    form.setData('description', e.target.value)
-                                }
-                                className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
-                            />
-                            {form.errors.description && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.description}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="grid gap-2 sm:col-span-2">
-                            <Label htmlFor="venue">Location</Label>
-                            <Input
-                                id="venue"
-                                value={form.data.venue}
-                                onChange={(e) =>
-                                    form.setData('venue', e.target.value)
-                                }
-                                placeholder="Venue or event address"
-                            />
-                            {form.errors.venue && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.venue}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="grid gap-3 sm:col-span-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <Label>Event venues</Label>
+                        {event.status === 'draft' && event.can_edit && (
+                            <>
+                                {form.isDirty && (
                                     <p className="text-sm text-muted-foreground">
-                                        Select the locations available for this
-                                        event and its sessions.
+                                        Save your changes before publishing.
+                                    </p>
+                                )}
+                                <Button
+                                    type="button"
+                                    disabled={form.processing || form.isDirty}
+                                    onClick={() =>
+                                        router.post(
+                                            publishEvent.url(event.id),
+                                            {},
+                                            { preserveScroll: true },
+                                        )
+                                    }
+                                >
+                                    <Send className="size-4" />
+                                    Publish event
+                                </Button>
+                            </>
+                        )}
+                    </div>
+
+                    {event.can_edit && isEditFormVisible && (
+                        <form onSubmit={submit} className="space-y-6">
+                            <section
+                                id="event-details"
+                                className="grid scroll-mt-36 gap-5 rounded-xl border p-5 sm:grid-cols-2"
+                            >
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="title">Event title</Label>
+                                    <Input
+                                        id="title"
+                                        value={form.data.title}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'title',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                    />
+                                    {form.errors.title && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.title}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="description">
+                                        Description
+                                    </Label>
+                                    <textarea
+                                        id="description"
+                                        rows={5}
+                                        value={form.data.description}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'description',
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                                    />
+                                    {form.errors.description && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.description}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="venue">Location</Label>
+                                    <Input
+                                        id="venue"
+                                        value={form.data.venue}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'venue',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Venue or event address"
+                                    />
+                                    {form.errors.venue && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.venue}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-3 sm:col-span-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <Label>Event venues</Label>
+                                            <p className="text-sm text-muted-foreground">
+                                                Select the locations available
+                                                for this event and its sessions.
+                                            </p>
+                                        </div>
+                                        <Link
+                                            href={venuesRoute.index()}
+                                            className="text-sm font-medium text-primary hover:underline"
+                                        >
+                                            Manage venues
+                                        </Link>
+                                    </div>
+                                    {venues.length === 0 ? (
+                                        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                                            Create venues in Venue Management
+                                            before assigning locations.
+                                        </p>
+                                    ) : (
+                                        <div className="grid gap-2 sm:grid-cols-2">
+                                            {venues.map((venue) => (
+                                                <label
+                                                    key={venue.id}
+                                                    className="flex items-start gap-3 rounded-lg border p-3"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={form.data.venue_ids.includes(
+                                                            venue.id,
+                                                        )}
+                                                        onChange={(change) =>
+                                                            form.setData(
+                                                                'venue_ids',
+                                                                change.target
+                                                                    .checked
+                                                                    ? [
+                                                                          ...form
+                                                                              .data
+                                                                              .venue_ids,
+                                                                          venue.id,
+                                                                      ]
+                                                                    : form.data.venue_ids.filter(
+                                                                          (
+                                                                              id,
+                                                                          ) =>
+                                                                              id !==
+                                                                              venue.id,
+                                                                      ),
+                                                            )
+                                                        }
+                                                        className="mt-1 accent-green-700"
+                                                    />
+                                                    <span className="text-sm">
+                                                        <span className="block font-medium">
+                                                            {venue.name}
+                                                        </span>
+                                                        <span className="text-muted-foreground capitalize">
+                                                            {venue.type}
+                                                            {venue.capacity !==
+                                                            null
+                                                                ? ` · capacity ${venue.capacity}`
+                                                                : ''}
+                                                        </span>
+                                                    </span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {form.errors.venue_ids && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.venue_ids}
+                                        </p>
+                                    )}
+                                    {form.errors['venue_ids.0'] && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors['venue_ids.0']}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="starts_at">Starts at</Label>
+                                    <Input
+                                        id="starts_at"
+                                        type="datetime-local"
+                                        value={form.data.starts_at}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'starts_at',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                    />
+                                    {form.errors.starts_at && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.starts_at}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="ends_at">Ends at</Label>
+                                    <Input
+                                        id="ends_at"
+                                        type="datetime-local"
+                                        value={form.data.ends_at}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'ends_at',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                    {form.errors.ends_at && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.ends_at}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="timezone">Time zone</Label>
+                                    <Input
+                                        id="timezone"
+                                        value={form.data.timezone}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'timezone',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="e.g. Asia/Manila"
+                                        required
+                                    />
+                                    {form.errors.timezone && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.timezone}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="capacity">Capacity</Label>
+                                    <Input
+                                        id="capacity"
+                                        type="number"
+                                        min={1}
+                                        value={form.data.capacity}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'capacity',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="No limit"
+                                    />
+                                    {form.errors.capacity && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.capacity}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="visibility">
+                                        Visibility
+                                    </Label>
+                                    <Select
+                                        value={form.data.visibility}
+                                        onValueChange={(value) => {
+                                            if (
+                                                value === 'public' ||
+                                                value === 'private'
+                                            ) {
+                                                form.setData(
+                                                    'visibility',
+                                                    value,
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <SelectTrigger
+                                            id="visibility"
+                                            className="w-full"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="public">
+                                                Public — shareable event page
+                                            </SelectItem>
+                                            <SelectItem value="private">
+                                                Private — hidden from public
+                                                visitors
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    {form.errors.visibility && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors.visibility}
+                                        </p>
+                                    )}
+                                </div>
+                            </section>
+
+                            <section
+                                id="registration-settings"
+                                className="scroll-mt-36 space-y-5 rounded-xl border p-5"
+                            >
+                                <div>
+                                    <h2 className="font-semibold">
+                                        Registration settings
+                                    </h2>
+                                    <p className="text-sm text-muted-foreground">
+                                        Manage attendee approval and custom
+                                        questions.
                                     </p>
                                 </div>
-                                <Link
-                                    href={venuesRoute.index()}
-                                    className="text-sm font-medium text-primary hover:underline"
-                                >
-                                    Manage venues
-                                </Link>
-                            </div>
-                            {venues.length === 0 ? (
-                                <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                                    Create venues in Venue Management before
-                                    assigning locations.
-                                </p>
-                            ) : (
-                                <div className="grid gap-2 sm:grid-cols-2">
-                                    {venues.map((venue) => (
-                                        <label
-                                            key={venue.id}
-                                            className="flex items-start gap-3 rounded-lg border p-3"
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={form.data.venue_ids.includes(
-                                                    venue.id,
-                                                )}
-                                                onChange={(change) =>
-                                                    form.setData(
-                                                        'venue_ids',
-                                                        change.target.checked
-                                                            ? [
-                                                                  ...form.data
-                                                                      .venue_ids,
-                                                                  venue.id,
-                                                              ]
-                                                            : form.data.venue_ids.filter(
-                                                                  (id) =>
-                                                                      id !==
-                                                                      venue.id,
-                                                              ),
-                                                    )
-                                                }
-                                                className="mt-1 accent-green-700"
-                                            />
-                                            <span className="text-sm">
-                                                <span className="block font-medium">
-                                                    {venue.name}
-                                                </span>
-                                                <span className="text-muted-foreground capitalize">
-                                                    {venue.type}
-                                                    {venue.capacity !== null
-                                                        ? ` · capacity ${venue.capacity}`
-                                                        : ''}
-                                                </span>
-                                            </span>
-                                        </label>
-                                    ))}
-                                </div>
-                            )}
-                            {form.errors.venue_ids && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.venue_ids}
-                                </p>
-                            )}
-                            {form.errors['venue_ids.0'] && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors['venue_ids.0']}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="starts_at">Starts at</Label>
-                            <Input
-                                id="starts_at"
-                                type="datetime-local"
-                                value={form.data.starts_at}
-                                onChange={(e) =>
-                                    form.setData('starts_at', e.target.value)
-                                }
-                                required
-                            />
-                            {form.errors.starts_at && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.starts_at}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="ends_at">Ends at</Label>
-                            <Input
-                                id="ends_at"
-                                type="datetime-local"
-                                value={form.data.ends_at}
-                                onChange={(e) =>
-                                    form.setData('ends_at', e.target.value)
-                                }
-                            />
-                            {form.errors.ends_at && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.ends_at}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="timezone">Time zone</Label>
-                            <Input
-                                id="timezone"
-                                value={form.data.timezone}
-                                onChange={(e) =>
-                                    form.setData('timezone', e.target.value)
-                                }
-                                placeholder="e.g. Asia/Manila"
-                                required
-                            />
-                            {form.errors.timezone && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.timezone}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="capacity">Capacity</Label>
-                            <Input
-                                id="capacity"
-                                type="number"
-                                min={1}
-                                value={form.data.capacity}
-                                onChange={(e) =>
-                                    form.setData('capacity', e.target.value)
-                                }
-                                placeholder="No limit"
-                            />
-                            {form.errors.capacity && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.capacity}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="grid gap-2 sm:col-span-2">
-                            <Label htmlFor="visibility">Visibility</Label>
-                            <select
-                                id="visibility"
-                                value={form.data.visibility}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'visibility',
-                                        e.target.value as 'public' | 'private',
-                                    )
-                                }
-                                className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
-                            >
-                                <option value="public">
-                                    Public — shareable event page
-                                </option>
-                                <option value="private">
-                                    Private — hidden from public visitors
-                                </option>
-                            </select>
-                            {form.errors.visibility && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.visibility}
-                                </p>
-                            )}
-                        </div>
-                    </section>
-
-                    <section
-                        id="registration-settings"
-                        className="scroll-mt-36 space-y-5 rounded-xl border p-5"
-                    >
-                        <div>
-                            <h2 className="font-semibold">
-                                Registration settings
-                            </h2>
-                            <p className="text-sm text-muted-foreground">
-                                Manage attendee approval and custom questions.
-                            </p>
-                        </div>
-                        <label className="flex items-start gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                checked={
-                                    form.data.registration_requires_approval
-                                }
-                                onChange={(event) =>
-                                    form.setData(
-                                        'registration_requires_approval',
-                                        event.target.checked,
-                                    )
-                                }
-                                className="mt-0.5 accent-green-700"
-                            />
-                            <span>
-                                Require organizer approval before confirming a
-                                registration
-                            </span>
-                        </label>
-                        <RegistrationQuestionBuilder
-                            value={form.data.registration_questions}
-                            onChange={(questions) =>
-                                form.setData((data) => ({
-                                    ...data,
-                                    registration_questions: questions,
-                                    clear_registration_questions:
-                                        questions.length === 0,
-                                }))
-                            }
-                            error={Object.entries(form.errors)
-                                .filter(([key]) =>
-                                    key.startsWith('registration_questions'),
-                                )
-                                .map(([, message]) => message)
-                                .join(' ')}
-                        />
-                    </section>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <Button variant="outline" asChild>
-                            <Link href={myEvents()}>Cancel</Link>
-                        </Button>
-                        <Button
-                            type="submit"
-                            disabled={form.processing || isPreparingBanner}
-                        >
-                            {isPreparingBanner
-                                ? 'Preparing banner…'
-                                : form.processing
-                                  ? 'Saving…'
-                                  : 'Save changes'}
-                        </Button>
-                    </div>
-                </form>
-
-                {canManageStaff && (
-                    <section
-                        id="event-access"
-                        className="scroll-mt-36 space-y-4 rounded-xl border p-5"
-                    >
-                        <div>
-                            <h2 className="font-semibold">Event access</h2>
-                            <p className="text-sm text-muted-foreground">
-                                Assign organizers to manage this event or staff
-                                to handle check-in.
-                            </p>
-                        </div>
-                        <div className="flex flex-wrap items-end gap-3">
-                            <div className="grid min-w-56 flex-1 gap-2">
-                                <Label htmlFor="event-staff-member">
-                                    Organization member
-                                </Label>
-                                <select
-                                    id="event-staff-member"
-                                    value={selectedStaffId}
-                                    onChange={(change) =>
-                                        setSelectedStaffId(change.target.value)
+                                <label className="flex items-start gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={
+                                            form.data
+                                                .registration_requires_approval
+                                        }
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'registration_requires_approval',
+                                                event.target.checked,
+                                            )
+                                        }
+                                        className="mt-0.5 accent-green-700"
+                                    />
+                                    <span>
+                                        Require organizer approval before
+                                        confirming a registration
+                                    </span>
+                                </label>
+                                <RegistrationQuestionBuilder
+                                    value={form.data.registration_questions}
+                                    onChange={(questions) =>
+                                        form.setData((data) => ({
+                                            ...data,
+                                            registration_questions: questions,
+                                            clear_registration_questions:
+                                                questions.length === 0,
+                                        }))
                                     }
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                >
-                                    <option value="">Select a member</option>
-                                    {organizationStaff.map((member) => (
-                                        <option
-                                            key={member.id}
-                                            value={member.id}
-                                        >
-                                            {member.name} ({member.email})
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="event-staff-role">
-                                    Event role
-                                </Label>
-                                <select
-                                    id="event-staff-role"
-                                    value={selectedRole}
-                                    onChange={(change) =>
-                                        setSelectedRole(
-                                            change.target.value as
-                                                | 'organizer'
-                                                | 'staff',
+                                    error={Object.entries(form.errors)
+                                        .filter(([key]) =>
+                                            key.startsWith(
+                                                'registration_questions',
+                                            ),
                                         )
-                                    }
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                >
-                                    <option value="staff">Event staff</option>
-                                    <option value="organizer">
-                                        Event organiser
-                                    </option>
-                                </select>
-                            </div>
-                            <Button
-                                type="button"
-                                disabled={!selectedStaffId}
-                                onClick={() => {
-                                    if (!selectedStaffId) return;
+                                        .map(([, message]) => message)
+                                        .join(' ')}
+                                />
+                            </section>
 
-                                    router.put(
-                                        updateEventStaff.url({
-                                            event: event.id,
-                                            user: Number(selectedStaffId),
-                                        }),
-                                        { role: selectedRole },
-                                        {
-                                            preserveScroll: true,
-                                            onSuccess: () =>
-                                                setSelectedStaffId(''),
-                                        },
-                                    );
-                                }}
-                            >
-                                Assign access
-                            </Button>
-                        </div>
-                        {organizationStaff.length === 0 && (
-                            <p className="text-sm text-muted-foreground">
-                                Invite organization staff before assigning event
-                                access.
-                            </p>
-                        )}
-                        {eventStaff.length > 0 && (
-                            <ul className="divide-y rounded-lg border">
-                                {eventStaff.map((member) => (
-                                    <li
-                                        key={member.id}
-                                        className="flex flex-wrap items-center justify-between gap-3 p-3"
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <Button variant="outline" asChild>
+                                    <Link href={myEvents()}>Cancel</Link>
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    disabled={
+                                        form.processing || isPreparingBanner
+                                    }
+                                >
+                                    {isPreparingBanner
+                                        ? 'Preparing banner…'
+                                        : form.processing
+                                          ? 'Saving…'
+                                          : 'Save changes'}
+                                </Button>
+                            </div>
+                        </form>
+                    )}
+
+                    {canManageStaff && (
+                        <section
+                            id="event-access"
+                            className="scroll-mt-36 space-y-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
+                        >
+                            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                                <div>
+                                    <h2 className="text-lg font-semibold">
+                                        Event team
+                                    </h2>
+                                    <p className="text-sm text-muted-foreground">
+                                        Choose who can help run this event.
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <div
+                                        className="flex items-center -space-x-2"
+                                        aria-label={`${eventStaff.length} people assigned`}
                                     >
-                                        <div>
-                                            <p className="font-medium">
-                                                {member.name}
-                                            </p>
-                                            <p className="text-sm text-muted-foreground">
-                                                {member.email}
-                                            </p>
-                                        </div>
-                                        <div className="flex items-center gap-3">
-                                            <span className="text-sm capitalize">
-                                                {member.role}
-                                            </span>
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() =>
-                                                    router.delete(
-                                                        removeEventStaff.url({
-                                                            event: event.id,
-                                                            user: member.id,
-                                                        }),
-                                                        {
-                                                            preserveScroll: true,
-                                                        },
-                                                    )
-                                                }
-                                            >
-                                                Remove access
-                                            </Button>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-                )}
-            </main>
+                                        {eventStaff
+                                            .slice(0, 4)
+                                            .map((member) => (
+                                                <Avatar
+                                                    key={member.id}
+                                                    className="size-9 border-2 border-background"
+                                                >
+                                                    <AvatarFallback className="bg-primary/10 text-xs font-medium text-primary">
+                                                        {getInitials(
+                                                            member.name,
+                                                        )}
+                                                    </AvatarFallback>
+                                                </Avatar>
+                                            ))}
+                                        {eventStaff.length > 4 && (
+                                            <Avatar className="size-9 border-2 border-background">
+                                                <AvatarFallback className="bg-muted text-xs font-medium">
+                                                    +{eventStaff.length - 4}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                        )}
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        disabled={availableStaff.length === 0}
+                                        className="h-auto gap-2 px-2"
+                                        onClick={() => {
+                                            staffSelectRef.current?.focus();
+                                            staffSelectRef.current?.scrollIntoView(
+                                                {
+                                                    behavior: 'smooth',
+                                                    block: 'center',
+                                                },
+                                            );
+                                        }}
+                                    >
+                                        <Avatar className="size-9 border border-dashed border-primary/40 bg-primary/5">
+                                            <AvatarFallback className="bg-transparent text-primary">
+                                                <Plus className="size-4" />
+                                            </AvatarFallback>
+                                        </Avatar>
+                                        Add people
+                                    </Button>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-end gap-3">
+                                <div className="grid min-w-56 flex-1 gap-2">
+                                    <Label htmlFor="event-staff-member">
+                                        Choose a person
+                                    </Label>
+                                    <Select
+                                        value={selectedStaffId}
+                                        onValueChange={setSelectedStaffId}
+                                    >
+                                        <SelectTrigger
+                                            ref={staffSelectRef}
+                                            id="event-staff-member"
+                                            className="w-full"
+                                        >
+                                            <SelectValue placeholder="Select a member" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {availableStaff.map((member) => (
+                                                <SelectItem
+                                                    key={member.id}
+                                                    value={member.id.toString()}
+                                                >
+                                                    {member.name} (
+                                                    {member.email})
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="grid min-w-40 gap-2">
+                                    <Label htmlFor="event-staff-role">
+                                        Event role
+                                    </Label>
+                                    <Select
+                                        value={selectedRole}
+                                        onValueChange={(value) => {
+                                            if (
+                                                value === 'organizer' ||
+                                                value === 'staff'
+                                            ) {
+                                                setSelectedRole(value);
+                                            }
+                                        }}
+                                    >
+                                        <SelectTrigger
+                                            id="event-staff-role"
+                                            className="w-full"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="staff">
+                                                Event staff
+                                            </SelectItem>
+                                            <SelectItem value="organizer">
+                                                Event organiser
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <Button
+                                    type="button"
+                                    disabled={!selectedStaffId}
+                                    onClick={() => {
+                                        if (!selectedStaffId) return;
+
+                                        router.put(
+                                            updateEventStaff.url({
+                                                event: event.id,
+                                                user: Number(selectedStaffId),
+                                            }),
+                                            { role: selectedRole },
+                                            {
+                                                preserveScroll: true,
+                                                onSuccess: () =>
+                                                    setSelectedStaffId(''),
+                                            },
+                                        );
+                                    }}
+                                >
+                                    <Plus className="size-4" />
+                                    Add to event
+                                </Button>
+                            </div>
+                            {availableStaff.length === 0 && (
+                                <p className="text-sm text-muted-foreground">
+                                    {organizationStaff.length === 0
+                                        ? 'Invite organization members before adding them to this team.'
+                                        : 'Everyone in the organization is already assigned to this event.'}
+                                </p>
+                            )}
+                            {eventStaff.length === 0 && (
+                                <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                                    Your event team is empty. Add an organizer
+                                    or staff member to share the workload.
+                                </p>
+                            )}
+                            {eventStaff.length > 0 && (
+                                <ul className="grid gap-3 sm:grid-cols-2">
+                                    {eventStaff.map((member) => (
+                                        <li
+                                            key={member.id}
+                                            className="flex min-w-0 items-center justify-between gap-3 rounded-xl border bg-background p-3"
+                                        >
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <Avatar className="size-10">
+                                                    <AvatarFallback className="bg-primary/10 text-primary">
+                                                        {getInitials(
+                                                            member.name,
+                                                        )}
+                                                    </AvatarFallback>
+                                                </Avatar>
+                                                <div className="min-w-0">
+                                                    <p className="truncate font-medium">
+                                                        {member.name}
+                                                    </p>
+                                                    <p className="truncate text-sm text-muted-foreground">
+                                                        {member.email}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div className="flex shrink-0 items-center gap-2">
+                                                <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize">
+                                                    {member.role}
+                                                </span>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        router.delete(
+                                                            removeEventStaff.url(
+                                                                {
+                                                                    event: event.id,
+                                                                    user: member.id,
+                                                                },
+                                                            ),
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    Remove access
+                                                </Button>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                    )}
+                </main>
+            </div>
         </>
     );
 }

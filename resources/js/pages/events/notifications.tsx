@@ -1,11 +1,10 @@
-import { type FormEvent } from "react";
-import { Head, Link, useForm } from "@inertiajs/react";
-import EventCommunicationController from "@/actions/App/Http/Controllers/EventCommunicationController";
-import { myEvents as myEventsRoute } from "@/routes";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import InputError from "@/components/input-error";
+import { type FormEvent } from 'react';
+import { Head, useForm } from '@inertiajs/react';
+import EventCommunicationController from '@/actions/App/Http/Controllers/EventCommunicationController';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import InputError from '@/components/input-error';
 
 export default function EventNotifications({
     event,
@@ -14,7 +13,7 @@ export default function EventNotifications({
     event: { id: number; title: string };
     recipientCount: number;
 }) {
-    const form = useForm({ subject: "", message: "" });
+    const form = useForm({ subject: '', message: '' });
 
     function submit(eventTarget: FormEvent<HTMLFormElement>): void {
         eventTarget.preventDefault();
@@ -38,9 +37,9 @@ export default function EventNotifications({
                 <section className="space-y-2 rounded-xl border p-5">
                     <h2 className="font-semibold">Email an announcement</h2>
                     <p className="text-sm text-muted-foreground">
-                        This will be emailed and added to the attendee inbox for{" "}
-                        {recipientCount}{" "}
-                        {recipientCount === 1 ? "registrant" : "registrants"}.
+                        This will be emailed and added to the attendee inbox for{' '}
+                        {recipientCount}{' '}
+                        {recipientCount === 1 ? 'registrant' : 'registrants'}.
                     </p>
                 </section>
 
@@ -56,7 +55,7 @@ export default function EventNotifications({
                             id="announcement-subject"
                             value={form.data.subject}
                             onChange={(inputEvent) =>
-                                form.setData("subject", inputEvent.target.value)
+                                form.setData('subject', inputEvent.target.value)
                             }
                             maxLength={150}
                             required
@@ -69,7 +68,7 @@ export default function EventNotifications({
                             id="announcement-message"
                             value={form.data.message}
                             onChange={(inputEvent) =>
-                                form.setData("message", inputEvent.target.value)
+                                form.setData('message', inputEvent.target.value)
                             }
                             maxLength={5000}
                             rows={8}
@@ -81,8 +80,8 @@ export default function EventNotifications({
                     <div>
                         <Button type="submit" disabled={form.processing}>
                             {form.processing
-                                ? "Sending..."
-                                : "Send announcement"}
+                                ? 'Sending...'
+                                : 'Send announcement'}
                         </Button>
                     </div>
                 </form>

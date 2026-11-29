@@ -85,7 +85,23 @@ class EventController extends Controller
         ]);
     }
 
+    public function manage(Request $request, int $eventId): Response
+    {
+        $event = Event::query()->findOrFail($eventId);
+
+        if (! $request->user()->canManageEvent($event, 'manage_event_features')) {
+            return app(DashboardController::class)->myEvents($request, $eventId);
+        }
+
+        return $this->renderEditPage($request, $event);
+    }
+
     public function edit(Request $request, Event $event): Response
+    {
+        return $this->renderEditPage($request, $event);
+    }
+
+    private function renderEditPage(Request $request, Event $event): Response
     {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
         $event->load(['type.category', 'venues']);
@@ -114,6 +130,12 @@ class EventController extends Controller
         return Inertia::render('events/edit', [
             'event' => [
                 'id' => $event->id,
+                'can_edit' => $request->user()->canManageEvent($event, 'manage_event_features'),
+                'can_manage_registrations' => $request->user()->canManageEvent($event, 'manage_registrations'),
+                'can_manage_attendees' => $request->user()->canManageEvent($event, 'manage_attendees'),
+                'can_manage_schedule' => $request->user()->canManageEvent($event, 'manage_schedule'),
+                'can_manage_tickets' => $request->user()->canManageEvent($event, 'manage_tickets'),
+                'can_check_in' => $request->user()->canManageEvent($event, 'manage_checkins'),
                 'slug' => $event->slug,
                 'title' => $event->title,
                 'description' => $event->description,

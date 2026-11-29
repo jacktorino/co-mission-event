@@ -4,8 +4,8 @@ import {
     useState,
     type FormEvent,
     type ReactNode,
-} from "react";
-import { Link, useForm } from "@inertiajs/react";
+} from 'react';
+import { Link, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowRight,
@@ -14,31 +14,38 @@ import {
     Plus,
     Search,
     Sparkles,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     RegistrationQuestionBuilder,
     type RegistrationQuestion,
-} from "@/components/registration-question-builder";
-import { store as storeEvent } from "@/actions/App/Http/Controllers/EventController";
-import { myEvents } from "@/routes";
-import { prepareEventImageUpload } from "@/lib/prepare-event-image";
+} from '@/components/registration-question-builder';
+import { store as storeEvent } from '@/actions/App/Http/Controllers/EventController';
+import { myEvents } from '@/routes';
+import { prepareEventImageUpload } from '@/lib/prepare-event-image';
 
 type TemplateFieldType =
-    | "text"
-    | "url"
-    | "textarea"
-    | "datetime-local"
-    | "select"
-    | "number";
+    | 'text'
+    | 'url'
+    | 'textarea'
+    | 'datetime-local'
+    | 'select'
+    | 'number';
 type TemplateFieldDefinition = {
     label: string;
     type: TemplateFieldType;
@@ -47,7 +54,7 @@ type TemplateFieldDefinition = {
 };
 type TemplateSection = {
     label: string;
-    type?: "repeater";
+    type?: 'repeater';
     fields: Record<string, TemplateFieldDefinition>;
 };
 type EventTemplate = {
@@ -76,8 +83,8 @@ type TemplateSectionValue =
     | Record<string, TemplateScalar>
     | Array<Record<string, TemplateScalar>>;
 type EventFormData = {
-    event_type_id: number | "";
-    category_id: number | "";
+    event_type_id: number | '';
+    category_id: number | '';
     custom_type: string;
     title: string;
     description: string;
@@ -86,7 +93,7 @@ type EventFormData = {
     ends_at: string;
     capacity: string;
     timezone: string;
-    visibility: "public" | "private";
+    visibility: 'public' | 'private';
     registration_requires_approval: boolean;
     registration_questions: RegistrationQuestion[];
     banner: File | null;
@@ -98,9 +105,9 @@ type EventFormData = {
 const OTHER: EventType = {
     id: 0,
     category_id: 0,
-    name: "Other",
-    slug: "other",
-    template: "general",
+    name: 'Other',
+    slug: 'other',
+    template: 'general',
 };
 
 function Field({
@@ -134,7 +141,7 @@ function TemplateFieldInput({
 }) {
     return (
         <Field label={field.label} error={error}>
-            {field.type === "textarea" ? (
+            {field.type === 'textarea' ? (
                 <textarea
                     value={value}
                     onChange={(event) => onChange(event.target.value)}
@@ -142,22 +149,30 @@ function TemplateFieldInput({
                     rows={3}
                     className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
                 />
-            ) : field.type === "select" ? (
-                <select
+            ) : field.type === 'select' ? (
+                <Select
                     value={value}
-                    onChange={(event) => onChange(event.target.value)}
+                    onValueChange={onChange}
                     required={field.required}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                    <option value="">Select {field.label.toLowerCase()}</option>
-                    {Object.entries(field.options ?? {}).map(
-                        ([optionValue, optionLabel]) => (
-                            <option key={optionValue} value={optionValue}>
-                                {optionLabel}
-                            </option>
-                        ),
-                    )}
-                </select>
+                    <SelectTrigger aria-label={field.label} className="w-full">
+                        <SelectValue
+                            placeholder={`Select ${field.label.toLowerCase()}`}
+                        />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {Object.entries(field.options ?? {})
+                            .filter(([optionValue]) => optionValue !== '')
+                            .map(([optionValue, optionLabel]) => (
+                                <SelectItem
+                                    key={optionValue}
+                                    value={optionValue}
+                                >
+                                    {optionLabel}
+                                </SelectItem>
+                            ))}
+                    </SelectContent>
+                </Select>
             ) : (
                 <Input
                     type={field.type}
@@ -179,8 +194,8 @@ export default function Dashboard({
 }) {
     const [pick, setPick] = useState<Pick | null>(null);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
-    const [q, setQ] = useState("");
-    const [typeQ, setTypeQ] = useState("");
+    const [q, setQ] = useState('');
+    const [typeQ, setTypeQ] = useState('');
     const [failed, setFailed] = useState<Set<number>>(new Set());
     const [isPreparingBanner, setIsPreparingBanner] = useState(false);
     const [isPreparingGallery, setIsPreparingGallery] = useState(false);
@@ -188,17 +203,17 @@ export default function Dashboard({
     const gallerySelectionId = useRef(0);
 
     const form = useForm<EventFormData>({
-        event_type_id: "",
-        category_id: "",
-        custom_type: "",
-        title: "",
-        description: "",
-        venue: "",
-        starts_at: "",
-        ends_at: "",
-        capacity: "",
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-        visibility: "public",
+        event_type_id: '',
+        category_id: '',
+        custom_type: '',
+        title: '',
+        description: '',
+        venue: '',
+        starts_at: '',
+        ends_at: '',
+        capacity: '',
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        visibility: 'public',
         registration_requires_approval: false,
         registration_questions: [],
         banner: null,
@@ -245,19 +260,19 @@ export default function Dashboard({
         setIsPreparingGallery(false);
         setPick(null);
         setIsDialogOpen(false);
-        setTypeQ("");
+        setTypeQ('');
         form.reset();
         form.clearErrors();
     };
 
-    const choose = (cat: Category, t: EventType, custom = "") => {
+    const choose = (cat: Category, t: EventType, custom = '') => {
         if (pick !== null && !isDialogOpen) {
             const isSameCategory = pick.category.id === cat.id;
             const isSameType = pick.type?.id === t.id;
 
             if (isSameCategory && isSameType) {
-                setQ("");
-                setTypeQ("");
+                setQ('');
+                setTypeQ('');
                 setIsDialogOpen(true);
 
                 return;
@@ -266,7 +281,7 @@ export default function Dashboard({
             if (pick.type !== null || !isSameCategory) {
                 if (
                     !window.confirm(
-                        "Discard your in-progress event and start a new one?",
+                        'Discard your in-progress event and start a new one?',
                     )
                 ) {
                     return;
@@ -278,13 +293,13 @@ export default function Dashboard({
 
         form.setData((d) => ({
             ...d,
-            event_type_id: t.id === 0 ? "" : t.id,
+            event_type_id: t.id === 0 ? '' : t.id,
             category_id: cat.id,
-            custom_type: t.id === 0 ? custom : "",
+            custom_type: t.id === 0 ? custom : '',
             template_data: {},
         }));
-        setQ("");
-        setTypeQ("");
+        setQ('');
+        setTypeQ('');
         setPick({ category: cat, type: t });
         setIsDialogOpen(true);
     };
@@ -299,7 +314,7 @@ export default function Dashboard({
 
             if (
                 !window.confirm(
-                    "Discard your in-progress event and start a new one?",
+                    'Discard your in-progress event and start a new one?',
                 )
             ) {
                 return;
@@ -308,13 +323,13 @@ export default function Dashboard({
             discardDraft();
         }
 
-        setTypeQ("");
+        setTypeQ('');
         setPick({ category: cat, type: null });
         setIsDialogOpen(true);
     };
 
     const showTypes = (cat: Category) => {
-        setTypeQ("");
+        setTypeQ('');
         setPick({ category: cat, type: null });
     };
 
@@ -322,8 +337,8 @@ export default function Dashboard({
         const selectionId = bannerSelectionId.current + 1;
         bannerSelectionId.current = selectionId;
         setIsPreparingBanner(file !== null);
-        form.clearErrors("banner");
-        form.setData("banner", null);
+        form.clearErrors('banner');
+        form.setData('banner', null);
 
         if (file === null) {
             return;
@@ -333,15 +348,15 @@ export default function Dashboard({
             const preparedBanner = await prepareEventImageUpload(file);
 
             if (selectionId === bannerSelectionId.current) {
-                form.setData("banner", preparedBanner);
+                form.setData('banner', preparedBanner);
             }
         } catch (error) {
             if (selectionId === bannerSelectionId.current) {
                 form.setError(
-                    "banner",
+                    'banner',
                     error instanceof Error
                         ? error.message
-                        : "The banner could not be prepared for upload.",
+                        : 'The banner could not be prepared for upload.',
                 );
             }
         } finally {
@@ -356,16 +371,16 @@ export default function Dashboard({
         gallerySelectionId.current = selectionId;
         setIsPreparingGallery(false);
         form.clearErrors(
-            "gallery",
+            'gallery',
             ...Array.from(
                 { length: 10 },
                 (_, index): `gallery.${number}` => `gallery.${index}`,
             ),
         );
-        form.setData("gallery", []);
+        form.setData('gallery', []);
 
         if (files.length > 10) {
-            form.setError("gallery", "Choose up to 10 gallery images.");
+            form.setError('gallery', 'Choose up to 10 gallery images.');
 
             return;
         }
@@ -389,15 +404,15 @@ export default function Dashboard({
             }
 
             if (selectionId === gallerySelectionId.current) {
-                form.setData("gallery", preparedGallery);
+                form.setData('gallery', preparedGallery);
             }
         } catch (error) {
             if (selectionId === gallerySelectionId.current) {
                 form.setError(
-                    "gallery",
+                    'gallery',
                     error instanceof Error
                         ? error.message
-                        : "The gallery images could not be prepared for upload.",
+                        : 'The gallery images could not be prepared for upload.',
                 );
             }
         } finally {
@@ -411,7 +426,7 @@ export default function Dashboard({
         sectionKey: string,
         value: TemplateSectionValue,
     ) => {
-        form.setData("template_data", {
+        form.setData('template_data', {
             ...form.data.template_data,
             [sectionKey]: value,
         });
@@ -424,11 +439,11 @@ export default function Dashboard({
             return;
         }
 
-        const eventsTab = window.open("", "_blank");
+        const eventsTab = window.open('', '_blank');
 
         form.transform((d) => ({
             ...d,
-            event_type_id: d.event_type_id === "" ? null : d.event_type_id,
+            event_type_id: d.event_type_id === '' ? null : d.event_type_id,
             custom_type: isOther ? d.custom_type.trim() : null,
         }));
 
@@ -450,7 +465,7 @@ export default function Dashboard({
     };
 
     const textareaClass =
-        "w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring";
+        'w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring';
 
     return (
         <div className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -458,7 +473,7 @@ export default function Dashboard({
                 className="relative isolate overflow-hidden rounded-3xl border border-emerald-300/15 px-6 py-8 text-white shadow-lg shadow-emerald-950/15 sm:px-10 sm:py-10"
                 style={{
                     background:
-                        "radial-gradient(ellipse 34% 125% at 78% 5%, rgba(52, 211, 153, .48), transparent 72%), linear-gradient(115deg, #022c22 0%, #064e3b 55%, #052e24 100%)",
+                        'radial-gradient(ellipse 34% 125% at 78% 5%, rgba(52, 211, 153, .48), transparent 72%), linear-gradient(115deg, #022c22 0%, #064e3b 55%, #052e24 100%)',
                 }}
             >
                 <div
@@ -516,10 +531,10 @@ export default function Dashboard({
                         </div>
                         <div className="flex flex-wrap gap-2 text-xs text-emerald-50/85">
                             <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
-                                {categories.length.toLocaleString()} event{" "}
+                                {categories.length.toLocaleString()} event{' '}
                                 {categories.length === 1
-                                    ? "category"
-                                    : "categories"}
+                                    ? 'category'
+                                    : 'categories'}
                             </span>
                             <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
                                 {totalEventTypes.toLocaleString()} event types
@@ -548,9 +563,9 @@ export default function Dashboard({
                     <div className="min-w-0">
                         <h2 className="font-semibold">Event setup paused</h2>
                         <p className="text-sm text-muted-foreground">
-                            Your details are still here. Continue where you
-                            left off
-                            {pick.type ? ` with ${pick.type.name}.` : "."}
+                            Your details are still here. Continue where you left
+                            off
+                            {pick.type ? ` with ${pick.type.name}.` : '.'}
                         </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -753,19 +768,19 @@ export default function Dashboard({
                     <ol className="mt-5 grid gap-4 sm:grid-cols-3">
                         {[
                             [
-                                "01",
-                                "Pick a category",
-                                "Find a setup that fits your event.",
+                                '01',
+                                'Pick a category',
+                                'Find a setup that fits your event.',
                             ],
                             [
-                                "02",
-                                "Choose a type",
-                                "Start with a ready-made structure.",
+                                '02',
+                                'Choose a type',
+                                'Start with a ready-made structure.',
                             ],
                             [
-                                "03",
-                                "Add your details",
-                                "Set the schedule, venue, and registration.",
+                                '03',
+                                'Add your details',
+                                'Set the schedule, venue, and registration.',
                             ],
                         ].map(([number, title, description]) => (
                             <li key={number} className="flex gap-3">
@@ -822,14 +837,14 @@ export default function Dashboard({
                                     <DialogTitle className="text-2xl font-bold text-white sm:text-3xl">
                                         {type
                                             ? isOther
-                                                ? "Your own event type"
+                                                ? 'Your own event type'
                                                 : type.name
                                             : category.name}
                                     </DialogTitle>
                                     <DialogDescription className="text-white/85">
                                         {type
-                                            ? `${category.name}: ${template?.label ?? "General Event"}`
-                                            : "Choose the type of event you want to create"}
+                                            ? `${category.name}: ${template?.label ?? 'General Event'}`
+                                            : 'Choose the type of event you want to create'}
                                     </DialogDescription>
                                 </div>
                             </div>
@@ -889,7 +904,7 @@ export default function Dashboard({
                                                 <span className="text-xs font-normal text-muted-foreground">
                                                     {typeQ.trim()
                                                         ? `Add “${typeQ.trim()}” as your own`
-                                                        : "Can’t find yours? Add your own"}
+                                                        : 'Can’t find yours? Add your own'}
                                                 </span>
                                             </span>
                                             <Plus className="size-4 shrink-0 text-muted-foreground" />
@@ -925,7 +940,7 @@ export default function Dashboard({
                                                 value={form.data.custom_type}
                                                 onChange={(e) =>
                                                     form.setData(
-                                                        "custom_type",
+                                                        'custom_type',
                                                         e.target.value,
                                                     )
                                                 }
@@ -947,14 +962,14 @@ export default function Dashboard({
                                             value={form.data.title}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    "title",
+                                                    'title',
                                                     e.target.value,
                                                 )
                                             }
                                             placeholder={`e.g. ${
                                                 isOther
                                                     ? form.data.custom_type ||
-                                                      "My event"
+                                                      'My event'
                                                     : type.name
                                             } 2027`}
                                             autoFocus={
@@ -973,7 +988,7 @@ export default function Dashboard({
                                             value={form.data.description}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    "description",
+                                                    'description',
                                                     e.target.value,
                                                 )
                                             }
@@ -991,7 +1006,7 @@ export default function Dashboard({
                                             value={form.data.venue}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    "venue",
+                                                    'venue',
                                                     e.target.value,
                                                 )
                                             }
@@ -1009,7 +1024,7 @@ export default function Dashboard({
                                                 value={form.data.starts_at}
                                                 onChange={(e) =>
                                                     form.setData(
-                                                        "starts_at",
+                                                        'starts_at',
                                                         e.target.value,
                                                     )
                                                 }
@@ -1025,7 +1040,7 @@ export default function Dashboard({
                                                 value={form.data.ends_at}
                                                 onChange={(e) =>
                                                     form.setData(
-                                                        "ends_at",
+                                                        'ends_at',
                                                         e.target.value,
                                                     )
                                                 }
@@ -1043,7 +1058,7 @@ export default function Dashboard({
                                             value={form.data.capacity}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    "capacity",
+                                                    'capacity',
                                                     e.target.value,
                                                 )
                                             }
@@ -1060,7 +1075,7 @@ export default function Dashboard({
                                                 value={form.data.timezone}
                                                 onChange={(e) =>
                                                     form.setData(
-                                                        "timezone",
+                                                        'timezone',
                                                         e.target.value,
                                                     )
                                                 }
@@ -1072,25 +1087,32 @@ export default function Dashboard({
                                             label="Visibility"
                                             error={form.errors.visibility}
                                         >
-                                            <select
+                                            <Select
                                                 value={form.data.visibility}
-                                                onChange={(e) =>
-                                                    form.setData(
-                                                        "visibility",
-                                                        e.target.value as
-                                                            | "public"
-                                                            | "private",
-                                                    )
-                                                }
-                                                className={textareaClass}
+                                                onValueChange={(value) => {
+                                                    if (
+                                                        value === 'public' ||
+                                                        value === 'private'
+                                                    ) {
+                                                        form.setData(
+                                                            'visibility',
+                                                            value,
+                                                        );
+                                                    }
+                                                }}
                                             >
-                                                <option value="public">
-                                                    Public
-                                                </option>
-                                                <option value="private">
-                                                    Private
-                                                </option>
-                                            </select>
+                                                <SelectTrigger className="w-full">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="public">
+                                                        Public
+                                                    </SelectItem>
+                                                    <SelectItem value="private">
+                                                        Private
+                                                    </SelectItem>
+                                                </SelectContent>
+                                            </Select>
                                         </Field>
                                     </div>
 
@@ -1113,7 +1135,7 @@ export default function Dashboard({
                                                 }
                                                 onChange={(event) =>
                                                     form.setData(
-                                                        "registration_requires_approval",
+                                                        'registration_requires_approval',
                                                         event.target.checked,
                                                     )
                                                 }
@@ -1130,18 +1152,18 @@ export default function Dashboard({
                                             }
                                             onChange={(questions) =>
                                                 form.setData(
-                                                    "registration_questions",
+                                                    'registration_questions',
                                                     questions,
                                                 )
                                             }
                                             error={Object.entries(form.errors)
                                                 .filter(([key]) =>
                                                     key.startsWith(
-                                                        "registration_questions",
+                                                        'registration_questions',
                                                     ),
                                                 )
                                                 .map(([, message]) => message)
-                                                .join(" ")}
+                                                .join(' ')}
                                         />
                                     </section>
 
@@ -1156,7 +1178,7 @@ export default function Dashboard({
                                             onChange={(e) => {
                                                 const selectedFile =
                                                     e.target.files?.[0] ?? null;
-                                                e.target.value = "";
+                                                e.target.value = '';
                                                 void selectBanner(selectedFile);
                                             }}
                                         />
@@ -1171,7 +1193,7 @@ export default function Dashboard({
                                                 className="text-xs text-muted-foreground"
                                             >
                                                 {isPreparingBanner
-                                                    ? "Preparing banner…"
+                                                    ? 'Preparing banner…'
                                                     : `Ready to upload: ${form.data.banner?.name}`}
                                             </p>
                                         )}
@@ -1181,7 +1203,7 @@ export default function Dashboard({
                                         label="Event gallery (up to 10 images)"
                                         error={
                                             form.errors.gallery ??
-                                            form.errors["gallery.0"]
+                                            form.errors['gallery.0']
                                         }
                                     >
                                         <Input
@@ -1194,7 +1216,7 @@ export default function Dashboard({
                                                     Array.from(
                                                         e.target.files ?? [],
                                                     );
-                                                e.target.value = "";
+                                                e.target.value = '';
                                                 void selectGallery(
                                                     selectedFiles,
                                                 );
@@ -1211,7 +1233,7 @@ export default function Dashboard({
                                                 className="text-xs text-muted-foreground"
                                             >
                                                 {isPreparingGallery
-                                                    ? "Preparing gallery…"
+                                                    ? 'Preparing gallery…'
                                                     : `${form.data.gallery.length} images ready to upload.`}
                                             </p>
                                         )}
@@ -1220,7 +1242,7 @@ export default function Dashboard({
                                     {Object.entries(
                                         template?.sections ?? {},
                                     ).map(([sectionKey, section]) => {
-                                        if (section.type === "repeater") {
+                                        if (section.type === 'repeater') {
                                             const sectionValue =
                                                 form.data.template_data[
                                                     sectionKey
@@ -1236,7 +1258,7 @@ export default function Dashboard({
                                                           TemplateScalar
                                                       > =>
                                                           typeof row ===
-                                                              "object" &&
+                                                              'object' &&
                                                           row !== null &&
                                                           !Array.isArray(row),
                                                   )
@@ -1273,7 +1295,7 @@ export default function Dashboard({
                                                                             row[
                                                                                 fieldKey
                                                                             ] ??
-                                                                                "",
+                                                                                '',
                                                                         )}
                                                                         error={
                                                                             form
@@ -1348,7 +1370,7 @@ export default function Dashboard({
                                             form.data.template_data[sectionKey];
                                         const values =
                                             sectionValue &&
-                                            typeof sectionValue === "object" &&
+                                            typeof sectionValue === 'object' &&
                                             !Array.isArray(sectionValue)
                                                 ? (sectionValue as Record<
                                                       string,
@@ -1372,7 +1394,7 @@ export default function Dashboard({
                                                         field={field}
                                                         value={String(
                                                             values[fieldKey] ??
-                                                                "",
+                                                                '',
                                                         )}
                                                         error={
                                                             form.errors[
@@ -1420,10 +1442,10 @@ export default function Dashboard({
                                         >
                                             {isPreparingBanner ||
                                             isPreparingGallery
-                                                ? "Preparing images…"
+                                                ? 'Preparing images…'
                                                 : form.processing
-                                                  ? "Creating..."
-                                                  : "Create event"}
+                                                  ? 'Creating...'
+                                                  : 'Create event'}
                                         </Button>
                                     </div>
                                 </form>

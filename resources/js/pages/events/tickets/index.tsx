@@ -17,6 +17,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 type TicketDraft = {
     id?: number;
@@ -463,27 +470,40 @@ export default function EventTickets({
                                     <Label htmlFor={`ticket-category-${index}`}>
                                         Category
                                     </Label>
-                                    <select
-                                        id={`ticket-category-${index}`}
+                                    <Select
                                         value={ticket.category}
-                                        onChange={(change) =>
-                                            updateTicket(
-                                                index,
-                                                'category',
-                                                change.target
-                                                    .value as TicketDraft['category'],
-                                            )
-                                        }
-                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                                        onValueChange={(value) => {
+                                            if (
+                                                value === 'standard' ||
+                                                value === 'early_bird' ||
+                                                value === 'vip'
+                                            ) {
+                                                updateTicket(
+                                                    index,
+                                                    'category',
+                                                    value,
+                                                );
+                                            }
+                                        }}
                                     >
-                                        <option value="standard">
-                                            Standard
-                                        </option>
-                                        <option value="early_bird">
-                                            Early bird
-                                        </option>
-                                        <option value="vip">VIP</option>
-                                    </select>
+                                        <SelectTrigger
+                                            id={`ticket-category-${index}`}
+                                            className="w-full"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="standard">
+                                                Standard
+                                            </SelectItem>
+                                            <SelectItem value="early_bird">
+                                                Early bird
+                                            </SelectItem>
+                                            <SelectItem value="vip">
+                                                VIP
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className="grid gap-2">
                                     <Label htmlFor={`ticket-price-${index}`}>
@@ -712,26 +732,36 @@ export default function EventTickets({
                                     <Label htmlFor={`promo-type-${index}`}>
                                         Discount type
                                     </Label>
-                                    <select
-                                        id={`promo-type-${index}`}
+                                    <Select
                                         value={promotion.discount_type}
-                                        onChange={(change) =>
-                                            updatePromotion(
-                                                index,
-                                                'discount_type',
-                                                change.target
-                                                    .value as PromotionDraft['discount_type'],
-                                            )
-                                        }
-                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                                        onValueChange={(value) => {
+                                            if (
+                                                value === 'percentage' ||
+                                                value === 'fixed'
+                                            ) {
+                                                updatePromotion(
+                                                    index,
+                                                    'discount_type',
+                                                    value,
+                                                );
+                                            }
+                                        }}
                                     >
-                                        <option value="percentage">
-                                            Percentage
-                                        </option>
-                                        <option value="fixed">
-                                            Fixed amount (PHP)
-                                        </option>
-                                    </select>
+                                        <SelectTrigger
+                                            id={`promo-type-${index}`}
+                                            className="w-full"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="percentage">
+                                                Percentage
+                                            </SelectItem>
+                                            <SelectItem value="fixed">
+                                                Fixed amount (PHP)
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className="grid gap-2">
                                     <Label htmlFor={`promo-value-${index}`}>

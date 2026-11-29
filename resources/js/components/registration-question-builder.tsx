@@ -2,6 +2,13 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 export type RegistrationQuestionType =
     | 'short_text'
@@ -148,29 +155,40 @@ export function RegistrationQuestionBuilder({ value, onChange, error }: Props) {
                                 <Label htmlFor={`type-${question.id}`}>
                                     Answer type
                                 </Label>
-                                <select
-                                    id={`type-${question.id}`}
+                                <Select
                                     value={question.type}
-                                    onChange={(event) =>
-                                        changeType(
-                                            index,
-                                            event.target
-                                                .value as RegistrationQuestionType,
-                                        )
-                                    }
-                                    className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                                    onValueChange={(type) => {
+                                        if (
+                                            type === 'short_text' ||
+                                            type === 'long_text' ||
+                                            type === 'single_choice' ||
+                                            type === 'checkbox'
+                                        ) {
+                                            changeType(index, type);
+                                        }
+                                    }}
                                 >
-                                    <option value="short_text">
-                                        Short answer
-                                    </option>
-                                    <option value="long_text">
-                                        Long answer
-                                    </option>
-                                    <option value="single_choice">
-                                        Choose one
-                                    </option>
-                                    <option value="checkbox">Checkbox</option>
-                                </select>
+                                    <SelectTrigger
+                                        id={`type-${question.id}`}
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="short_text">
+                                            Short answer
+                                        </SelectItem>
+                                        <SelectItem value="long_text">
+                                            Long answer
+                                        </SelectItem>
+                                        <SelectItem value="single_choice">
+                                            Choose one
+                                        </SelectItem>
+                                        <SelectItem value="checkbox">
+                                            Checkbox
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
                             </div>
 
                             {question.type === 'single_choice' && (

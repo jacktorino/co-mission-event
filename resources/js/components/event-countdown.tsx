@@ -54,46 +54,68 @@ export function EventCountdown({
         const minutes = Math.floor((totalSeconds % 3_600) / 60);
         const seconds = totalSeconds % 60;
         timeUnits = [
-            ...(days > 0 ? [{ value: String(days), unit: 'd' }] : []),
-            { value: pad(hours), unit: 'h' },
-            { value: pad(minutes), unit: 'm' },
-            { value: pad(seconds), unit: 's' },
+            { value: pad(days), unit: 'Days' },
+            { value: pad(hours), unit: 'Hours' },
+            { value: pad(minutes), unit: 'Minutes' },
+            { value: pad(seconds), unit: 'Seconds' },
         ];
-        const timeLeft = timeUnits
-            .map(({ value, unit }) => `${value}${unit}`)
-            .join(' ');
-
-        message = `Starts in ${timeLeft}`;
+        message = `Starts in ${days} days, ${hours} hours, ${minutes} minutes, and ${seconds} seconds`;
     }
 
     return (
         <div
             role="timer"
             aria-label={message}
-            className={cn(
-                'flex flex-wrap items-center gap-2 text-sm font-semibold text-white',
-                compact && 'gap-1.5 text-xs sm:gap-2 sm:text-sm',
-                className,
-            )}
+            className={cn('flex items-center text-white', className)}
         >
             {timeUnits.length > 0 ? (
-                <>
-                    <span className={cn('mr-1', compact && 'mr-0.5 sm:mr-1')}>Starts in</span>
-                    {timeUnits.map(({ value, unit }) => (
-                        <span
+                <div
+                    className={cn(
+                        'flex items-start gap-2 sm:gap-3',
+                        compact && 'gap-1 sm:gap-2',
+                    )}
+                >
+                    {timeUnits.map(({ value, unit }, index) => (
+                        <div
                             key={unit}
                             className={cn(
-                                'inline-flex min-w-16 items-baseline justify-center gap-1 rounded-lg border border-white/20 bg-emerald-950/75 px-3 py-2.5 text-2xl leading-none font-extrabold tabular-nums shadow-[0_3px_0_rgba(2,20,16,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md sm:min-w-20 sm:text-3xl',
-                                compact && 'min-w-12 gap-0.5 px-2 py-2 text-xl sm:min-w-16 sm:gap-1 sm:px-3 sm:py-2.5 sm:text-2xl',
+                                'flex items-start gap-2 sm:gap-3',
+                                compact && 'gap-1 sm:gap-2',
                             )}
                         >
-                            {value}
-                            <span className={cn('text-base font-semibold text-emerald-100/75 sm:text-lg', compact && 'text-sm sm:text-base')}>
-                                {unit}
+                            <span className="flex min-w-12 flex-col items-center gap-1 sm:min-w-16">
+                                <span
+                                    className={cn(
+                                        'text-3xl leading-none font-light tracking-tight tabular-nums sm:text-4xl',
+                                        compact && 'text-xl sm:text-2xl',
+                                    )}
+                                >
+                                    {value}
+                                </span>
+                                <span
+                                    className={cn(
+                                        'text-[0.6rem] leading-none font-medium tracking-[0.16em] text-white/75 uppercase',
+                                        compact &&
+                                            'text-[0.45rem] sm:text-[0.55rem]',
+                                    )}
+                                >
+                                    {unit}
+                                </span>
                             </span>
-                        </span>
+                            {index < timeUnits.length - 1 && (
+                                <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                        'mt-0.5 text-2xl leading-none font-light text-white/80 sm:text-3xl',
+                                        compact && 'mt-0 text-lg sm:text-xl',
+                                    )}
+                                >
+                                    :
+                                </span>
+                            )}
+                        </div>
                     ))}
-                </>
+                </div>
             ) : (
                 message
             )}

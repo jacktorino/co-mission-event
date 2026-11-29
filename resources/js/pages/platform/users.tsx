@@ -6,6 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
     destroy as destroyUser,
     forceDestroy as forceDestroyUser,
     restore as restoreUser,
@@ -214,13 +221,15 @@ function UserEditor({
                     <Label htmlFor={`user-organization-${user?.id ?? 'new'}`}>
                         Organization
                     </Label>
-                    <select
-                        id={`user-organization-${user?.id ?? 'new'}`}
-                        value={form.data.organization_id}
-                        onChange={(event) => {
-                            const organizationId = event.target.value
-                                ? Number(event.target.value)
-                                : '';
+                    <Select
+                        value={
+                            form.data.organization_id === ''
+                                ? 'none'
+                                : form.data.organization_id.toString()
+                        }
+                        onValueChange={(value) => {
+                            const organizationId =
+                                value === 'none' ? '' : Number(value);
                             form.setData('organization_id', organizationId);
 
                             if (organizationId === '') {
@@ -229,41 +238,58 @@ function UserEditor({
                                 setSelectedPermissions([]);
                             }
                         }}
-                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                     >
-                        <option value="">No organization</option>
-                        {organizations.map((organization) => (
-                            <option
-                                key={organization.id}
-                                value={organization.id}
-                            >
-                                {organization.name}
-                            </option>
-                        ))}
-                    </select>
+                        <SelectTrigger
+                            id={`user-organization-${user?.id ?? 'new'}`}
+                            className="w-full"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="none">
+                                No organization
+                            </SelectItem>
+                            {organizations.map((organization) => (
+                                <SelectItem
+                                    key={organization.id}
+                                    value={organization.id.toString()}
+                                >
+                                    {organization.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                     <InputError message={form.errors.organization_id} />
                 </div>
                 <div className="grid gap-2">
                     <Label htmlFor={`user-role-${user?.id ?? 'new'}`}>
                         Organization role
                     </Label>
-                    <select
-                        id={`user-role-${user?.id ?? 'new'}`}
+                    <Select
                         value={form.data.organization_role}
                         disabled={form.data.organization_id === ''}
-                        onChange={(event) =>
-                            form.setData(
-                                'organization_role',
-                                event.target
-                                    .value as UserFormData['organization_role'],
-                            )
-                        }
-                        className="h-9 rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50"
+                        onValueChange={(value) => {
+                            if (
+                                value === 'owner' ||
+                                value === 'admin' ||
+                                value === 'member'
+                            ) {
+                                form.setData('organization_role', value);
+                            }
+                        }}
                     >
-                        <option value="owner">Owner</option>
-                        <option value="admin">Admin</option>
-                        <option value="member">Member</option>
-                    </select>
+                        <SelectTrigger
+                            id={`user-role-${user?.id ?? 'new'}`}
+                            className="w-full"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="owner">Owner</SelectItem>
+                            <SelectItem value="admin">Admin</SelectItem>
+                            <SelectItem value="member">Member</SelectItem>
+                        </SelectContent>
+                    </Select>
                     <InputError message={form.errors.organization_role} />
                 </div>
             </div>

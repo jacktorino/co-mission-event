@@ -130,7 +130,7 @@ export default function EventManagementSidebar({
     }
 
     return (
-        <aside className="w-full shrink-0 border-b bg-background px-4 py-6 lg:w-64 lg:border-r lg:border-b-0 lg:py-8">
+        <aside className="w-full shrink-0 border-b bg-background px-4 py-6 lg:h-full lg:w-64 lg:overflow-hidden lg:rounded-bl-2xl lg:border-r lg:border-b-0 lg:py-8">
             <div className="mb-5 border-b pb-4">
                 <p className="mt-1 truncate font-medium" title={event.title}>
                     {event.title}

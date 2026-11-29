@@ -14,6 +14,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 const COMMON_TASK_SUGGESTIONS = [
     'Confirm event date and venue',
@@ -194,24 +201,38 @@ export default function EventPlan({
                         </div>
                         <div className="grid gap-2">
                             <Label htmlFor="new-task-assignee">Assign to</Label>
-                            <select
-                                id="new-task-assignee"
-                                value={taskForm.data.assigned_user_id}
-                                onChange={(change) =>
+                            <Select
+                                value={
+                                    taskForm.data.assigned_user_id ||
+                                    'unassigned'
+                                }
+                                onValueChange={(value) =>
                                     taskForm.setData(
                                         'assigned_user_id',
-                                        change.target.value,
+                                        value === 'unassigned' ? '' : value,
                                     )
                                 }
-                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                             >
-                                <option value="">Unassigned</option>
-                                {staff.map((member) => (
-                                    <option key={member.id} value={member.id}>
-                                        {member.name}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger
+                                    id="new-task-assignee"
+                                    className="w-full"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="unassigned">
+                                        Unassigned
+                                    </SelectItem>
+                                    {staff.map((member) => (
+                                        <SelectItem
+                                            key={member.id}
+                                            value={member.id.toString()}
+                                        >
+                                            {member.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             {taskForm.errors.assigned_user_id && (
                                 <p className="text-sm text-destructive">
                                     {taskForm.errors.assigned_user_id}
@@ -290,35 +311,40 @@ export default function EventPlan({
                                     >
                                         {task.title}
                                     </span>
-                                    <select
+                                    <Select
                                         value={
                                             task.assigned_user_id?.toString() ??
-                                            ''
+                                            'unassigned'
                                         }
-                                        aria-label={`Assign ${task.title}`}
-                                        onChange={(change) =>
+                                        onValueChange={(value) =>
                                             updateTask(task, {
                                                 assigned_user_id:
-                                                    change.target.value === ''
+                                                    value === 'unassigned'
                                                         ? null
-                                                        : Number(
-                                                              change.target
-                                                                  .value,
-                                                          ),
+                                                        : Number(value),
                                             })
                                         }
-                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-52"
                                     >
-                                        <option value="">Unassigned</option>
-                                        {staff.map((member) => (
-                                            <option
-                                                key={member.id}
-                                                value={member.id}
-                                            >
-                                                {member.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger
+                                            aria-label={`Assign ${task.title}`}
+                                            className="w-full sm:w-52"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="unassigned">
+                                                Unassigned
+                                            </SelectItem>
+                                            {staff.map((member) => (
+                                                <SelectItem
+                                                    key={member.id}
+                                                    value={member.id.toString()}
+                                                >
+                                                    {member.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                     <Button
                                         type="button"
                                         variant="ghost"
@@ -392,24 +418,35 @@ export default function EventPlan({
                         </div>
                         <div className="grid gap-2">
                             <Label htmlFor="new-role-assignee">Assign to</Label>
-                            <select
-                                id="new-role-assignee"
-                                value={roleForm.data.user_id}
-                                onChange={(change) =>
+                            <Select
+                                value={roleForm.data.user_id || 'unassigned'}
+                                onValueChange={(value) =>
                                     roleForm.setData(
                                         'user_id',
-                                        change.target.value,
+                                        value === 'unassigned' ? '' : value,
                                     )
                                 }
-                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                             >
-                                <option value="">Unassigned</option>
-                                {staff.map((member) => (
-                                    <option key={member.id} value={member.id}>
-                                        {member.name}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger
+                                    id="new-role-assignee"
+                                    className="w-full"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="unassigned">
+                                        Unassigned
+                                    </SelectItem>
+                                    {staff.map((member) => (
+                                        <SelectItem
+                                            key={member.id}
+                                            value={member.id.toString()}
+                                        >
+                                            {member.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             {roleForm.errors.user_id && (
                                 <p className="text-sm text-destructive">
                                     {roleForm.errors.user_id}
@@ -437,32 +474,40 @@ export default function EventPlan({
                                     <span className="min-w-0 flex-1 text-sm font-medium">
                                         {role.title}
                                     </span>
-                                    <select
-                                        value={role.user_id?.toString() ?? ''}
-                                        aria-label={`Assign ${role.title}`}
-                                        onChange={(change) =>
+                                    <Select
+                                        value={
+                                            role.user_id?.toString() ??
+                                            'unassigned'
+                                        }
+                                        onValueChange={(value) =>
                                             updateRole(role, {
                                                 user_id:
-                                                    change.target.value === ''
+                                                    value === 'unassigned'
                                                         ? null
-                                                        : Number(
-                                                              change.target
-                                                                  .value,
-                                                          ),
+                                                        : Number(value),
                                             })
                                         }
-                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-52"
                                     >
-                                        <option value="">Unassigned</option>
-                                        {staff.map((member) => (
-                                            <option
-                                                key={member.id}
-                                                value={member.id}
-                                            >
-                                                {member.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger
+                                            aria-label={`Assign ${role.title}`}
+                                            className="w-full sm:w-52"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="unassigned">
+                                                Unassigned
+                                            </SelectItem>
+                                            {staff.map((member) => (
+                                                <SelectItem
+                                                    key={member.id}
+                                                    value={member.id.toString()}
+                                                >
+                                                    {member.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                     <Button
                                         type="button"
                                         variant="ghost"

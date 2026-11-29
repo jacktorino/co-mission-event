@@ -7,6 +7,13 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import staffRoutes, {
     invite as inviteRoute,
     update as updateRoute,
@@ -134,20 +141,24 @@ function InviteStaffForm({
                 {canManagePermissions && (
                     <div className="grid gap-2">
                         <Label htmlFor="invite-role">Role label</Label>
-                        <select
-                            id="invite-role"
+                        <Select
                             value={form.data.role}
-                            onChange={(event) =>
-                                form.setData(
-                                    'role',
-                                    event.target.value as 'admin' | 'member',
-                                )
-                            }
-                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                            onValueChange={(value) => {
+                                if (value === 'admin' || value === 'member') {
+                                    form.setData('role', value);
+                                }
+                            }}
                         >
-                            <option value="member">Staff</option>
-                            <option value="admin">Administrator</option>
-                        </select>
+                            <SelectTrigger id="invite-role" className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="member">Staff</SelectItem>
+                                <SelectItem value="admin">
+                                    Administrator
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
                 )}
             </div>
@@ -250,26 +261,32 @@ function MemberCard({
                                         <Label htmlFor={`role-${member.id}`}>
                                             Role label
                                         </Label>
-                                        <select
-                                            id={`role-${member.id}`}
+                                        <Select
                                             value={form.data.role}
-                                            onChange={(event) =>
-                                                form.setData(
-                                                    'role',
-                                                    event.target.value as
-                                                        | 'admin'
-                                                        | 'member',
-                                                )
-                                            }
-                                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                            onValueChange={(value) => {
+                                                if (
+                                                    value === 'admin' ||
+                                                    value === 'member'
+                                                ) {
+                                                    form.setData('role', value);
+                                                }
+                                            }}
                                         >
-                                            <option value="member">
-                                                Staff
-                                            </option>
-                                            <option value="admin">
-                                                Administrator
-                                            </option>
-                                        </select>
+                                            <SelectTrigger
+                                                id={`role-${member.id}`}
+                                                className="w-full"
+                                            >
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="member">
+                                                    Staff
+                                                </SelectItem>
+                                                <SelectItem value="admin">
+                                                    Administrator
+                                                </SelectItem>
+                                            </SelectContent>
+                                        </Select>
                                     </div>
                                     <div className="grid gap-2">
                                         <Label
@@ -277,34 +294,43 @@ function MemberCard({
                                         >
                                             Department
                                         </Label>
-                                        <select
-                                            id={`department-${member.id}`}
-                                            value={form.data.department_id}
-                                            onChange={(event) =>
+                                        <Select
+                                            value={
+                                                form.data.department_id === ''
+                                                    ? 'none'
+                                                    : form.data.department_id.toString()
+                                            }
+                                            onValueChange={(value) =>
                                                 form.setData(
                                                     'department_id',
-                                                    event.target.value
-                                                        ? Number(
-                                                              event.target
-                                                                  .value,
-                                                          )
-                                                        : '',
+                                                    value === 'none'
+                                                        ? ''
+                                                        : Number(value),
                                                 )
                                             }
-                                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                                         >
-                                            <option value="">
-                                                No department
-                                            </option>
-                                            {departments.map((department) => (
-                                                <option
-                                                    key={department.id}
-                                                    value={department.id}
-                                                >
-                                                    {department.name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            <SelectTrigger
+                                                id={`department-${member.id}`}
+                                                className="w-full"
+                                            >
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="none">
+                                                    No department
+                                                </SelectItem>
+                                                {departments.map(
+                                                    (department) => (
+                                                        <SelectItem
+                                                            key={department.id}
+                                                            value={department.id.toString()}
+                                                        >
+                                                            {department.name}
+                                                        </SelectItem>
+                                                    ),
+                                                )}
+                                            </SelectContent>
+                                        </Select>
                                         <InputError
                                             message={form.errors.department_id}
                                         />
