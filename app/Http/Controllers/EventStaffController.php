@@ -41,6 +41,14 @@ class EventStaffController extends Controller
             404,
         );
 
+        if ($event->organizer_id !== $user->id) {
+            $event->planTasks()
+                ->where('assigned_user_id', $user->id)
+                ->update(['assigned_user_id' => null]);
+            $event->planRoles()
+                ->where('user_id', $user->id)
+                ->update(['user_id' => null]);
+        }
         $event->users()->detach($user);
 
         return back()->with('success', 'Event access removed.');

@@ -34,6 +34,7 @@ class EventRegistrationController extends Controller
         }
 
         return Inertia::render('events/registrations', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,

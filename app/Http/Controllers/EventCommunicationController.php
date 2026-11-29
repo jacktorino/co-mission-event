@@ -17,6 +17,7 @@ class EventCommunicationController extends Controller
         $this->ensureEventIsManageable($request, $event);
 
         return Inertia::render('events/notifications', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,

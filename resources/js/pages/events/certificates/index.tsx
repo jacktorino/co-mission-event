@@ -1,13 +1,16 @@
 import { type FormEvent } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     generate as generateCertificates,
+    index as certificatesIndex,
     update as updateCertificateDesign,
 } from '@/actions/App/Http/Controllers/EventCertificateController';
+import { Breadcrumbs } from '@/components/breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { myEvents } from '@/routes';
+import { manage as manageEvent } from '@/routes/events';
 
 type CertificateDesign = {
     enabled: boolean;
@@ -54,13 +57,19 @@ export default function EventCertificates({
             <Head title={`Certificates · ${event.title}`} />
             <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="space-y-2">
-                    <Link
-                        href="/my-events"
-                        className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:underline"
-                    >
-                        <ArrowLeft className="size-4" />
-                        Back to Event Management
-                    </Link>
+                    <Breadcrumbs
+                        breadcrumbs={[
+                            { title: 'My Events', href: myEvents() },
+                            {
+                                title: event.title,
+                                href: manageEvent.url(event.id),
+                            },
+                            {
+                                title: 'Certificates',
+                                href: certificatesIndex.url(event.id),
+                            },
+                        ]}
+                    />
                     <p className="text-sm font-medium text-primary">
                         {event.title}
                     </p>

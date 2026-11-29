@@ -1,6 +1,6 @@
 import { type FormEvent } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Blocks, Check } from 'lucide-react';
+import { Blocks, Check } from 'lucide-react';
 
 import { updateModules as updateEventModules } from '@/actions/App/Http/Controllers/EventModuleController';
 import { Button } from '@/components/ui/button';
@@ -45,13 +45,6 @@ export default function EventModules({
             <Head title={`Special modules · ${event.title}`} />
             <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="space-y-3">
-                    <Link
-                        href="/my-events"
-                        className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                    >
-                        <ArrowLeft className="size-4" />
-                        Back to Event Management
-                    </Link>
                     <div>
                         <p className="text-sm font-medium text-primary">
                             {event.title}

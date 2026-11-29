@@ -1,5 +1,4 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
 import {
     approve as approveRegistration,
     cancel as cancelRegistration,
@@ -8,7 +7,6 @@ import {
 } from '@/actions/App/Http/Controllers/EventRegistrationController';
 import { index as attendeesIndex } from '@/actions/App/Http/Controllers/EventAttendeeController';
 import { Button } from '@/components/ui/button';
-import { myEvents } from '@/routes';
 
 type RegistrationStatus =
     | 'pending'
@@ -88,13 +86,6 @@ export default function EventRegistrations({
             <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-2">
-                        <Link
-                            href={myEvents()}
-                            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                        >
-                            <ArrowLeft className="size-4" />
-                            Back to Event Management
-                        </Link>
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">
                                 Registrations

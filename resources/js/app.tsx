@@ -3,10 +3,23 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
+import EventManagementLayout from '@/layouts/event-management-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const eventManagementPages = new Set([
+    'events/notifications',
+    'events/modules/index',
+    'events/modules/show',
+    'events/plan',
+    'events/schedule',
+    'events/registrations',
+    'events/tickets/index',
+    'events/attendees/index',
+    'events/attendees/show',
+    'events/check-in/index',
+]);
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -20,6 +33,8 @@ void createInertiaApp({
                 return AuthLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
+            case eventManagementPages.has(name):
+                return [AppLayout, EventManagementLayout];
             default:
                 return AppLayout;
         }

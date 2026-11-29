@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -47,6 +48,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, TicketOrder> $ticketOrders
  * @property-read Collection<int, EventModuleItem> $moduleItems
  * @property-read Collection<int, EventModuleSetting> $moduleSettings
+ * @property-read Collection<int, EventPlanTask> $planTasks
+ * @property-read Collection<int, EventPlanRole> $planRoles
  */
 #[Fillable([
     'organizer_id',
@@ -112,6 +115,28 @@ class Event extends Model
             ->withTimestamps();
     }
 
+    /** @return Builder<User> */
+    public function assignableStaff(): Builder
+    {
+        return User::query()
+            ->where('organization_id', $this->organization_id)
+            ->where(function (Builder $query): void {
+                $query->whereIn('id', $this->users()->select('users.id'))
+                    ->orWhere('id', $this->organizer_id);
+            });
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function assignableStaffIds(): array
+    {
+        return $this->assignableStaff()
+            ->pluck('users.id')
+            ->map(fn (int|string $id): int => (int) $id)
+            ->all();
+    }
+
     /** @return BelongsTo<Organization, $this> */
     public function organization(): BelongsTo
     {
@@ -146,6 +171,18 @@ class Event extends Model
     public function moduleSettings(): HasMany
     {
         return $this->hasMany(EventModuleSetting::class);
+    }
+
+    /** @return HasMany<EventPlanTask, $this> */
+    public function planTasks(): HasMany
+    {
+        return $this->hasMany(EventPlanTask::class);
+    }
+
+    /** @return HasMany<EventPlanRole, $this> */
+    public function planRoles(): HasMany
+    {
+        return $this->hasMany(EventPlanRole::class);
     }
 
     /** @return HasMany<EventSession, $this> */

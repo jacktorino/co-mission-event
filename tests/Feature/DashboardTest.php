@@ -23,6 +23,99 @@ test('authenticated users can visit the dashboard', function () {
         );
 });
 
+test('organizers can open an event management overview by event id', function () {
+    $organizer = User::factory()->organizationOwner()->create();
+    $event = Event::factory()->create([
+        'organizer_id' => $organizer->id,
+        'organization_id' => $organizer->organization_id,
+    ]);
+
+    $this->actingAs($organizer)
+        ->get(route('events.manage', ['eventId' => $event->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('my-events')
+            ->where('selectedEvent.id', $event->id)
+            ->where('selectedEvent.title', $event->title),
+        );
+});
+
+test('organizers cannot open another organization event management overview', function () {
+    $organizer = User::factory()->organizationOwner()->create();
+    $otherOrganizer = User::factory()->organizationOwner()->create();
+    $event = Event::factory()->create([
+        'organizer_id' => $otherOrganizer->id,
+        'organization_id' => $otherOrganizer->organization_id,
+    ]);
+
+    $this->actingAs($organizer)
+        ->get(route('events.manage', ['eventId' => $event->id]))
+        ->assertNotFound();
+});
+
+test('only public published events expose share details in the event overview', function () {
+    $organizer = User::factory()->organizationOwner()->create();
+    $event = Event::factory()->create([
+        'organizer_id' => $organizer->id,
+        'organization_id' => $organizer->organization_id,
+    ]);
+
+    $this->actingAs($organizer)
+        ->get(route('events.manage', ['eventId' => $event->id]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('selectedEvent.public_url', route('events.show', $event->slug))
+            ->where('selectedEvent.public_qr_code_url', route('events.qr', $event->slug)),
+        );
+
+    $event->update(['visibility' => 'private']);
+
+    $this->actingAs($organizer)
+        ->get(route('events.manage', ['eventId' => $event->id]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('selectedEvent.public_url', null)
+            ->where('selectedEvent.public_qr_code_url', null),
+        );
+
+    $event->update(['status' => 'draft', 'visibility' => 'public']);
+
+    $this->actingAs($organizer)
+        ->get(route('events.manage', ['eventId' => $event->id]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('selectedEvent.public_url', null)
+            ->where('selectedEvent.public_qr_code_url', null),
+        );
+});
+
+test('public event QR codes are served as SVG images', function () {
+    $organizer = User::factory()->organizationOwner()->create();
+    $event = Event::factory()->create([
+        'organizer_id' => $organizer->id,
+        'organization_id' => $organizer->organization_id,
+    ]);
+
+    $response = $this->get(route('events.qr', $event->slug))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/svg+xml; charset=UTF-8')
+        ->assertSee('<svg', false);
+
+    expect(str_contains($response->getContent(), '<?xml'))->toBeFalse();
+});
+
+test('private and draft event QR codes are not publicly accessible', function (array $attributes) {
+    $organizer = User::factory()->organizationOwner()->create();
+    $event = Event::factory()->create([
+        'organizer_id' => $organizer->id,
+        'organization_id' => $organizer->organization_id,
+    ]);
+    $event->update($attributes);
+
+    $this->get(route('events.qr', $event->slug))
+        ->assertNotFound();
+})->with([
+    'private event' => [['visibility' => 'private']],
+    'draft event' => [['status' => 'draft']],
+]);
+
 test('dashboard provides the selected event type template fields', function () {
     $user = User::factory()->organizationOwner()->create();
     $category = EventCategory::create([

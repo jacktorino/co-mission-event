@@ -1,8 +1,12 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Copy, ExternalLink, Pencil, QrCode } from 'lucide-react';
-import { update as updateEvent } from '@/actions/App/Http/Controllers/EventController';
+import { Copy, ExternalLink, FileText, Pencil, QrCode } from 'lucide-react';
+import {
+    draft as draftEvent,
+    update as updateEvent,
+} from '@/actions/App/Http/Controllers/EventController';
 import { Button } from '@/components/ui/button';
+import { Breadcrumbs } from '@/components/breadcrumbs';
 import {
     Dialog,
     DialogContent,
@@ -22,6 +26,7 @@ import {
     type RegistrationQuestion,
 } from '@/components/registration-question-builder';
 import { myEvents } from '@/routes';
+import { manage as manageEvent } from '@/routes/events';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { prepareEventImageUpload } from '@/lib/prepare-event-image';
 import venuesRoute from '@/routes/organization/venues';
@@ -191,13 +196,15 @@ export default function EditEvent({
             <main className="mx-auto w-full max-w-5xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-2">
-                        <Link
-                            href={myEvents()}
-                            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                        >
-                            <ArrowLeft className="size-4" />
-                            Back to Event Management
-                        </Link>
+                        <Breadcrumbs
+                            breadcrumbs={[
+                                { title: 'My Events', href: myEvents() },
+                                {
+                                    title: event.title,
+                                    href: manageEvent.url(event.id),
+                                },
+                            ]}
+                        />
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">
                                 Edit event
@@ -210,38 +217,60 @@ export default function EditEvent({
                             </p>
                         </div>
                     </div>
-                    {event.public_url && (
-                        <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {event.status !== 'draft' && (
                             <Button
                                 type="button"
                                 variant="outline"
-                                onClick={() => void copyText(event.public_url!)}
+                                onClick={() =>
+                                    router.post(
+                                        draftEvent.url(event.id),
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
                             >
-                                <Copy className="size-4" />
-                                {copiedText === event.public_url
-                                    ? 'Link copied'
-                                    : 'Copy link'}
+                                <FileText className="size-4" />
+                                {event.status === 'archived'
+                                    ? 'Restore as draft'
+                                    : 'Make draft'}
                             </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setIsQrDialogOpen(true)}
-                            >
-                                <QrCode className="size-4" />
-                                QR code
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={event.public_url}
-                                    target="_blank"
-                                    rel="noreferrer"
+                        )}
+                        {event.public_url && (
+                            <>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() =>
+                                        void copyText(event.public_url!)
+                                    }
                                 >
-                                    <ExternalLink className="size-4" />
-                                    View public page
-                                </a>
-                            </Button>
-                        </div>
-                    )}
+                                    <Copy className="size-4" />
+                                    {copiedText === event.public_url
+                                        ? 'Link copied'
+                                        : 'Copy link'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setIsQrDialogOpen(true)}
+                                >
+                                    <QrCode className="size-4" />
+                                    QR code
+                                </Button>
+                                <Button variant="outline" asChild>
+                                    <a
+                                        href={event.public_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        <ExternalLink className="size-4" />
+                                        View public page
+                                    </a>
+                                </Button>
+                            </>
+                        )}
+                    </div>
                 </header>
 
                 <Dialog open={isQrDialogOpen} onOpenChange={setIsQrDialogOpen}>
@@ -256,7 +285,7 @@ export default function EditEvent({
                                     alt={`QR code linking to ${event.title}`}
                                     className="size-64 rounded-lg border bg-white p-3"
                                 />
-                                <p className="w-full break-all text-center text-sm text-muted-foreground">
+                                <p className="w-full text-center text-sm break-all text-muted-foreground">
                                     {event.public_url}
                                 </p>
                             </div>
@@ -274,7 +303,9 @@ export default function EditEvent({
                             )}
                             <Button
                                 type="button"
-                                onClick={() => void copyText(event.public_url ?? '')}
+                                onClick={() =>
+                                    void copyText(event.public_url ?? '')
+                                }
                             >
                                 <Copy className="size-4" />
                                 {copiedText === event.public_url

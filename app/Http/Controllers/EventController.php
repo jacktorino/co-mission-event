@@ -26,6 +26,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class EventController extends Controller
 {
@@ -88,16 +89,7 @@ class EventController extends Controller
     {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
         $event->load(['type.category', 'venues']);
-        $publicUrl = $event->status === 'published' && $event->visibility === 'public'
-            ? route('events.show', ['event' => $event->slug])
-            : null;
-        $publicQrCodeUrl = null;
-
-        if ($publicUrl !== null) {
-            $renderer = new ImageRenderer(new RendererStyle(360, 4), new SvgImageBackEnd);
-            $qrSvg = (new Writer($renderer))->writeString($publicUrl);
-            $publicQrCodeUrl = 'data:image/svg+xml;base64,'.base64_encode($qrSvg);
-        }
+        $publicShareDetails = $this->eventPublicShareDetails($event);
         $eventStaff = $event->users()
             ->select('users.id', 'users.name', 'users.email', 'event_user.role as assigned_role')
             ->get()
@@ -140,8 +132,8 @@ class EventController extends Controller
                 'registration_requires_approval' => $event->registration_requires_approval,
                 'registration_questions' => $event->registration_questions ?? [],
                 'status' => $event->status,
-                'public_url' => $publicUrl,
-                'public_qr_code_url' => $publicQrCodeUrl,
+                'public_url' => $publicShareDetails['public_url'],
+                'public_qr_code_url' => $publicShareDetails['public_qr_code_url'],
                 'event_type' => $event->custom_type ?? $event->type?->name,
                 'banner_url' => $event->banner_path
                     ? Storage::disk('public')->url($event->banner_path)
@@ -439,6 +431,30 @@ class EventController extends Controller
         $event->delete();
 
         return redirect()->route('my-events')->with('success', 'Event deleted.');
+    }
+
+    public function qrCode(Event $event): SymfonyResponse
+    {
+        abort_unless(
+            $event->status === 'published' && $event->visibility === 'public',
+            404,
+        );
+
+        $publicUrl = route('events.show', ['event' => $event->slug]);
+        $renderer = new ImageRenderer(new RendererStyle(360, 4), new SvgImageBackEnd);
+        $qrSvg = (new Writer($renderer))->writeString($publicUrl);
+        $svgStart = strpos($qrSvg, '<svg');
+
+        if ($svgStart === false) {
+            throw new RuntimeException('The QR code generator did not return valid SVG markup.');
+        }
+
+        $qrSvg = substr($qrSvg, $svgStart);
+
+        return response($qrSvg, headers: [
+            'Content-Type' => 'image/svg+xml; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function show(Event $event): Response

@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             EventCategorySeeder::class,
             DemoAccountsSeeder::class,
+            EventPlanSeeder::class,
         ]);
     }
 }

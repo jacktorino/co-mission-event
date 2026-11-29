@@ -50,6 +50,7 @@ class EventAttendeeController extends Controller
             ]);
 
         return Inertia::render('events/attendees/index', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,
@@ -89,6 +90,7 @@ class EventAttendeeController extends Controller
             ]);
 
         return Inertia::render('events/attendees/show', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,

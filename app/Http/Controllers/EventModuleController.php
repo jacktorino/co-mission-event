@@ -23,6 +23,7 @@ class EventModuleController extends Controller
             ->all();
 
         return Inertia::render('events/modules/index', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => ['id' => $event->id, 'title' => $event->title],
             'modules' => collect($registry->all())
                 ->map(fn (array $module, string $key): array => [
@@ -77,6 +78,7 @@ class EventModuleController extends Controller
             ->get();
 
         return Inertia::render('events/modules/show', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => ['id' => $event->id, 'title' => $event->title],
             'moduleKey' => $module,
             'module' => [

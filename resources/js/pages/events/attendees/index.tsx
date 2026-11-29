@@ -1,6 +1,5 @@
 import { type FormEvent, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
 import {
     exportMethod as exportAttendees,
     index as attendeesIndex,
@@ -124,13 +123,6 @@ export default function EventAttendees({
             <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="flex flex-wrap items-end justify-between gap-4">
                     <div className="space-y-2">
-                        <Link
-                            href="/my-events"
-                            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                        >
-                            <ArrowLeft className="size-4" />
-                            Back to Event Management
-                        </Link>
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">
                                 Attendees

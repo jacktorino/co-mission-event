@@ -84,6 +84,7 @@ class TicketingController extends Controller
             ]);
 
         return Inertia::render('events/tickets/index', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,

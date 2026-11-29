@@ -21,6 +21,7 @@ class EventScheduleController extends Controller
         $this->ensureEventBelongsToOrganization($request, $event);
 
         return Inertia::render('events/schedule', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,

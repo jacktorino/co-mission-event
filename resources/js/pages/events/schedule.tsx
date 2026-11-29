@@ -1,11 +1,10 @@
 import { type FormEvent } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, CalendarDays, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Plus, Trash2 } from 'lucide-react';
 import { update as updateSchedule } from '@/actions/App/Http/Controllers/EventScheduleController';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { myEvents } from '@/routes';
 import speakersRoute from '@/routes/organization/speakers';
 import venuesRoute from '@/routes/organization/venues';
 
@@ -150,14 +149,7 @@ export default function EventSchedulePage({
             <Head title={`Schedule · ${event.title}`} />
             <main className="mx-auto w-full max-w-6xl space-y-6 px-3 py-5 sm:space-y-8 sm:px-6 sm:py-8 lg:px-8">
                 <header className="space-y-5">
-                    <div className="flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
-                        <Link
-                            href={myEvents()}
-                            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                        >
-                            <ArrowLeft className="size-4" />
-                            Back to Event Management
-                        </Link>
+                    <div className="flex justify-end border-b pb-5">
                         <nav
                             aria-label="Schedule resources"
                             className="flex flex-wrap gap-2"

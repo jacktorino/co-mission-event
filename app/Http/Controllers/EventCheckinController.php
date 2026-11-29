@@ -21,6 +21,7 @@ class EventCheckinController extends Controller
         $this->ensureEventIsManageable($request, $event);
 
         return Inertia::render('events/check-in/index', [
+            'eventNavigation' => $this->eventManagementNavigation($request, $event),
             'event' => [
                 'id' => $event->id,
                 'title' => $event->title,

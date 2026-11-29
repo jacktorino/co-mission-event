@@ -9,6 +9,9 @@ use App\Http\Controllers\EventCheckinController;
 use App\Http\Controllers\EventCommunicationController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventModuleController;
+use App\Http\Controllers\EventPlanController;
+use App\Http\Controllers\EventPlanRoleController;
+use App\Http\Controllers\EventPlanTaskController;
 use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\EventScheduleController;
 use App\Http\Controllers\EventStaffController;
@@ -28,6 +31,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
+Route::get('/events/{eventId}', [DashboardController::class, 'myEvents'])
+    ->whereNumber('eventId')
+    ->middleware(['auth', 'verified', 'organization.setup'])
+    ->name('events.manage');
+Route::get('/events/{event:slug}/qr', [EventController::class, 'qrCode'])
+    ->name('events.qr');
 Route::get('/events/{event:slug}', [EventController::class, 'show'])
     ->name('events.show');
 Route::post('/events/{event:slug}/registrations', [RegistrationController::class, 'store'])
@@ -170,6 +179,18 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
             Route::delete('/{module}/items/{item}', [EventModuleController::class, 'destroyItem'])
                 ->whereNumber('item')
                 ->name('items.destroy');
+        });
+    Route::prefix('events/{event}/plan')
+        ->name('events.plan.')
+        ->middleware('event.permission:manage_event_features')
+        ->group(function () {
+            Route::get('/', [EventPlanController::class, 'index'])->name('index');
+            Route::post('/tasks', [EventPlanTaskController::class, 'store'])->name('tasks.store');
+            Route::patch('/tasks/{task}', [EventPlanTaskController::class, 'update'])->name('tasks.update');
+            Route::delete('/tasks/{task}', [EventPlanTaskController::class, 'destroy'])->name('tasks.destroy');
+            Route::post('/roles', [EventPlanRoleController::class, 'store'])->name('roles.store');
+            Route::patch('/roles/{role}', [EventPlanRoleController::class, 'update'])->name('roles.update');
+            Route::delete('/roles/{role}', [EventPlanRoleController::class, 'destroy'])->name('roles.destroy');
         });
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
         ->middleware('event.permission:manage_event_features')

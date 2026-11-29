@@ -28,7 +28,10 @@ class EventCertificateController extends Controller
             ->count();
 
         return Inertia::render('events/certificates/index', [
-            'event' => ['id' => $event->id, 'title' => $event->title],
+            'event' => [
+                'id' => $event->id,
+                'title' => $event->title,
+            ],
             'design' => [
                 'enabled' => $design?->enabled ?? false,
                 'template' => $design?->template ?? 'classic',
