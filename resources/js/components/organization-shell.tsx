@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
 import {
     BarChart3,
+    BellRing,
     Building2,
     MapPin,
     Mic2,
@@ -16,6 +17,7 @@ import departments from '@/routes/organization/departments';
 import speakers from '@/routes/organization/speakers';
 import staff from '@/routes/organization/staff';
 import venues from '@/routes/organization/venues';
+import OrganizationNotificationTemplateController from '@/actions/App/Http/Controllers/OrganizationNotificationTemplateController';
 import { cn } from '@/lib/utils';
 
 type OrganizationSection =
@@ -24,6 +26,7 @@ type OrganizationSection =
     | 'departments'
     | 'speakers'
     | 'venues'
+    | 'notifications'
     | 'analytics';
 
 type OrganizationShellProps = {
@@ -64,6 +67,12 @@ const navigation = [
         href: venues.index(),
     },
     {
+        key: 'notifications',
+        label: 'Notifications',
+        icon: BellRing,
+        href: OrganizationNotificationTemplateController.index.url(),
+    },
+    {
         key: 'analytics',
         label: 'Analytics',
         icon: BarChart3,
@@ -95,6 +104,8 @@ export function OrganizationShell({
                             (item.key === 'speakers' &&
                                 !permissions.manageEvents) ||
                             (item.key === 'venues' &&
+                                !permissions.manageEvents) ||
+                            (item.key === 'notifications' &&
                                 !permissions.manageEvents) ||
                             (item.key === 'analytics' &&
                                 !permissions.viewAnalytics)

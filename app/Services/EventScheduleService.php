@@ -46,12 +46,12 @@ class EventScheduleService
     /**
      * @param  array<int, SessionInput>  $sessions
      */
-    public function update(Event $event, array $sessions): void
+    public function update(Event $event, array $sessions): ?string
     {
-        DB::transaction(function () use ($event, $sessions): void {
+        return DB::transaction(function () use ($event, $sessions): ?string {
             $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
             $existingSessions = $lockedEvent->eventSessions()
-                ->with('registrations:id')
+                ->with(['registrations:id', 'presenters:id'])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
@@ -94,6 +94,7 @@ class EventScheduleService
                 throw ValidationException::withMessages($errors);
             }
 
+            $changeSummary = $this->summarizeChanges($existingSessions, $plannedSessions);
             $retainedIds = [];
 
             foreach ($plannedSessions as $plannedSession) {
@@ -126,7 +127,85 @@ class EventScheduleService
             $lockedEvent->eventSessions()
                 ->whereNotIn('id', $retainedIds)
                 ->delete();
+
+            return $changeSummary;
         });
+    }
+
+    /**
+     * @param  Collection<int, EventSession>  $existingSessions
+     * @param  array<int, PlannedSession>  $plannedSessions
+     */
+    private function summarizeChanges(
+        Collection $existingSessions,
+        array $plannedSessions,
+    ): ?string {
+        $plannedById = collect($plannedSessions)
+            ->filter(fn (array $session): bool => $session['id'] !== null)
+            ->keyBy('id');
+        $changes = [];
+
+        foreach ($plannedSessions as $planned) {
+            if ($planned['id'] === null) {
+                $changes[] = "Added: {$planned['title']}";
+
+                continue;
+            }
+
+            $existing = $existingSessions->get($planned['id']);
+
+            if ($existing === null) {
+                continue;
+            }
+
+            $oldPresenterIds = $existing->presenters
+                ->pluck('id')
+                ->map(fn (int|string $id): int => (int) $id)
+                ->sort()
+                ->values()
+                ->all();
+            $newPresenterIds = collect($planned['speaker_ids'])
+                ->sort()
+                ->values()
+                ->all();
+            $speakerDataChanged = $planned['uses_speaker_profiles']
+                ? $oldPresenterIds !== $newPresenterIds
+                : ($existing->speakers ?? []) !== $planned['speakers'];
+
+            if (
+                $existing->title !== $planned['title']
+                || $existing->description !== $planned['description']
+                || $existing->day_date->toDateString() !== $planned['day_date']
+                || $existing->track !== $planned['track']
+                || ! $existing->starts_at->equalTo($planned['starts_at'])
+                || ! $existing->ends_at->equalTo($planned['ends_at'])
+                || $existing->capacity !== $planned['capacity']
+                || $existing->venue_id !== $planned['venue_id']
+                || $speakerDataChanged
+                || $existing->sort_order !== $planned['sort_order']
+            ) {
+                $changes[] = "Updated: {$planned['title']}";
+            }
+        }
+
+        foreach ($existingSessions as $existing) {
+            if ($plannedById->get($existing->id) === null) {
+                $changes[] = "Removed: {$existing->title}";
+            }
+        }
+
+        if ($changes === []) {
+            return null;
+        }
+
+        $visibleChanges = array_slice($changes, 0, 20);
+        $remainingCount = count($changes) - count($visibleChanges);
+
+        if ($remainingCount > 0) {
+            $visibleChanges[] = "{$remainingCount} additional session changes.";
+        }
+
+        return implode("\n", $visibleChanges);
     }
 
     /**

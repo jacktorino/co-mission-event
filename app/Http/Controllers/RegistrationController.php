@@ -171,6 +171,18 @@ class RegistrationController extends Controller
                         'note' => $entry['note'] ?? null,
                     ])
                     ->all(),
+                'communications' => $registration->communications()
+                    ->orderByDesc('sent_at')
+                    ->limit(50)
+                    ->get()
+                    ->map(fn ($communication): array => [
+                        'id' => $communication->id,
+                        'kind' => $communication->kind,
+                        'subject' => $communication->subject,
+                        'body' => $communication->body,
+                        'sent_at' => $communication->sent_at->toIso8601String(),
+                    ])
+                    ->all(),
             ],
         ]);
     }

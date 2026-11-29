@@ -5,12 +5,14 @@ use App\Http\Controllers\AttendeeCommunicationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EventAttendeeController;
 use App\Http\Controllers\EventCheckinController;
+use App\Http\Controllers\EventCommunicationController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\EventScheduleController;
 use App\Http\Controllers\OrganizationAnalyticsController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationDepartmentController;
+use App\Http\Controllers\OrganizationNotificationTemplateController;
 use App\Http\Controllers\OrganizationSetupController;
 use App\Http\Controllers\OrganizationSpeakerController;
 use App\Http\Controllers\OrganizationStaffController;
@@ -117,6 +119,16 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
             Route::post('/orders/{ticketOrder}/refund', [TicketingController::class, 'refund'])
                 ->name('refund');
         });
+    Route::prefix('events/{event}/notifications')
+        ->name('events.notifications.')
+        ->middleware('organization.permission:manage_events')
+        ->group(function () {
+            Route::get('/', [EventCommunicationController::class, 'index'])
+                ->name('index');
+            Route::post('/announcements', [EventCommunicationController::class, 'sendAnnouncement'])
+                ->middleware('throttle:10,1')
+                ->name('announcements.store');
+        });
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
         ->middleware('organization.permission:manage_events')
         ->name('events.edit');
@@ -184,6 +196,12 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         Route::resource('venues', OrganizationVenueController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->middleware('organization.permission:manage_events');
+        Route::get('/notifications', [OrganizationNotificationTemplateController::class, 'index'])
+            ->middleware('organization.permission:manage_events')
+            ->name('notifications.index');
+        Route::put('/notifications', [OrganizationNotificationTemplateController::class, 'update'])
+            ->middleware('organization.permission:manage_events')
+            ->name('notifications.update');
 
         Route::get('/analytics', [OrganizationAnalyticsController::class, 'index'])
             ->middleware('organization.permission:view_analytics')

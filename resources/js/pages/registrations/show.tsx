@@ -12,6 +12,14 @@ type RegistrationAnswer = {
     answer: string;
 };
 
+type AttendeeCommunication = {
+    id: number;
+    kind: string;
+    subject: string;
+    body: string;
+    sent_at: string;
+};
+
 type TicketOrderDetails = {
     order_number: string;
     ticket_name: string;
@@ -79,6 +87,7 @@ type RegistrationDetails = {
     session_selection_message: string | null;
     answers: RegistrationAnswer[];
     history: RegistrationHistoryEntry[];
+    communications: AttendeeCommunication[];
 };
 
 function formatPrice(amountCents: number, currency: string): string {
@@ -588,6 +597,34 @@ export default function RegistrationShow({
                                 </div>
                             ))}
                         </dl>
+                    </section>
+                )}
+
+                {registration.communications.length > 0 && (
+                    <section className="space-y-4 rounded-xl border p-5">
+                        <h2 className="font-semibold">
+                            Notifications &amp; communication
+                        </h2>
+                        <ol className="grid gap-4">
+                            {registration.communications.map(
+                                (communication) => (
+                                    <li
+                                        key={communication.id}
+                                        className="space-y-1 border-l-2 border-primary/30 pl-4"
+                                    >
+                                        <p className="font-medium">
+                                            {communication.subject}
+                                        </p>
+                                        <p className="text-sm whitespace-pre-wrap text-muted-foreground">
+                                            {communication.body}
+                                        </p>
+                                        <time className="text-xs text-muted-foreground">
+                                            {formatDate(communication.sent_at)}
+                                        </time>
+                                    </li>
+                                ),
+                            )}
+                        </ol>
                     </section>
                 )}
 

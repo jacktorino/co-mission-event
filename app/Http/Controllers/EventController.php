@@ -10,6 +10,7 @@ use App\Models\EventType;
 use App\Models\Speaker;
 use App\Models\User;
 use App\Models\Venue;
+use App\Services\AttendeeNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -126,8 +127,11 @@ class EventController extends Controller
         ]);
     }
 
-    public function update(UpdateEventRequest $request, Event $event): RedirectResponse
-    {
+    public function update(
+        UpdateEventRequest $request,
+        Event $event,
+        AttendeeNotificationService $notifications,
+    ): RedirectResponse {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
 
         $data = $request->validated();
@@ -171,9 +175,19 @@ class EventController extends Controller
             ? Carbon::parse($data['ends_at'], $timezone)->utc()
             : null;
 
+        $oldTitle = $event->title;
+        $oldStartsAt = $event->starts_at->copy();
+        $oldEndsAt = $event->ends_at?->copy();
         $oldBannerPath = $event->banner_path;
         $oldGalleryPaths = $event->gallery_paths ?? [];
         $oldTimezone = $event->timezone;
+        $eventScheduleChanged = $oldTitle !== $data['title']
+            || ! $oldStartsAt->equalTo($data['starts_at'])
+            || (($oldEndsAt === null) !== ($data['ends_at'] === null))
+            || ($oldEndsAt !== null && $data['ends_at'] !== null && ! $oldEndsAt->equalTo($data['ends_at']))
+            || $oldTimezone !== $timezone;
+        $reminderScheduleChanged = ! $oldStartsAt->equalTo($data['starts_at'])
+            || $oldTimezone !== $timezone;
         $newBanner = $request->file('banner');
         $newGallery = $request->file('gallery');
 
@@ -189,8 +203,19 @@ class EventController extends Controller
             $data['gallery_paths'] = [];
         }
 
-        DB::transaction(function () use ($event, $data, $oldTimezone, $timezone, $venueSync): void {
+        DB::transaction(function () use (
+            $event,
+            $data,
+            $oldTimezone,
+            $timezone,
+            $venueSync,
+            $reminderScheduleChanged,
+        ): void {
             $event->update($data);
+
+            if ($reminderScheduleChanged) {
+                $event->forceFill(['reminder_sent_at' => null])->save();
+            }
 
             if ($venueSync !== null) {
                 if (
@@ -225,6 +250,53 @@ class EventController extends Controller
 
         if ($oldGalleryPaths !== $event->gallery_paths) {
             Storage::disk('public')->delete($oldGalleryPaths);
+        }
+
+        $event->refresh();
+
+        if ($eventScheduleChanged) {
+            $scheduleChanges = [];
+
+            if ($oldTitle !== $event->title) {
+                $scheduleChanges[] = "Event title changed from \"{$oldTitle}\" to \"{$event->title}\".";
+            }
+
+            if (! $oldStartsAt->equalTo($event->starts_at)) {
+                $scheduleChanges[] = 'Start time changed from '.$oldStartsAt
+                    ->copy()
+                    ->setTimezone($oldTimezone)
+                    ->format('F j, Y g:i A T').' to '.$event->starts_at
+                    ->copy()
+                    ->setTimezone($event->timezone)
+                    ->format('F j, Y g:i A T').'.';
+            }
+
+            if (
+                ($oldEndsAt === null) !== ($event->ends_at === null)
+                || ($oldEndsAt !== null && $event->ends_at !== null && ! $oldEndsAt->equalTo($event->ends_at))
+            ) {
+                $oldEnd = $oldEndsAt?->copy()
+                    ->setTimezone($oldTimezone)
+                    ->format('F j, Y g:i A T') ?? 'not set';
+                $newEnd = $event->ends_at?->copy()
+                    ->setTimezone($event->timezone)
+                    ->format('F j, Y g:i A T') ?? 'not set';
+                $scheduleChanges[] = "End time changed from {$oldEnd} to {$newEnd}.";
+            }
+
+            if ($oldTimezone !== $event->timezone) {
+                $scheduleChanges[] = "Time zone changed from {$oldTimezone} to {$event->timezone}.";
+            }
+
+            $actor = $request->user();
+            abort_unless($actor instanceof User, 403);
+
+            $notifications->sendToEvent(
+                $event,
+                'schedule_change',
+                ['schedule_changes' => implode("\n", $scheduleChanges)],
+                $actor->id,
+            );
         }
 
         return redirect()->route('my-events')->with('success', 'Event updated successfully.');

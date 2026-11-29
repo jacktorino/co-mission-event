@@ -15,6 +15,8 @@ class RegistrationStatusNotification extends Notification
         public string $eventTitle,
         public string $status,
         public string $manageUrl,
+        private readonly ?string $subjectOverride = null,
+        private readonly ?string $messageOverride = null,
     ) {}
 
     /**
@@ -32,22 +34,27 @@ class RegistrationStatusNotification extends Notification
      */
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->subject($this->subjectLine())
-            ->greeting("Hello {$this->attendeeName},")
-            ->line($this->statusMessage())
+            ->greeting("Hello {$this->attendeeName},");
+
+        foreach (explode("\n", $this->statusMessage()) as $line) {
+            $mail->line($line);
+        }
+
+        return $mail
             ->line("Event: {$this->eventTitle}")
             ->action('View registration', $this->manageUrl);
     }
 
     public function subjectLine(): string
     {
-        return "Registration update for {$this->eventTitle}";
+        return $this->subjectOverride ?? "Registration update for {$this->eventTitle}";
     }
 
     public function statusMessage(): string
     {
-        return match ($this->status) {
+        return $this->messageOverride ?? match ($this->status) {
             'confirmed' => 'Your place is confirmed.',
             'pending' => 'Your registration is awaiting organizer approval or payment verification.',
             'waitlisted' => 'The event is full. You have been added to the waitlist.',

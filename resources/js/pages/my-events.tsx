@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Archive,
+    BellRing,
     CalendarDays,
     Copy,
     ExternalLink,
@@ -17,6 +18,7 @@ import {
 } from '@/actions/App/Http/Controllers/EventController';
 import { edit as editSchedule } from '@/actions/App/Http/Controllers/EventScheduleController';
 import { index as attendeesIndex } from '@/actions/App/Http/Controllers/EventAttendeeController';
+import EventCommunicationController from '@/actions/App/Http/Controllers/EventCommunicationController';
 import { index as registrationsIndex } from '@/actions/App/Http/Controllers/EventRegistrationController';
 import { EventCountdown } from '@/components/event-countdown';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
@@ -308,6 +310,20 @@ export default function MyEvents({
                                                             >
                                                                 <Pencil className="size-4" />
                                                                 Edit
+                                                            </Link>
+                                                        </Button>
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            variant="outline"
+                                                        >
+                                                            <Link
+                                                                href={EventCommunicationController.index.url(
+                                                                    event.id,
+                                                                )}
+                                                            >
+                                                                <BellRing className="size-4" />
+                                                                Announcements
                                                             </Link>
                                                         </Button>
                                                         <Button

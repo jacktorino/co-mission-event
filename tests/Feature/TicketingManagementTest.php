@@ -7,6 +7,7 @@ use App\Models\TicketPayment;
 use App\Models\TicketPromotion;
 use App\Models\TicketType;
 use App\Models\User;
+use App\Notifications\EventNoticeNotification;
 use App\Notifications\RegistrationStatusNotification;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -201,6 +202,18 @@ it('creates a paid order with a discount and lets organizers verify and refund i
     expect($registration->fresh()->status)->toBe('confirmed')
         ->and($order->fresh()->status)->toBe('paid')
         ->and($payment->fresh()->status)->toBe('verified');
+    Notification::assertSentOnDemand(
+        EventNoticeNotification::class,
+        fn (EventNoticeNotification $notification, array $channels, object $notifiable): bool => $notification->subject
+            === 'Ticket confirmed: '.$event->title
+            && str_contains($notification->message, $order->order_number)
+            && $notifiable->routes['mail'] === 'buyer@example.com',
+    );
+    $this->assertDatabaseHas('attendee_communications', [
+        'registration_id' => $registration->id,
+        'kind' => 'ticket_confirmation',
+        'subject' => 'Ticket confirmed: '.$event->title,
+    ]);
 
     $this->post(route('events.tickets.refund', [
         'event' => $event->id,

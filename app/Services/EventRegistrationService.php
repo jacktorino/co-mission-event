@@ -2,13 +2,10 @@
 
 namespace App\Services;
 
-use App\Models\AttendeeCommunication;
 use App\Models\Event;
 use App\Models\Registration;
 use App\Models\User;
-use App\Notifications\RegistrationStatusNotification;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -17,6 +14,7 @@ class EventRegistrationService
 {
     public function __construct(
         private readonly EventSessionRegistrationService $sessionRegistrations,
+        private readonly AttendeeNotificationService $notifications,
     ) {}
 
     /**
@@ -135,14 +133,19 @@ class EventRegistrationService
                 'registration' => $registration,
                 'token' => $token,
                 'status' => $status,
-                'event_title' => $lockedEvent->title,
+                'event' => $lockedEvent,
             ];
         });
 
         $this->notifyStatus(
             $result['registration'],
-            $result['event_title'],
+            $result['event'],
             $result['status'],
+            $result['token'],
+        );
+        $this->notifications->sendTicketConfirmation(
+            $result['event'],
+            $result['registration'],
             $result['token'],
         );
 
@@ -185,10 +188,11 @@ class EventRegistrationService
                 $actor->id,
             );
 
-            return [$lockedRegistration, $lockedEvent->title, $token];
+            return [$lockedRegistration, $lockedEvent, $token];
         });
 
         $this->notifyStatus($result[0], $result[1], 'confirmed', $result[2]);
+        $this->notifications->sendTicketConfirmation($result[1], $result[0], $result[2]);
     }
 
     public function reject(Event $event, Registration $registration, User $actor): void
@@ -212,7 +216,7 @@ class EventRegistrationService
             $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,
-                'event_title' => $lockedEvent->title,
+                'event' => $lockedEvent,
                 'status' => 'rejected',
                 'token' => $token,
             ]];
@@ -250,7 +254,7 @@ class EventRegistrationService
             $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,
-                'event_title' => $lockedEvent->title,
+                'event' => $lockedEvent,
                 'status' => 'cancelled',
                 'token' => $token,
             ]];
@@ -301,7 +305,7 @@ class EventRegistrationService
             $this->cancelUnpaidTicketOrders($lockedRegistration);
             $notifications = [[
                 'registration' => $lockedRegistration,
-                'event_title' => $lockedEvent->title,
+                'event' => $lockedEvent,
                 'status' => 'cancelled',
                 'token' => $newToken,
             ]];
@@ -425,7 +429,7 @@ class EventRegistrationService
     }
 
     /**
-     * @return array<int, array{registration: Registration, event_title: string, status: string, token: string}>
+     * @return array<int, array{registration: Registration, event: Event, status: string, token: string}>
      */
     private function promoteWaitlist(Event $event): array
     {
@@ -458,7 +462,7 @@ class EventRegistrationService
 
             $notifications[] = [
                 'registration' => $registration,
-                'event_title' => $event->title,
+                'event' => $event,
                 'status' => $status,
                 'token' => $token,
             ];
@@ -468,15 +472,21 @@ class EventRegistrationService
     }
 
     /**
-     * @param  array<int, array{registration: Registration, event_title: string, status: string, token: string}>  $notifications
+     * @param  array<int, array{registration: Registration, event: Event, status: string, token: string}>  $notifications
      */
     private function sendNotifications(array $notifications): void
     {
         foreach ($notifications as $notification) {
             $this->notifyStatus(
                 $notification['registration'],
-                $notification['event_title'],
+                $notification['event'],
                 $notification['status'],
+                $notification['token'],
+            );
+
+            $this->notifications->sendTicketConfirmation(
+                $notification['event'],
+                $notification['registration'],
                 $notification['token'],
             );
         }
@@ -484,31 +494,15 @@ class EventRegistrationService
 
     private function notifyStatus(
         Registration $registration,
-        string $eventTitle,
+        Event $event,
         string $status,
         string $token,
     ): void {
-        $manageUrl = route('registrations.show', [
-            'registration' => $registration->id,
-            'token' => $token,
-        ]);
-
-        $notification = new RegistrationStatusNotification(
-            $registration->name,
-            $eventTitle,
+        $this->notifications->sendRegistrationStatus(
+            $registration,
+            $event,
             $status,
-            $manageUrl,
+            $token,
         );
-
-        Notification::route('mail', $registration->email)->notify($notification);
-
-        AttendeeCommunication::query()->create([
-            'registration_id' => $registration->id,
-            'recipient_email' => $registration->email,
-            'kind' => 'registration_status',
-            'subject' => $notification->subjectLine(),
-            'body' => $notification->statusMessage(),
-            'sent_at' => now(),
-        ]);
     }
 }

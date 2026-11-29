@@ -6,6 +6,8 @@ use App\Http\Requests\UpdateEventScheduleRequest;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\Speaker;
+use App\Models\User;
+use App\Services\AttendeeNotificationService;
 use App\Services\EventScheduleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -78,8 +80,20 @@ class EventScheduleController extends Controller
         UpdateEventScheduleRequest $request,
         Event $event,
         EventScheduleService $schedule,
+        AttendeeNotificationService $notifications,
     ): RedirectResponse {
-        $schedule->update($event, $request->validated()['sessions']);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+
+        $changeSummary = $schedule->update($event, $request->validated()['sessions']);
+        if ($changeSummary !== null) {
+            $notifications->sendToEvent(
+                $event,
+                'schedule_change',
+                ['schedule_changes' => $changeSummary],
+                $actor->id,
+            );
+        }
 
         return redirect()
             ->route('events.schedule.edit', $event)
