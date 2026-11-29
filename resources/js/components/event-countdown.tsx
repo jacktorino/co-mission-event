@@ -5,6 +5,7 @@ type EventCountdownProps = {
     startsAt: string;
     endsAt?: string | null;
     className?: string;
+    compact?: boolean;
 };
 
 function pad(value: number): string {
@@ -15,6 +16,7 @@ export function EventCountdown({
     startsAt,
     endsAt,
     className,
+    compact = false,
 }: EventCountdownProps) {
     const [now, setNow] = useState(() => Date.now());
     const startsAtTime = new Date(startsAt).getTime();
@@ -70,19 +72,23 @@ export function EventCountdown({
             aria-label={message}
             className={cn(
                 'flex flex-wrap items-center gap-2 text-sm font-semibold text-white',
+                compact && 'gap-1.5 text-xs sm:gap-2 sm:text-sm',
                 className,
             )}
         >
             {timeUnits.length > 0 ? (
                 <>
-                    <span className="mr-1">Starts in</span>
+                    <span className={cn('mr-1', compact && 'mr-0.5 sm:mr-1')}>Starts in</span>
                     {timeUnits.map(({ value, unit }) => (
                         <span
                             key={unit}
-                            className="inline-flex min-w-16 items-baseline justify-center gap-1 rounded-lg border border-white/20 bg-emerald-950/75 px-3 py-2.5 text-2xl leading-none font-extrabold tabular-nums shadow-[0_3px_0_rgba(2,20,16,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md sm:min-w-20 sm:text-3xl"
+                            className={cn(
+                                'inline-flex min-w-16 items-baseline justify-center gap-1 rounded-lg border border-white/20 bg-emerald-950/75 px-3 py-2.5 text-2xl leading-none font-extrabold tabular-nums shadow-[0_3px_0_rgba(2,20,16,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md sm:min-w-20 sm:text-3xl',
+                                compact && 'min-w-12 gap-0.5 px-2 py-2 text-xl sm:min-w-16 sm:gap-1 sm:px-3 sm:py-2.5 sm:text-2xl',
+                            )}
                         >
                             {value}
-                            <span className="text-base font-semibold text-emerald-100/75 sm:text-lg">
+                            <span className={cn('text-base font-semibold text-emerald-100/75 sm:text-lg', compact && 'text-sm sm:text-base')}>
                                 {unit}
                             </span>
                         </span>

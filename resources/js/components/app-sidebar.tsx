@@ -1,5 +1,11 @@
 import { Link } from '@inertiajs/react';
-import { BarChart3, Building2, CalendarDays, House } from 'lucide-react';
+import {
+    BarChart3,
+    Building2,
+    CalendarDays,
+    CalendarRange,
+    House,
+} from 'lucide-react';
 
 import AppLogoIcon from '@/components/app-logo-icon';
 import { NavMain } from '@/components/nav-main';
@@ -15,7 +21,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 
-import { dashboard } from '@/routes';
+import { dashboard, eventCalendar } from '@/routes';
 import {
     analytics as organizationAnalytics,
     index as organizationIndex,
@@ -32,6 +38,11 @@ const mainNavItems: NavItem[] = [
         title: 'Events',
         href: '/my-events',
         icon: CalendarDays,
+    },
+    {
+        title: 'Calendar',
+        href: eventCalendar(),
+        icon: CalendarRange,
     },
     {
         title: 'Organization',

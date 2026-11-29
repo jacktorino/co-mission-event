@@ -141,8 +141,8 @@ class RegisterForEventRequest extends FormRequest
                 : ['prohibited'],
             'promo_code' => ['nullable', 'string', 'max:32'],
             'payment_method' => $requiresPayment
-                ? ['required', Rule::in(['gcash', 'maya', 'manual'])]
-                : ['nullable', Rule::in(['gcash', 'maya', 'manual'])],
+                ? ['required', Rule::in(['gcash', 'maya'])]
+                : ['nullable', Rule::in(['gcash', 'maya'])],
             'payment_completed' => $requiresPayment
                 ? ['required', 'accepted']
                 : ['prohibited'],

@@ -58,6 +58,9 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
     Route::get('/my-events', [DashboardController::class, 'myEvents'])
         ->name('my-events');
 
+    Route::get('/event-calendar', [DashboardController::class, 'calendar'])
+        ->name('event-calendar');
+
     // Draft and published event creation
     Route::post('/events', [EventController::class, 'store'])
         ->middleware('organization.permission:manage_events')

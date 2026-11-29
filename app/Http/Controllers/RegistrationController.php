@@ -124,9 +124,13 @@ class RegistrationController extends Controller
                     'payment_method' => $ticketOrder->payment?->method,
                     'payment_status' => $ticketOrder->payment?->status,
                     'payment_instructions' => $registration->event->payment_instructions,
-                    'payment_qr_url' => $registration->event->payment_qr_path === null
+                    'payment_qr_url' => ($ticketOrder->payment?->method === 'maya'
+                        ? $registration->event->maya_qr_path
+                        : $registration->event->gcash_qr_path) === null
                         ? null
-                        : Storage::disk('public')->url($registration->event->payment_qr_path),
+                        : Storage::disk('public')->url($ticketOrder->payment?->method === 'maya'
+                            ? $registration->event->maya_qr_path
+                            : $registration->event->gcash_qr_path),
                 ],
                 'can_cancel' => in_array(
                     $registration->status,

@@ -66,7 +66,7 @@ class TicketOrderService
         $proofPath = $data['payment_proof_path'] ?? null;
 
         if ($totalCents > 0 && (
-            ! in_array($paymentMethod, ['gcash', 'maya', 'manual'], true)
+            ! in_array($paymentMethod, ['gcash', 'maya'], true)
             || ! is_string($proofPath)
         )) {
             throw ValidationException::withMessages([

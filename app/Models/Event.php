@@ -36,6 +36,8 @@ use Illuminate\Support\Carbon;
  * @property array<int, array<string, mixed>>|null $registration_questions
  * @property string|null $payment_instructions
  * @property string|null $payment_qr_path
+ * @property string|null $gcash_qr_path
+ * @property string|null $maya_qr_path
  * @property-read Organization|null $organization
  * @property-read Collection<int, Registration> $registrations
  * @property-read Collection<int, EventSession> $eventSessions
@@ -66,6 +68,8 @@ use Illuminate\Support\Carbon;
     'registration_questions',
     'payment_instructions',
     'payment_qr_path',
+    'gcash_qr_path',
+    'maya_qr_path',
     'status',
     'template_data',
 ])]

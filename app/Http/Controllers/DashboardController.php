@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Event;
 use App\Models\EventCategory;
 use App\Models\Organization;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -54,6 +55,77 @@ class DashboardController extends Controller
                         })->all(),
                     ];
                 })->all(),
+        ]);
+    }
+
+    public function calendar(Request $request): Response
+    {
+        $validated = $request->validate([
+            'month' => ['nullable', 'date_format:Y-m'],
+        ]);
+        $monthStart = CarbonImmutable::parse(
+            $validated['month'] ?? now()->format('Y-m'),
+            config('app.timezone'),
+        )->startOfMonth();
+        $rangeStart = $monthStart->subDay();
+        $rangeEnd = $monthStart->endOfMonth()->addDay();
+        $user = $request->user();
+        $organizationId = $user->organization_id;
+        $canViewOrganizationEvents = $user->isPlatformAdmin()
+            || in_array($user->organization_role, ['owner', 'admin'], true)
+            || ($organizationId !== null && (
+                $user->hasOrganizationPermission('view_events')
+                || collect(Organization::EVENT_PERMISSIONS)
+                    ->contains(fn (string $permission): bool => $user->hasOrganizationPermission($permission))
+            ));
+
+        $events = Event::query()
+            ->with(['type.category', 'venues'])
+            ->where('starts_at', '<=', $rangeEnd)
+            ->where(function ($query) use ($rangeStart): void {
+                $query->where('starts_at', '>=', $rangeStart)
+                    ->orWhere('ends_at', '>=', $rangeStart);
+            })
+            ->where(function ($query) use ($user, $organizationId, $canViewOrganizationEvents): void {
+                if ($user->isPlatformAdmin()) {
+                    return;
+                }
+
+                if ($canViewOrganizationEvents && $organizationId !== null) {
+                    $query->where('organization_id', $organizationId);
+
+                    return;
+                }
+
+                $query->where(function ($assignedEvents) use ($user): void {
+                    $assignedEvents->where('organizer_id', $user->id)
+                        ->orWhereHas('users', fn ($assignedUsers) => $assignedUsers->whereKey($user->id));
+                });
+            })
+            ->orderBy('starts_at')
+            ->get()
+            ->map(function (Event $event): array {
+                $start = $event->starts_at->timezone($event->timezone);
+                $end = $event->ends_at?->timezone($event->timezone);
+
+                return [
+                    'id' => $event->id,
+                    'title' => $event->title,
+                    'status' => $event->status,
+                    'starts_at' => $event->starts_at->toIso8601String(),
+                    'ends_at' => $event->ends_at?->toIso8601String(),
+                    'timezone' => $event->timezone,
+                    'start_date' => $start->toDateString(),
+                    'end_date' => ($end ?? $start)->toDateString(),
+                    'venue' => $event->venues->pluck('name')->join(', ') ?: $event->venue,
+                    'category_color' => $event->type?->category?->color,
+                ];
+            })
+            ->values();
+
+        return Inertia::render('event-calendar', [
+            'month' => $monthStart->format('Y-m'),
+            'events' => $events,
         ]);
     }
 

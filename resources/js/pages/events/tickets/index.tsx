@@ -49,8 +49,10 @@ type TicketingFormData = {
     promotions: PromotionDraft[];
     deleted_promotion_ids: number[];
     payment_instructions: string;
-    payment_qr: File | null;
-    remove_payment_qr: boolean;
+    gcash_payment_qr: File | null;
+    maya_payment_qr: File | null;
+    remove_gcash_payment_qr: boolean;
+    remove_maya_payment_qr: boolean;
 };
 
 type TicketOrderRecord = {
@@ -175,7 +177,8 @@ export default function EventTickets({
         title: string;
         timezone: string;
         payment_instructions: string | null;
-        payment_qr_url: string | null;
+        gcash_qr_url: string | null;
+        maya_qr_url: string | null;
     };
     ticketTypes: TicketTypeRecord[];
     promotions: PromotionRecord[];
@@ -208,8 +211,10 @@ export default function EventTickets({
         })),
         deleted_promotion_ids: [],
         payment_instructions: event.payment_instructions ?? '',
-        payment_qr: null,
-        remove_payment_qr: false,
+        gcash_payment_qr: null,
+        maya_payment_qr: null,
+        remove_gcash_payment_qr: false,
+        remove_maya_payment_qr: false,
     });
     const [refundDetails, setRefundDetails] = useState<
         Record<number, { reference: string; note: string }>
@@ -866,13 +871,12 @@ export default function EventTickets({
                     <section className="space-y-5 rounded-xl border p-5">
                         <div>
                             <h2 className="text-xl font-semibold">
-                                GCash / Maya payment instructions
+                                GCash and PayMaya payment methods
                             </h2>
                             <p className="text-sm text-muted-foreground">
-                                Provide the event’s payment details. Attendees
-                                upload proof; organizers verify transfers
-                                manually. Do not enter private account
-                                credentials.
+                                Add separate QR codes for each wallet.
+                                Attendees choose a payment method at checkout
+                                and see its matching QR code.
                             </p>
                         </div>
                         <div className="grid gap-2">
@@ -899,51 +903,36 @@ export default function EventTickets({
                                 </p>
                             )}
                         </div>
-                        {event.payment_qr_url &&
-                            !form.data.remove_payment_qr && (
-                                <img
-                                    src={event.payment_qr_url}
-                                    alt="Current event payment QR code"
-                                    className="max-h-64 w-fit rounded-lg border bg-white p-2"
-                                />
-                            )}
-                        <div className="grid gap-2">
-                            <Label htmlFor="payment-qr">
-                                Upload or replace payment QR (JPG, PNG, WebP; up
-                                to 3 MB)
-                            </Label>
-                            <Input
-                                id="payment-qr"
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                onChange={(change) =>
-                                    form.setData(
-                                        'payment_qr',
-                                        change.target.files?.[0] ?? null,
-                                    )
-                                }
-                            />
-                            {form.errors.payment_qr && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.payment_qr}
-                                </p>
-                            )}
-                        </div>
-                        {event.payment_qr_url && (
-                            <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    checked={form.data.remove_payment_qr}
-                                    onChange={(change) =>
-                                        form.setData(
-                                            'remove_payment_qr',
-                                            change.target.checked,
-                                        )
-                                    }
-                                />
-                                Remove current payment QR
-                            </label>
-                        )}
+                        {([
+                            ['gcash', 'GCash', 'gcash_payment_qr', 'remove_gcash_payment_qr', event.gcash_qr_url],
+                            ['maya', 'PayMaya', 'maya_payment_qr', 'remove_maya_payment_qr', event.maya_qr_url],
+                        ] as const).map(([slug, label, uploadKey, removeKey, qrUrl]) => (
+                            <div key={slug} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
+                                <div className="space-y-2">
+                                    <Label htmlFor={`${slug}-payment-qr`}>{label} QR code (JPG, PNG, WebP; up to 3 MB)</Label>
+                                    <Input
+                                        id={`${slug}-payment-qr`}
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={(change) => form.setData(uploadKey, change.target.files?.[0] ?? null)}
+                                    />
+                                    {form.errors[uploadKey] && <p className="text-sm text-destructive">{form.errors[uploadKey]}</p>}
+                                    {qrUrl && (
+                                        <label className="flex items-center gap-2 text-sm">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data[removeKey]}
+                                                onChange={(change) => form.setData(removeKey, change.target.checked)}
+                                            />
+                                            Remove {label} QR code
+                                        </label>
+                                    )}
+                                </div>
+                                {qrUrl && !form.data[removeKey] && (
+                                    <img src={qrUrl} alt={`${label} payment QR code`} className="max-h-48 w-fit rounded-lg border bg-white p-2" />
+                                )}
+                            </div>
+                        ))}
                     </section>
 
                     <div className="flex justify-end">

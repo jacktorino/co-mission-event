@@ -1,18 +1,28 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
-import {
-    show as showEvent,
-    update as updateEvent,
-} from '@/actions/App/Http/Controllers/EventController';
+import { ArrowLeft, Copy, ExternalLink, Pencil, QrCode } from 'lucide-react';
+import { update as updateEvent } from '@/actions/App/Http/Controllers/EventController';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import {
     RegistrationQuestionBuilder,
     type RegistrationQuestion,
 } from '@/components/registration-question-builder';
 import { myEvents } from '@/routes';
+import { useClipboard } from '@/hooks/use-clipboard';
 import venuesRoute from '@/routes/organization/venues';
 import {
     update as updateEventStaff,
@@ -42,6 +52,8 @@ type EventDetails = {
     registration_questions: RegistrationQuestion[];
     clear_registration_questions: boolean;
     status: string;
+    public_url: string | null;
+    public_qr_code_url: string | null;
     event_type: string | null;
     banner_url: string | null;
     gallery_urls: string[];
@@ -76,6 +88,90 @@ type EventStaffMember = {
 
 type OrganizationStaffMember = Omit<EventStaffMember, 'role'>;
 
+const bannerUploadTargetSize = 1_700_000;
+const bannerMaximumSourceSize = 25 * 1024 * 1024;
+
+async function prepareBannerUpload(file: File): Promise<File> {
+    if (file.size > bannerMaximumSourceSize) {
+        throw new Error('Choose a banner smaller than 25 MB.');
+    }
+
+    if (file.size <= bannerUploadTargetSize) {
+        return file;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+
+    try {
+        const image = new Image();
+        image.src = objectUrl;
+        await image.decode();
+
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+
+        if (!context) {
+            throw new Error('This image could not be prepared for upload.');
+        }
+
+        let scale = Math.min(
+            1,
+            2560 / Math.max(image.naturalWidth, image.naturalHeight),
+        );
+
+        for (let resizeAttempt = 0; resizeAttempt < 5; resizeAttempt += 1) {
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(
+                1,
+                Math.round(image.naturalHeight * scale),
+            );
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+            for (const quality of [0.9, 0.84, 0.78, 0.72, 0.66]) {
+                const blob = await new Promise<Blob>((resolve, reject) => {
+                    canvas.toBlob(
+                        (result) => {
+                            if (result) {
+                                resolve(result);
+                            } else {
+                                reject(
+                                    new Error(
+                                        'This image could not be prepared for upload.',
+                                    ),
+                                );
+                            }
+                        },
+                        'image/webp',
+                        quality,
+                    );
+                });
+
+                if (blob.size <= bannerUploadTargetSize) {
+                    const baseName = file.name.replace(/\.[^.]+$/, '');
+
+                    return new File(
+                        [blob],
+                        `${baseName || 'event-banner'}.webp`,
+                        {
+                            type: 'image/webp',
+                            lastModified: Date.now(),
+                        },
+                    );
+                }
+            }
+
+            scale *= 0.82;
+        }
+
+        throw new Error(
+            'This banner could not be reduced enough to upload. Choose a smaller image.',
+        );
+    } finally {
+        URL.revokeObjectURL(objectUrl);
+    }
+}
+
 export default function EditEvent({
     event,
     venues,
@@ -90,9 +186,17 @@ export default function EditEvent({
     canManageStaff: boolean;
 }) {
     const [selectedStaffId, setSelectedStaffId] = useState('');
+    const [isQrDialogOpen, setIsQrDialogOpen] = useState(false);
+    const [copiedText, copyText] = useClipboard();
     const [selectedRole, setSelectedRole] = useState<'organizer' | 'staff'>(
         'staff',
     );
+    const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(
+        null,
+    );
+    const [isPreparingBanner, setIsPreparingBanner] = useState(false);
+    const bannerInputRef = useRef<HTMLInputElement>(null);
+    const bannerSelectionId = useRef(0);
     const form = useForm<EventFormData>({
         title: event.title,
         description: event.description ?? '',
@@ -113,6 +217,52 @@ export default function EditEvent({
         _method: 'put',
     });
 
+    useEffect(() => {
+        return () => {
+            if (bannerPreviewUrl) {
+                URL.revokeObjectURL(bannerPreviewUrl);
+            }
+        };
+    }, [bannerPreviewUrl]);
+
+    async function selectBanner(file: File | null): Promise<void> {
+        if (!file) {
+            return;
+        }
+
+        const selectionId = bannerSelectionId.current + 1;
+        bannerSelectionId.current = selectionId;
+        setIsPreparingBanner(true);
+        setBannerPreviewUrl(null);
+        form.clearErrors('banner');
+        form.setData('banner', null);
+        form.setData('remove_banner', false);
+
+        try {
+            const preparedBanner = await prepareBannerUpload(file);
+
+            if (selectionId !== bannerSelectionId.current) {
+                return;
+            }
+
+            setBannerPreviewUrl(URL.createObjectURL(preparedBanner));
+            form.setData('banner', preparedBanner);
+        } catch (error) {
+            if (selectionId === bannerSelectionId.current) {
+                form.setError(
+                    'banner',
+                    error instanceof Error
+                        ? error.message
+                        : 'The banner could not be prepared for upload.',
+                );
+            }
+        } finally {
+            if (selectionId === bannerSelectionId.current) {
+                setIsPreparingBanner(false);
+            }
+        }
+    }
+
     const submit = (submission: FormEvent) => {
         submission.preventDefault();
         form.post(updateEvent.url(event.id), { forceFormData: true });
@@ -121,7 +271,7 @@ export default function EditEvent({
     return (
         <>
             <Head title={`Edit ${event.title}`} />
-            <main className="mx-auto w-full max-w-4xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
+            <main className="mx-auto w-full max-w-5xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-2">
                         <Link
@@ -143,151 +293,280 @@ export default function EditEvent({
                             </p>
                         </div>
                     </div>
-                    {event.status === 'published' &&
-                        event.visibility === 'public' && (
-                            <Button variant="outline" asChild>
-                                <Link
-                                    href={showEvent.url({
-                                        event: { slug: event.slug },
-                                    })}
-                                >
-                                    View public page
-                                </Link>
-                            </Button>
-                        )}
-                </header>
-
-                {canManageStaff && (
-                    <section className="space-y-4 rounded-xl border p-5">
-                        <div>
-                            <h2 className="font-semibold">Event access</h2>
-                            <p className="text-sm text-muted-foreground">
-                                Assign organizers to manage this event or staff
-                                to handle check-in.
-                            </p>
-                        </div>
-                        <div className="flex flex-wrap items-end gap-3">
-                            <div className="grid min-w-56 flex-1 gap-2">
-                                <Label htmlFor="event-staff-member">
-                                    Organization member
-                                </Label>
-                                <select
-                                    id="event-staff-member"
-                                    value={selectedStaffId}
-                                    onChange={(change) =>
-                                        setSelectedStaffId(change.target.value)
-                                    }
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                >
-                                    <option value="">Select a member</option>
-                                    {organizationStaff.map((member) => (
-                                        <option
-                                            key={member.id}
-                                            value={member.id}
-                                        >
-                                            {member.name} ({member.email})
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="event-staff-role">
-                                    Event role
-                                </Label>
-                                <select
-                                    id="event-staff-role"
-                                    value={selectedRole}
-                                    onChange={(change) =>
-                                        setSelectedRole(
-                                            change.target.value as
-                                                | 'organizer'
-                                                | 'staff',
-                                        )
-                                    }
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                >
-                                    <option value="staff">Event staff</option>
-                                    <option value="organizer">
-                                        Event organiser
-                                    </option>
-                                </select>
-                            </div>
+                    {event.public_url && (
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 type="button"
-                                disabled={!selectedStaffId}
-                                onClick={() => {
-                                    if (!selectedStaffId) return;
-
-                                    router.put(
-                                        updateEventStaff.url({
-                                            event: event.id,
-                                            user: Number(selectedStaffId),
-                                        }),
-                                        { role: selectedRole },
-                                        {
-                                            preserveScroll: true,
-                                            onSuccess: () =>
-                                                setSelectedStaffId(''),
-                                        },
-                                    );
-                                }}
+                                variant="outline"
+                                onClick={() => void copyText(event.public_url!)}
                             >
-                                Assign access
+                                <Copy className="size-4" />
+                                {copiedText === event.public_url
+                                    ? 'Link copied'
+                                    : 'Copy link'}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setIsQrDialogOpen(true)}
+                            >
+                                <QrCode className="size-4" />
+                                QR code
+                            </Button>
+                            <Button variant="outline" asChild>
+                                <a
+                                    href={event.public_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <ExternalLink className="size-4" />
+                                    View public page
+                                </a>
                             </Button>
                         </div>
-                        {organizationStaff.length === 0 && (
-                            <p className="text-sm text-muted-foreground">
-                                Invite organization staff before assigning event
-                                access.
-                            </p>
+                    )}
+                </header>
+
+                <Dialog open={isQrDialogOpen} onOpenChange={setIsQrDialogOpen}>
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Share your event</DialogTitle>
+                        </DialogHeader>
+                        {event.public_qr_code_url && event.public_url && (
+                            <div className="grid justify-items-center gap-4">
+                                <img
+                                    src={event.public_qr_code_url}
+                                    alt={`QR code linking to ${event.title}`}
+                                    className="size-64 rounded-lg border bg-white p-3"
+                                />
+                                <p className="w-full break-all text-center text-sm text-muted-foreground">
+                                    {event.public_url}
+                                </p>
+                            </div>
                         )}
-                        {eventStaff.length > 0 && (
-                            <ul className="divide-y rounded-lg border">
-                                {eventStaff.map((member) => (
-                                    <li
-                                        key={member.id}
-                                        className="flex flex-wrap items-center justify-between gap-3 p-3"
+                        <DialogFooter>
+                            {event.public_qr_code_url && (
+                                <Button variant="outline" asChild>
+                                    <a
+                                        href={event.public_qr_code_url}
+                                        download={`${event.slug}-qr.svg`}
                                     >
-                                        <div>
-                                            <p className="font-medium">
-                                                {member.name}
-                                            </p>
-                                            <p className="text-sm text-muted-foreground">
-                                                {member.email}
-                                            </p>
-                                        </div>
-                                        <div className="flex items-center gap-3">
-                                            <span className="text-sm capitalize">
-                                                {member.role}
-                                            </span>
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() =>
-                                                    router.delete(
-                                                        removeEventStaff.url({
-                                                            event: event.id,
-                                                            user: member.id,
-                                                        }),
-                                                        {
-                                                            preserveScroll: true,
-                                                        },
-                                                    )
-                                                }
-                                            >
-                                                Remove access
-                                            </Button>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-                )}
+                                        Download QR code
+                                    </a>
+                                </Button>
+                            )}
+                            <Button
+                                type="button"
+                                onClick={() => void copyText(event.public_url ?? '')}
+                            >
+                                <Copy className="size-4" />
+                                {copiedText === event.public_url
+                                    ? 'Link copied'
+                                    : 'Copy event link'}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                <nav
+                    aria-label="Edit event sections"
+                    className="sticky top-16 z-20 flex flex-wrap gap-2 rounded-xl border bg-background/95 p-3 shadow-sm backdrop-blur"
+                >
+                    <a
+                        href="#event-media"
+                        className="rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent"
+                    >
+                        Banner &amp; gallery
+                    </a>
+                    <a
+                        href="#event-details"
+                        className="rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent"
+                    >
+                        Event details
+                    </a>
+                    <a
+                        href="#registration-settings"
+                        className="rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent"
+                    >
+                        Registration
+                    </a>
+                    {canManageStaff && (
+                        <a
+                            href="#event-access"
+                            className="rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent"
+                        >
+                            Event access
+                        </a>
+                    )}
+                </nav>
 
                 <form onSubmit={submit} className="space-y-6">
-                    <section className="grid gap-5 rounded-xl border p-5 sm:grid-cols-2">
+                    <section
+                        id="event-media"
+                        className="scroll-mt-36 space-y-5 rounded-xl border p-5"
+                    >
+                        <div>
+                            <h2 className="text-lg font-semibold">
+                                Banner and gallery
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Choose a JPG, PNG, or WebP banner. Large images
+                                are optimized automatically before upload.
+                            </p>
+                        </div>
+
+                        <div className="relative h-48 overflow-hidden rounded-xl bg-muted sm:h-64">
+                            {bannerPreviewUrl ? (
+                                <img
+                                    src={bannerPreviewUrl}
+                                    alt="Preview of the new event banner"
+                                    className="size-full object-cover object-center"
+                                />
+                            ) : event.banner_url && !form.data.remove_banner ? (
+                                <img
+                                    src={event.banner_url}
+                                    alt={`${event.title} banner`}
+                                    className="size-full object-cover object-center"
+                                />
+                            ) : (
+                                <div className="flex size-full items-center justify-center text-sm text-muted-foreground">
+                                    No banner selected
+                                </div>
+                            )}
+                            <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-black/10"
+                            />
+                            <p className="absolute right-16 bottom-4 left-4 truncate text-sm font-medium text-white drop-shadow">
+                                {isPreparingBanner
+                                    ? 'Preparing banner preview…'
+                                    : bannerPreviewUrl
+                                      ? `Preview: ${form.data.banner?.name ?? 'New banner'}`
+                                      : event.banner_url &&
+                                          !form.data.remove_banner
+                                        ? 'Current event banner'
+                                        : 'Choose a banner image'}
+                            </p>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        type="button"
+                                        size="icon"
+                                        variant="outline"
+                                        aria-label="Choose banner image"
+                                        disabled={isPreparingBanner}
+                                        className="absolute top-3 right-3 z-10 border-white/40 bg-black/45 text-white shadow-md backdrop-blur-md hover:bg-black/65 hover:text-white"
+                                        onClick={() =>
+                                            bannerInputRef.current?.click()
+                                        }
+                                    >
+                                        <Pencil />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    Choose or replace banner
+                                </TooltipContent>
+                            </Tooltip>
+                        </div>
+                        <Input
+                            ref={bannerInputRef}
+                            id="banner"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="sr-only"
+                            aria-label="Choose banner image"
+                            onChange={(change) => {
+                                const selectedFile =
+                                    change.target.files?.[0] ?? null;
+                                change.target.value = '';
+                                void selectBanner(selectedFile);
+                            }}
+                        />
+                        {bannerPreviewUrl && (
+                            <p className="text-sm text-emerald-800 dark:text-emerald-300">
+                                New banner preview. Save changes to apply it.
+                            </p>
+                        )}
+                        {form.errors.banner && (
+                            <p className="text-sm text-destructive">
+                                {form.errors.banner}
+                            </p>
+                        )}
+                        {event.banner_url && !bannerPreviewUrl && (
+                            <label className="flex items-center gap-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.remove_banner}
+                                    onChange={(change) =>
+                                        form.setData(
+                                            'remove_banner',
+                                            change.target.checked,
+                                        )
+                                    }
+                                />
+                                Remove current banner
+                            </label>
+                        )}
+
+                        {event.gallery_urls.length > 0 && (
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                {event.gallery_urls.map((url) => (
+                                    <img
+                                        key={url}
+                                        src={url}
+                                        alt={`${event.title} gallery image`}
+                                        className="aspect-square size-full rounded-lg object-cover"
+                                    />
+                                ))}
+                            </div>
+                        )}
+                        <div className="grid gap-2">
+                            <Label htmlFor="gallery">
+                                Replace gallery (up to 10 images)
+                            </Label>
+                            <Input
+                                id="gallery"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                multiple
+                                onChange={(e) =>
+                                    form.setData(
+                                        'gallery',
+                                        Array.from(e.target.files ?? []),
+                                    )
+                                }
+                            />
+                            {form.errors.gallery && (
+                                <p className="text-sm text-destructive">
+                                    {form.errors.gallery}
+                                </p>
+                            )}
+                            {form.errors['gallery.0'] && (
+                                <p className="text-sm text-destructive">
+                                    {form.errors['gallery.0']}
+                                </p>
+                            )}
+                        </div>
+                        {event.gallery_urls.length > 0 && (
+                            <label className="flex items-center gap-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.remove_gallery}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'remove_gallery',
+                                            e.target.checked,
+                                        )
+                                    }
+                                />
+                                Remove current gallery
+                            </label>
+                        )}
+                    </section>
+                    <section
+                        id="event-details"
+                        className="grid scroll-mt-36 gap-5 rounded-xl border p-5 sm:grid-cols-2"
+                    >
                         <div className="grid gap-2 sm:col-span-2">
                             <Label htmlFor="title">Event title</Label>
                             <Input
@@ -518,7 +797,10 @@ export default function EditEvent({
                         </div>
                     </section>
 
-                    <section className="space-y-5 rounded-xl border p-5">
+                    <section
+                        id="registration-settings"
+                        className="scroll-mt-36 space-y-5 rounded-xl border p-5"
+                    >
                         <div>
                             <h2 className="font-semibold">
                                 Registration settings
@@ -565,121 +847,154 @@ export default function EditEvent({
                         />
                     </section>
 
-                    <section className="space-y-5 rounded-xl border p-5">
-                        <div>
-                            <h2 className="font-semibold">Event media</h2>
-                            <p className="text-sm text-muted-foreground">
-                                Upload JPG, PNG, or WebP images up to 5 MB each.
-                            </p>
-                        </div>
-
-                        {event.banner_url && !form.data.remove_banner && (
-                            <img
-                                src={event.banner_url}
-                                alt={`${event.title} banner`}
-                                className="max-h-64 w-full rounded-lg object-cover"
-                            />
-                        )}
-                        <div className="grid gap-2">
-                            <Label htmlFor="banner">Replace banner</Label>
-                            <Input
-                                id="banner"
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                onChange={(e) =>
-                                    form.setData(
-                                        'banner',
-                                        e.target.files?.[0] ?? null,
-                                    )
-                                }
-                            />
-                            {form.errors.banner && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.banner}
-                                </p>
-                            )}
-                        </div>
-                        {event.banner_url && (
-                            <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    checked={form.data.remove_banner}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'remove_banner',
-                                            e.target.checked,
-                                        )
-                                    }
-                                />
-                                Remove current banner
-                            </label>
-                        )}
-
-                        {event.gallery_urls.length > 0 && (
-                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                {event.gallery_urls.map((url) => (
-                                    <img
-                                        key={url}
-                                        src={url}
-                                        alt={`${event.title} gallery image`}
-                                        className="aspect-square size-full rounded-lg object-cover"
-                                    />
-                                ))}
-                            </div>
-                        )}
-                        <div className="grid gap-2">
-                            <Label htmlFor="gallery">
-                                Replace gallery (up to 10 images)
-                            </Label>
-                            <Input
-                                id="gallery"
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                multiple
-                                onChange={(e) =>
-                                    form.setData(
-                                        'gallery',
-                                        Array.from(e.target.files ?? []),
-                                    )
-                                }
-                            />
-                            {form.errors.gallery && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.gallery}
-                                </p>
-                            )}
-                            {form.errors['gallery.0'] && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors['gallery.0']}
-                                </p>
-                            )}
-                        </div>
-                        {event.gallery_urls.length > 0 && (
-                            <label className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    checked={form.data.remove_gallery}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'remove_gallery',
-                                            e.target.checked,
-                                        )
-                                    }
-                                />
-                                Remove current gallery
-                            </label>
-                        )}
-                    </section>
-
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <Button variant="outline" asChild>
                             <Link href={myEvents()}>Cancel</Link>
                         </Button>
-                        <Button type="submit" disabled={form.processing}>
-                            {form.processing ? 'Saving…' : 'Save changes'}
+                        <Button
+                            type="submit"
+                            disabled={form.processing || isPreparingBanner}
+                        >
+                            {isPreparingBanner
+                                ? 'Preparing banner…'
+                                : form.processing
+                                  ? 'Saving…'
+                                  : 'Save changes'}
                         </Button>
                     </div>
                 </form>
+
+                {canManageStaff && (
+                    <section
+                        id="event-access"
+                        className="scroll-mt-36 space-y-4 rounded-xl border p-5"
+                    >
+                        <div>
+                            <h2 className="font-semibold">Event access</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Assign organizers to manage this event or staff
+                                to handle check-in.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap items-end gap-3">
+                            <div className="grid min-w-56 flex-1 gap-2">
+                                <Label htmlFor="event-staff-member">
+                                    Organization member
+                                </Label>
+                                <select
+                                    id="event-staff-member"
+                                    value={selectedStaffId}
+                                    onChange={(change) =>
+                                        setSelectedStaffId(change.target.value)
+                                    }
+                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                >
+                                    <option value="">Select a member</option>
+                                    {organizationStaff.map((member) => (
+                                        <option
+                                            key={member.id}
+                                            value={member.id}
+                                        >
+                                            {member.name} ({member.email})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="event-staff-role">
+                                    Event role
+                                </Label>
+                                <select
+                                    id="event-staff-role"
+                                    value={selectedRole}
+                                    onChange={(change) =>
+                                        setSelectedRole(
+                                            change.target.value as
+                                                | 'organizer'
+                                                | 'staff',
+                                        )
+                                    }
+                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                >
+                                    <option value="staff">Event staff</option>
+                                    <option value="organizer">
+                                        Event organiser
+                                    </option>
+                                </select>
+                            </div>
+                            <Button
+                                type="button"
+                                disabled={!selectedStaffId}
+                                onClick={() => {
+                                    if (!selectedStaffId) return;
+
+                                    router.put(
+                                        updateEventStaff.url({
+                                            event: event.id,
+                                            user: Number(selectedStaffId),
+                                        }),
+                                        { role: selectedRole },
+                                        {
+                                            preserveScroll: true,
+                                            onSuccess: () =>
+                                                setSelectedStaffId(''),
+                                        },
+                                    );
+                                }}
+                            >
+                                Assign access
+                            </Button>
+                        </div>
+                        {organizationStaff.length === 0 && (
+                            <p className="text-sm text-muted-foreground">
+                                Invite organization staff before assigning event
+                                access.
+                            </p>
+                        )}
+                        {eventStaff.length > 0 && (
+                            <ul className="divide-y rounded-lg border">
+                                {eventStaff.map((member) => (
+                                    <li
+                                        key={member.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 p-3"
+                                    >
+                                        <div>
+                                            <p className="font-medium">
+                                                {member.name}
+                                            </p>
+                                            <p className="text-sm text-muted-foreground">
+                                                {member.email}
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-sm capitalize">
+                                                {member.role}
+                                            </span>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    router.delete(
+                                                        removeEventStaff.url({
+                                                            event: event.id,
+                                                            user: member.id,
+                                                        }),
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    )
+                                                }
+                                            >
+                                                Remove access
+                                            </Button>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                )}
             </main>
         </>
     );

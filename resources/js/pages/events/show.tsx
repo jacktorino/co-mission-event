@@ -68,7 +68,7 @@ type PublicEvent = {
         is_available: boolean;
     }>;
     payment_instructions: string | null;
-    payment_qr_url: string | null;
+    payment_qr_urls: { gcash: string | null; maya: string | null };
     event_type: string | null;
     category: string | null;
     banner_url: string | null;
@@ -88,6 +88,35 @@ function formatEventDate(value: string, timezone: string): string {
         timeStyle: 'short',
         timeZone: timezone,
     }).format(new Date(value));
+}
+
+function formatEventDateRange(
+    startsAt: string,
+    endsAt: string | null,
+    timezone: string,
+): string {
+    if (endsAt === null) {
+        return formatEventDate(startsAt, timezone);
+    }
+
+    const startDate = new Date(startsAt);
+    const endDate = new Date(endsAt);
+    const dateFormatter = new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium',
+        timeZone: timezone,
+    });
+    const timeFormatter = new Intl.DateTimeFormat(undefined, {
+        timeStyle: 'short',
+        timeZone: timezone,
+    });
+    const startDateLabel = dateFormatter.format(startDate);
+    const endDateLabel = dateFormatter.format(endDate);
+    const startTimeLabel = timeFormatter.format(startDate);
+    const endTimeLabel = timeFormatter.format(endDate);
+
+    return startDateLabel === endDateLabel
+        ? `${startDateLabel} · ${startTimeLabel} – ${endTimeLabel}`
+        : `${startDateLabel} · ${startTimeLabel} – ${endDateLabel} · ${endTimeLabel}`;
 }
 
 function formatDay(value: string): string {
@@ -116,7 +145,9 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
     const [selectedTicketId, setSelectedTicketId] = useState(
         firstAvailableTicket?.id.toString() ?? '',
     );
+    const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
     const [selectedSessionIds, setSelectedSessionIds] = useState<number[]>([]);
+    const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
     const [sessionSelectionError, setSessionSelectionError] = useState<
         string | null
     >(null);
@@ -166,61 +197,80 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
     return (
         <>
             <Head title={event.title} />
-            <main className="mx-auto min-h-screen w-full max-w-5xl space-y-8 px-4 py-10 sm:px-6">
-                {event.banner_url ? (
-                    <img
-                        src={event.banner_url}
-                        alt={`${event.title} banner`}
-                        className="max-h-[32rem] w-full rounded-2xl object-cover"
+            <main className="mx-auto min-h-screen w-full max-w-6xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
+                <div className="relative isolate h-44 overflow-hidden rounded-2xl bg-green-950 sm:h-56 lg:h-64">
+                    {event.banner_url ? (
+                        <img
+                            src={event.banner_url}
+                            alt={`${event.title} banner`}
+                            className="size-full object-cover"
+                        />
+                    ) : (
+                        <div className="flex size-full items-end p-6 text-white sm:p-8">
+                            <p className="text-sm font-semibold tracking-wide uppercase">
+                                {event.category ?? 'Event'}
+                            </p>
+                        </div>
+                    )}
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/70 via-black/30 to-transparent"
                     />
-                ) : (
-                    <div className="flex min-h-56 items-end rounded-2xl bg-green-900 p-8 text-white sm:min-h-80">
-                        <p className="text-sm font-semibold tracking-wide uppercase">
-                            {event.category ?? 'Event'}
-                        </p>
-                    </div>
-                )}
+                    <EventCountdown
+                        startsAt={event.starts_at}
+                        endsAt={event.ends_at}
+                        compact
+                        className="absolute right-2 bottom-2 max-w-[calc(100%-1rem)] justify-end text-right sm:right-4 sm:bottom-4"
+                    />
+                </div>
 
-                <article className="space-y-6">
-                    <header className="space-y-2">
+                <article className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                    <header className="order-1 space-y-2 lg:col-start-1">
                         {event.organization_name && (
                             <p className="text-sm font-medium text-muted-foreground">
                                 {event.organization_name}
                             </p>
                         )}
-                        <p className="text-sm font-medium text-primary">
+                        <p className="inline-flex w-fit items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold tracking-wide text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
                             {event.event_type ?? event.category ?? 'Event'}
                         </p>
-                        <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
+                        <h1 className="text-2xl leading-tight font-bold tracking-tight sm:text-4xl">
                             {event.title}
                         </h1>
+                        {event.description && (
+                            <section className="max-w-3xl space-y-1 pt-0.5">
+                                <h2 className="text-sm font-semibold">
+                                    About this event
+                                </h2>
+                                <p className={`whitespace-pre-line text-sm leading-5 text-muted-foreground ${isDescriptionExpanded ? '' : 'line-clamp-3'}`}>
+                                    {event.description}
+                                </p>
+                                {event.description.length > 220 && (
+                                    <button
+                                        type="button"
+                                        className="text-sm font-medium text-primary hover:underline"
+                                        onClick={() => setIsDescriptionExpanded((expanded) => !expanded)}
+                                    >
+                                        {isDescriptionExpanded ? 'Show less' : 'Read more'}
+                                    </button>
+                                )}
+                            </section>
+                        )}
                     </header>
 
-                    <dl className="grid gap-4 rounded-xl border p-5 sm:grid-cols-2">
-                        <div>
+                    <dl className="order-2 grid gap-x-6 gap-y-3 rounded-xl border border-emerald-100 bg-gradient-to-r from-card via-emerald-50/60 to-teal-50/60 p-4 shadow-sm dark:border-emerald-950 dark:via-emerald-950/20 dark:to-teal-950/20 sm:grid-cols-2 lg:col-start-1">
+                        <div className="sm:col-span-2">
                             <dt className="text-sm text-muted-foreground">
-                                Starts
+                                Date and time
                             </dt>
-                            <dd className="font-medium">
-                                {formatEventDate(
+                            <dd className="text-sm font-medium">
+                                {formatEventDateRange(
                                     event.starts_at,
+                                    event.ends_at,
                                     event.timezone,
                                 )}
                             </dd>
                         </div>
-                        {event.ends_at && (
-                            <div>
-                                <dt className="text-sm text-muted-foreground">
-                                    Ends
-                                </dt>
-                                <dd className="font-medium">
-                                    {formatEventDate(
-                                        event.ends_at,
-                                        event.timezone,
-                                    )}
-                                </dd>
-                            </div>
-                        )}
                         {event.venue && (
                             <div>
                                 <dt className="text-sm text-muted-foreground">
@@ -244,7 +294,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                     {event.venues.length > 0 && (
                         <section
                             aria-label="Event locations"
-                            className="space-y-4 rounded-xl border p-5"
+                            className="order-4 space-y-4 rounded-xl border p-4 lg:col-span-2"
                         >
                             <h2 className="text-xl font-semibold">
                                 Event locations
@@ -304,16 +354,10 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                         </section>
                     )}
 
-                    <EventCountdown
-                        startsAt={event.starts_at}
-                        endsAt={event.ends_at}
-                        className="p-0 text-base"
-                    />
-
                     {event.sessions.length > 0 && (
                         <section
                             aria-label="Event agenda"
-                            className="space-y-4 rounded-xl border p-5"
+                            className="order-5 space-y-4 rounded-xl border p-4 lg:col-span-2"
                         >
                             <div>
                                 <h2 className="text-xl font-semibold">
@@ -457,10 +501,10 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
 
                     <section
                         aria-label="Event registration"
-                        className="space-y-5 rounded-xl border p-5"
+                        className="order-3 space-y-4 rounded-xl border border-emerald-200 bg-gradient-to-br from-card via-card to-emerald-50/70 p-4 shadow-md dark:border-emerald-950 dark:to-emerald-950/30 sm:p-5 lg:col-start-2 lg:row-start-1 lg:row-span-2"
                     >
                         <div>
-                            <h2 className="text-xl font-semibold">
+                            <h2 className="text-xl font-semibold tracking-tight">
                                 Register for this event
                             </h2>
                             <p className="mt-1 text-sm text-muted-foreground">
@@ -551,7 +595,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
 
                                         {selectedTicket !== undefined &&
                                             selectedTicket.price_cents > 0 && (
-                                                <div className="grid gap-3 rounded-lg border p-4 sm:col-span-2">
+                                                <div className="grid gap-3 rounded-lg border border-emerald-200 bg-gradient-to-br from-emerald-50/80 via-card to-teal-50/60 p-4 shadow-sm dark:border-emerald-900 dark:from-emerald-950/30 dark:via-card dark:to-teal-950/20 sm:col-span-2">
                                                     <div>
                                                         <h3 className="font-semibold">
                                                             Pay before
@@ -572,15 +616,6 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                             is confirmed.
                                                         </p>
                                                     </div>
-                                                    {event.payment_qr_url && (
-                                                        <img
-                                                            src={
-                                                                event.payment_qr_url
-                                                            }
-                                                            alt={`${event.title} payment QR code`}
-                                                            className="max-h-64 w-fit rounded-lg border bg-white p-2"
-                                                        />
-                                                    )}
                                                     {event.payment_instructions && (
                                                         <p className="text-sm whitespace-pre-line">
                                                             {
@@ -847,20 +882,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
 
                                         {selectedTicket !== undefined &&
                                             selectedTicket.price_cents > 0 && (
-                                                <div className="grid gap-4 rounded-lg bg-muted/40 p-4 sm:col-span-2">
-                                                    <div>
-                                                        <h3 className="font-semibold">
-                                                            Payment details ·{' '}
-                                                            {formatPrice(
-                                                                selectedTicket.price_cents,
-                                                            )}
-                                                        </h3>
-                                                        <p className="mt-1 text-sm text-muted-foreground">
-                                                            Enter the details
-                                                            for the transfer you
-                                                            completed above.
-                                                        </p>
-                                                    </div>
+                                                <div className="grid gap-4 rounded-lg border border-teal-200 bg-gradient-to-br from-emerald-50/70 via-card to-cyan-50/60 p-4 shadow-sm dark:border-teal-900 dark:from-emerald-950/20 dark:via-card dark:to-cyan-950/20 sm:col-span-2">
                                                     <div className="grid gap-2">
                                                         <Label htmlFor="payment-method">
                                                             Payment method
@@ -869,7 +891,8 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                             id="payment-method"
                                                             name="payment_method"
                                                             required
-                                                            defaultValue=""
+                                                            value={selectedPaymentMethod}
+                                                            onChange={(change) => setSelectedPaymentMethod(change.target.value)}
                                                             className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
                                                         >
                                                             <option
@@ -882,11 +905,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                                 GCash
                                                             </option>
                                                             <option value="maya">
-                                                                Maya
-                                                            </option>
-                                                            <option value="manual">
-                                                                Other manual
-                                                                transfer
+                                                                PayMaya
                                                             </option>
                                                         </select>
                                                         {errors.payment_method && (
@@ -897,10 +916,24 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                             </p>
                                                         )}
                                                     </div>
+                                                    {selectedPaymentMethod && (
+                                                        <div className="grid gap-2 sm:col-span-2">
+                                                            <h4 className="font-medium text-emerald-950 dark:text-emerald-100">{selectedPaymentMethod === 'gcash' ? 'GCash' : 'PayMaya'} QR code</h4>
+                                                            {event.payment_qr_urls[selectedPaymentMethod as 'gcash' | 'maya'] ? (
+                                                                <img
+                                                                    src={event.payment_qr_urls[selectedPaymentMethod as 'gcash' | 'maya']!}
+                                                                    alt={`${selectedPaymentMethod === 'gcash' ? 'GCash' : 'PayMaya'} payment QR code`}
+                                                                    className="max-h-64 w-fit rounded-xl border border-emerald-100 bg-white p-3 shadow-md ring-4 ring-emerald-100/70 dark:ring-emerald-950/60"
+                                                                />
+                                                            ) : (
+                                                                <p className="text-sm text-muted-foreground">The organizer has not added a QR code for this payment method. Follow the payment instructions above.</p>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                     <div className="grid gap-2">
                                                         <Label htmlFor="reference-number">
                                                             Transfer reference
-                                                            number
+                                                            number (optional)
                                                         </Label>
                                                         <Input
                                                             id="reference-number"
@@ -1021,19 +1054,8 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                         )}
                     </section>
 
-                    {event.description && (
-                        <section className="space-y-2">
-                            <h2 className="text-xl font-semibold">
-                                About this event
-                            </h2>
-                            <p className="whitespace-pre-line text-muted-foreground">
-                                {event.description}
-                            </p>
-                        </section>
-                    )}
-
                     {event.gallery_urls.length > 0 && (
-                        <section className="space-y-3">
+                        <section className="order-6 space-y-3 lg:col-span-2">
                             <h2 className="text-xl font-semibold">Gallery</h2>
                             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                                 {event.gallery_urls.map((url) => (

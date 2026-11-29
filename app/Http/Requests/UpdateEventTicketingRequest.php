@@ -78,8 +78,10 @@ class UpdateEventTicketingRequest extends FormRequest
                 Rule::exists('ticket_promotions', 'id')->where('event_id', $eventId),
             ],
             'payment_instructions' => ['nullable', 'string', 'max:2000'],
-            'payment_qr' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
-            'remove_payment_qr' => ['sometimes', 'boolean'],
+            'gcash_payment_qr' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'maya_payment_qr' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'remove_gcash_payment_qr' => ['sometimes', 'boolean'],
+            'remove_maya_payment_qr' => ['sometimes', 'boolean'],
         ];
 
         if (is_array($promotions)) {
@@ -136,12 +138,14 @@ class UpdateEventTicketingRequest extends FormRequest
                 if (
                     $hasPaidTicket
                     && trim((string) $this->input('payment_instructions', '')) === ''
-                    && ! $this->hasFile('payment_qr')
-                    && $event->payment_qr_path === null
+                    && ! $this->hasFile('gcash_payment_qr')
+                    && ! $this->hasFile('maya_payment_qr')
+                    && $event->gcash_qr_path === null
+                    && $event->maya_qr_path === null
                 ) {
                     $validator->errors()->add(
                         'payment_instructions',
-                        'Add GCash/Maya payment instructions or a payment QR code before offering paid tickets.',
+                        'Add payment instructions or a GCash/Maya QR code before offering paid tickets.',
                     );
                 }
 

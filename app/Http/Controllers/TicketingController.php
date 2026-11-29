@@ -89,9 +89,12 @@ class TicketingController extends Controller
                 'title' => $event->title,
                 'timezone' => $event->timezone,
                 'payment_instructions' => $event->payment_instructions,
-                'payment_qr_url' => $event->payment_qr_path === null
+                'gcash_qr_url' => $event->gcash_qr_path === null
                     ? null
-                    : Storage::disk('public')->url($event->payment_qr_path),
+                    : Storage::disk('public')->url($event->gcash_qr_path),
+                'maya_qr_url' => $event->maya_qr_path === null
+                    ? null
+                    : Storage::disk('public')->url($event->maya_qr_path),
             ],
             'ticketTypes' => $event->ticketTypes()
                 ->withCount([
@@ -153,20 +156,31 @@ class TicketingController extends Controller
         Event $event,
     ): RedirectResponse {
         $data = $request->validated();
-        $oldQrPath = $event->payment_qr_path;
-        $newQrPath = null;
-        $qrUpload = $request->file('payment_qr');
+        $oldQrPaths = [
+            'gcash_qr_path' => $event->gcash_qr_path,
+            'maya_qr_path' => $event->maya_qr_path,
+        ];
+        $newQrPaths = [];
 
-        if ($qrUpload !== null) {
-            $newQrPath = $qrUpload->storePublicly('events/payment-qr', 'public');
+        foreach ([
+            'gcash_payment_qr' => 'gcash_qr_path',
+            'maya_payment_qr' => 'maya_qr_path',
+        ] as $input => $attribute) {
+            $qrUpload = $request->file($input);
 
-            if (! is_string($newQrPath)) {
-                throw new RuntimeException('Unable to store the event payment QR code.');
+            if ($qrUpload !== null) {
+                $path = $qrUpload->storePublicly('events/payment-qr', 'public');
+
+                if (! is_string($path)) {
+                    throw new RuntimeException('Unable to store the event payment QR code.');
+                }
+
+                $newQrPaths[$attribute] = $path;
             }
         }
 
         try {
-            DB::transaction(function () use ($data, $event, $newQrPath): void {
+            DB::transaction(function () use ($data, $event, $newQrPaths): void {
                 $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
 
                 foreach ($data['deleted_ticket_type_ids'] ?? [] as $ticketId) {
@@ -269,16 +283,21 @@ class TicketingController extends Controller
                     $eventPayload['payment_instructions'] = $data['payment_instructions'];
                 }
 
-                if ($newQrPath !== null) {
-                    $eventPayload['payment_qr_path'] = $newQrPath;
-                } elseif ($this->toBoolean($data['remove_payment_qr'] ?? false)) {
-                    $eventPayload['payment_qr_path'] = null;
+                foreach ([
+                    'gcash_qr_path' => 'remove_gcash_payment_qr',
+                    'maya_qr_path' => 'remove_maya_payment_qr',
+                ] as $attribute => $removeInput) {
+                    if (isset($newQrPaths[$attribute])) {
+                        $eventPayload[$attribute] = $newQrPaths[$attribute];
+                    } elseif ($this->toBoolean($data[$removeInput] ?? false)) {
+                        $eventPayload[$attribute] = null;
+                    }
                 }
 
                 $lockedEvent->update($eventPayload);
             });
         } catch (Throwable $exception) {
-            if ($newQrPath !== null) {
+            foreach ($newQrPaths as $newQrPath) {
                 Storage::disk('public')->delete($newQrPath);
             }
 
@@ -287,8 +306,10 @@ class TicketingController extends Controller
 
         $event->refresh();
 
-        if ($oldQrPath !== null && $event->payment_qr_path !== $oldQrPath) {
-            Storage::disk('public')->delete($oldQrPath);
+        foreach ($oldQrPaths as $attribute => $oldQrPath) {
+            if ($oldQrPath !== null && $event->{$attribute} !== $oldQrPath) {
+                Storage::disk('public')->delete($oldQrPath);
+            }
         }
 
         return back()->with('success', 'Ticketing settings saved.');

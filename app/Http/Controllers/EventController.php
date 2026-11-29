@@ -11,6 +11,10 @@ use App\Models\Speaker;
 use App\Models\User;
 use App\Models\Venue;
 use App\Services\AttendeeNotificationService;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -84,6 +88,16 @@ class EventController extends Controller
     {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
         $event->load(['type.category', 'venues']);
+        $publicUrl = $event->status === 'published' && $event->visibility === 'public'
+            ? route('events.show', ['event' => $event->slug])
+            : null;
+        $publicQrCodeUrl = null;
+
+        if ($publicUrl !== null) {
+            $renderer = new ImageRenderer(new RendererStyle(360, 4), new SvgImageBackEnd);
+            $qrSvg = (new Writer($renderer))->writeString($publicUrl);
+            $publicQrCodeUrl = 'data:image/svg+xml;base64,'.base64_encode($qrSvg);
+        }
         $eventStaff = $event->users()
             ->select('users.id', 'users.name', 'users.email', 'event_user.role as assigned_role')
             ->get()
@@ -126,6 +140,8 @@ class EventController extends Controller
                 'registration_requires_approval' => $event->registration_requires_approval,
                 'registration_questions' => $event->registration_questions ?? [],
                 'status' => $event->status,
+                'public_url' => $publicUrl,
+                'public_qr_code_url' => $publicQrCodeUrl,
                 'event_type' => $event->custom_type ?? $event->type?->name,
                 'banner_url' => $event->banner_path
                     ? Storage::disk('public')->url($event->banner_path)
@@ -522,9 +538,14 @@ class EventController extends Controller
                     ])
                     ->all(),
                 'payment_instructions' => $event->payment_instructions,
-                'payment_qr_url' => $event->payment_qr_path === null
-                    ? null
-                    : Storage::disk('public')->url($event->payment_qr_path),
+                'payment_qr_urls' => [
+                    'gcash' => $event->gcash_qr_path === null
+                        ? null
+                        : Storage::disk('public')->url($event->gcash_qr_path),
+                    'maya' => $event->maya_qr_path === null
+                        ? null
+                        : Storage::disk('public')->url($event->maya_qr_path),
+                ],
                 'event_type' => $event->custom_type ?? $event->type?->name,
                 'category' => $event->type?->category?->name,
                 'banner_url' => $event->banner_path
