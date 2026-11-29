@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { OrganizationShell } from '@/components/organization-shell';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -70,8 +71,10 @@ const permissionLabels: Record<Permission, string> = {
 
 function InviteStaffForm({
     availablePermissions,
+    canManagePermissions,
 }: {
     availablePermissions: Permission[];
+    canManagePermissions: boolean;
 }) {
     const form = useForm<{
         email: string;
@@ -108,7 +111,12 @@ function InviteStaffForm({
                     seven days.
                 </p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
+            <div
+                className={cn(
+                    'grid gap-4',
+                    canManagePermissions && 'sm:grid-cols-[1fr_180px]',
+                )}
+            >
                 <div className="grid gap-2">
                     <Label htmlFor="invite-email">Email address</Label>
                     <Input
@@ -123,46 +131,58 @@ function InviteStaffForm({
                     />
                     <InputError message={form.errors.email} />
                 </div>
-                <div className="grid gap-2">
-                    <Label htmlFor="invite-role">Role label</Label>
-                    <select
-                        id="invite-role"
-                        value={form.data.role}
-                        onChange={(event) =>
-                            form.setData(
-                                'role',
-                                event.target.value as 'admin' | 'member',
-                            )
-                        }
-                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                    >
-                        <option value="member">Staff</option>
-                        <option value="admin">Administrator</option>
-                    </select>
-                </div>
-            </div>
-            <fieldset className="grid gap-3">
-                <legend className="text-sm font-medium">Permissions</legend>
-                <div className="grid gap-2 sm:grid-cols-2">
-                    {availablePermissions.map((permission) => (
-                        <label
-                            key={permission}
-                            className="flex items-start gap-2 text-sm"
+                {canManagePermissions && (
+                    <div className="grid gap-2">
+                        <Label htmlFor="invite-role">Role label</Label>
+                        <select
+                            id="invite-role"
+                            value={form.data.role}
+                            onChange={(event) =>
+                                form.setData(
+                                    'role',
+                                    event.target.value as 'admin' | 'member',
+                                )
+                            }
+                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                         >
-                            <input
-                                type="checkbox"
-                                checked={form.data.permissions.includes(
-                                    permission,
-                                )}
-                                onChange={() => togglePermission(permission)}
-                                className="mt-0.5 accent-green-700"
-                            />
-                            <span>{permissionLabels[permission]}</span>
-                        </label>
-                    ))}
-                </div>
-                <InputError message={form.errors.permissions} />
-            </fieldset>
+                            <option value="member">Staff</option>
+                            <option value="admin">Administrator</option>
+                        </select>
+                    </div>
+                )}
+            </div>
+            {canManagePermissions ? (
+                <fieldset className="grid gap-3">
+                    <legend className="text-sm font-medium">Permissions</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                        {availablePermissions.map((permission) => (
+                            <label
+                                key={permission}
+                                className="flex items-start gap-2 text-sm"
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.permissions.includes(
+                                        permission,
+                                    )}
+                                    onChange={() =>
+                                        togglePermission(permission)
+                                    }
+                                    className="mt-0.5 accent-green-700"
+                                />
+                                <span>{permissionLabels[permission]}</span>
+                            </label>
+                        ))}
+                    </div>
+                    <InputError message={form.errors.permissions} />
+                </fieldset>
+            ) : (
+                <p className="text-sm text-muted-foreground">
+                    Invited staff will receive basic event viewing access.
+                    Permission changes can be made by an organization
+                    administrator.
+                </p>
+            )}
             <Button type="submit" disabled={form.processing}>
                 {form.processing ? 'Sending…' : 'Send invitation'}
             </Button>
@@ -391,17 +411,10 @@ export default function OrganizationStaff({
                     description="Invite colleagues and manage their organization access."
                 />
 
-                {memberPermissions.managePermissions ? (
-                    <InviteStaffForm
-                        availablePermissions={availablePermissions}
-                    />
-                ) : (
-                    <p className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
-                        Your account can view staff, but needs the permission to
-                        assign organization permissions before inviting or
-                        changing access.
-                    </p>
-                )}
+                <InviteStaffForm
+                    availablePermissions={availablePermissions}
+                    canManagePermissions={memberPermissions.managePermissions}
+                />
 
                 <section className="mt-8 space-y-4">
                     <div className="flex items-end justify-between gap-3">

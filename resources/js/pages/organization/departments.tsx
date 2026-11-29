@@ -12,6 +12,14 @@ type Department = {
     name: string;
     description: string | null;
     users_count: number;
+    users: StaffMember[];
+};
+
+type StaffMember = {
+    id: number;
+    name: string;
+    email: string;
+    department_id: number | null;
 };
 
 type Permissions = {
@@ -23,9 +31,11 @@ type Permissions = {
 
 export default function OrganizationDepartments({
     departments,
+    staffMembers,
     permissions,
 }: {
     departments: Department[];
+    staffMembers: StaffMember[];
     permissions: Permissions;
 }) {
     return (
@@ -99,6 +109,111 @@ export default function OrganizationDepartments({
                                         </p>
                                     </div>
                                 </div>
+                                <section className="mb-5 border-t pt-4">
+                                    <h3 className="text-sm font-medium">
+                                        Department staff
+                                    </h3>
+                                    {department.users.length > 0 ? (
+                                        <ul className="mt-2 flex flex-wrap gap-2">
+                                            {department.users.map((member) => (
+                                                <li
+                                                    key={member.id}
+                                                    className="rounded-full bg-muted px-3 py-1 text-sm"
+                                                >
+                                                    {member.name}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : (
+                                        <p className="mt-1 text-sm text-muted-foreground">
+                                            No staff assigned yet.
+                                        </p>
+                                    )}
+                                    {permissions.manageDepartments &&
+                                        staffMembers.some(
+                                            (member) =>
+                                                member.department_id !==
+                                                department.id,
+                                        ) && (
+                                            <Form
+                                                {...OrganizationDepartmentController.assignStaff.form(
+                                                    department.id,
+                                                )}
+                                                className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end"
+                                            >
+                                                {({ errors, processing }) => (
+                                                    <>
+                                                        <div className="grid flex-1 gap-2">
+                                                            <Label
+                                                                htmlFor={`department-${department.id}-staff`}
+                                                            >
+                                                                Add an existing
+                                                                staff member
+                                                            </Label>
+                                                            <select
+                                                                id={`department-${department.id}-staff`}
+                                                                name="member_id"
+                                                                required
+                                                                defaultValue=""
+                                                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                                            >
+                                                                <option
+                                                                    value=""
+                                                                    disabled
+                                                                >
+                                                                    Select staff
+                                                                </option>
+                                                                {staffMembers
+                                                                    .filter(
+                                                                        (
+                                                                            member,
+                                                                        ) =>
+                                                                            member.department_id !==
+                                                                            department.id,
+                                                                    )
+                                                                    .map(
+                                                                        (
+                                                                            member,
+                                                                        ) => (
+                                                                            <option
+                                                                                key={
+                                                                                    member.id
+                                                                                }
+                                                                                value={
+                                                                                    member.id
+                                                                                }
+                                                                            >
+                                                                                {
+                                                                                    member.name
+                                                                                }{' '}
+                                                                                ·{' '}
+                                                                                {
+                                                                                    member.email
+                                                                                }
+                                                                            </option>
+                                                                        ),
+                                                                    )}
+                                                            </select>
+                                                            <InputError
+                                                                message={
+                                                                    errors.member_id
+                                                                }
+                                                            />
+                                                        </div>
+                                                        <Button
+                                                            type="submit"
+                                                            variant="outline"
+                                                            disabled={
+                                                                processing
+                                                            }
+                                                        >
+                                                            Add to department
+                                                        </Button>
+                                                    </>
+                                                )}
+                                            </Form>
+                                        )}
+                                </section>
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                                     <Form
                                         {...OrganizationDepartmentController.update.form(

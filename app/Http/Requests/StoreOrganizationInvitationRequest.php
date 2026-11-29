@@ -14,8 +14,7 @@ class StoreOrganizationInvitationRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->hasOrganizationPermission('manage_staff')
-            && $this->user()->hasOrganizationPermission('manage_permissions');
+        return $this->user()?->hasOrganizationPermission('manage_staff') ?? false;
     }
 
     /**
@@ -23,11 +22,16 @@ class StoreOrganizationInvitationRequest extends FormRequest
      */
     public function rules(): array
     {
+        $canManagePermissions = $this->user()?->hasOrganizationPermission('manage_permissions') ?? false;
+
         return [
-            'email' => ['required', 'email', 'max:255', 'lowercase'],
-            'role' => ['required', Rule::in(['admin', 'member'])],
+            'email' => ['required', 'email', 'max:255'],
+            'role' => ['required', Rule::in($canManagePermissions ? ['admin', 'member'] : ['member'])],
             'permissions' => ['sometimes', 'array'],
-            'permissions.*' => ['string', Rule::in(Organization::PERMISSIONS)],
+            'permissions.*' => [
+                'string',
+                Rule::in($canManagePermissions ? Organization::PERMISSIONS : ['view_events']),
+            ],
         ];
     }
 }

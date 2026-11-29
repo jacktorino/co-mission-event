@@ -307,7 +307,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                     <EventCountdown
                         startsAt={event.starts_at}
                         endsAt={event.ends_at}
-                        className="rounded-xl bg-green-50 p-4 text-base dark:bg-green-950/40"
+                        className="p-0 text-base"
                     />
 
                     {event.sessions.length > 0 && (

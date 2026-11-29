@@ -293,14 +293,58 @@ export default function Dashboard({
 
     return (
         <div className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-            <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-green-50 via-background to-emerald-100/80 px-6 py-8 shadow-sm sm:px-10 sm:py-10 dark:from-green-950/50 dark:via-background dark:to-emerald-950/40">
+            <section
+                className="relative isolate overflow-hidden rounded-3xl border border-emerald-300/15 px-6 py-8 text-white shadow-lg shadow-emerald-950/15 sm:px-10 sm:py-10"
+                style={{
+                    background:
+                        'radial-gradient(ellipse 34% 125% at 78% 5%, rgba(52, 211, 153, .48), transparent 72%), linear-gradient(115deg, #022c22 0%, #064e3b 55%, #052e24 100%)',
+                }}
+            >
                 <div
                     aria-hidden="true"
-                    className="absolute -top-24 -right-16 -z-10 size-72 rounded-full bg-green-300/20 blur-3xl dark:bg-green-500/10"
+                    className="pointer-events-none absolute -top-1/2 right-[8%] h-[200%] w-[18%] rotate-[28deg] bg-gradient-to-r from-transparent via-emerald-200/15 to-transparent blur-2xl"
                 />
-                <div className="flex flex-wrap items-end justify-between gap-6">
+                <svg
+                    viewBox="0 0 760 300"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 right-0 h-full w-[58%] opacity-70"
+                >
+                    <polygon
+                        points="390,0 760,0 760,165 570,115"
+                        fill="#064e3b"
+                        fillOpacity=".28"
+                    />
+                    <polygon
+                        points="500,0 760,0 760,100 650,75"
+                        fill="#047857"
+                        fillOpacity=".32"
+                    />
+                    <polygon
+                        points="470,300 760,95 760,300"
+                        fill="#022c22"
+                        fillOpacity=".55"
+                    />
+                    <polygon
+                        points="585,300 760,178 760,300"
+                        fill="#065f46"
+                        fillOpacity=".38"
+                    />
+                    <path
+                        d="M390 0 570 115 760 165M470 300 570 115M585 300 760 178"
+                        fill="none"
+                        stroke="white"
+                        strokeOpacity=".24"
+                        strokeWidth="1.5"
+                    />
+                </svg>
+                <div
+                    aria-hidden="true"
+                    className="absolute -top-24 right-1/3 -z-10 size-72 rounded-full bg-emerald-300/20 blur-3xl"
+                />
+                <div className="relative z-10 flex flex-wrap items-end justify-between gap-6">
                     <div className="max-w-2xl space-y-4">
-                        <span className="inline-flex items-center gap-2 rounded-full border border-green-200 bg-white/70 px-3 py-1 text-xs font-medium text-green-800 dark:border-green-900 dark:bg-zinc-950/50 dark:text-green-200">
+                        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200/30 bg-white/10 px-3 py-1 text-xs font-medium text-emerald-50 backdrop-blur-sm">
                             <Sparkles className="size-3.5" />
                             Your event planning workspace
                         </span>
@@ -308,19 +352,19 @@ export default function Dashboard({
                             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
                                 What event will you create today?
                             </h1>
-                            <p className="max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+                            <p className="max-w-xl text-sm leading-relaxed text-emerald-50/75 sm:text-base">
                                 Start with a category, choose the event type,
                                 then make it yours with a few details.
                             </p>
                         </div>
-                        <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                            <span className="rounded-full border bg-background/70 px-3 py-1.5">
+                        <div className="flex flex-wrap gap-2 text-xs text-emerald-50/85">
+                            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
                                 {categories.length.toLocaleString()} event{' '}
                                 {categories.length === 1
                                     ? 'category'
                                     : 'categories'}
                             </span>
-                            <span className="rounded-full border bg-background/70 px-3 py-1.5">
+                            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
                                 {totalEventTypes.toLocaleString()} event types
                             </span>
                         </div>
@@ -328,7 +372,7 @@ export default function Dashboard({
                     <Button
                         asChild
                         variant="outline"
-                        className="shrink-0 bg-background/80"
+                        className="shrink-0 border-white/70 bg-white text-emerald-950 hover:bg-emerald-50"
                     >
                         <Link href={myEvents.url()}>
                             <CalendarDays className="size-4" />
@@ -417,8 +461,10 @@ export default function Dashboard({
                                     onClick={() => openCategory(c)}
                                     aria-haspopup="dialog"
                                     aria-label={`${c.name}, ${c.types.length} event types. Click to explore.`}
-                                    className="group relative aspect-[16/11] overflow-hidden rounded-2xl text-left shadow-sm transition duration-300 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-700 motion-safe:hover:-translate-y-1"
-                                    style={{ backgroundColor: c.color }}
+                                    className="group relative aspect-[16/11] overflow-hidden rounded-2xl border border-white/20 text-left shadow-md shadow-slate-950/10 transition duration-300 hover:shadow-xl hover:shadow-slate-950/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-700 motion-safe:hover:-translate-y-1"
+                                    style={{
+                                        background: `linear-gradient(135deg, ${c.color} 0%, color-mix(in srgb, ${c.color} 62%, #064e3b) 100%)`,
+                                    }}
                                 >
                                     {showImage && (
                                         <img
@@ -434,6 +480,52 @@ export default function Dashboard({
                                         />
                                     )}
 
+                                    <svg
+                                        viewBox="0 0 320 220"
+                                        preserveAspectRatio="none"
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute inset-0 size-full opacity-45 mix-blend-screen transition duration-500 group-hover:opacity-65"
+                                    >
+                                        <polygon
+                                            points="190,0 320,0 320,105 270,82"
+                                            fill="white"
+                                            fillOpacity=".16"
+                                        />
+                                        <polygon
+                                            points="225,0 320,0 320,72 286,58"
+                                            fill="white"
+                                            fillOpacity=".12"
+                                        />
+                                        <polygon
+                                            points="0,145 88,105 142,220 0,220"
+                                            fill="white"
+                                            fillOpacity=".1"
+                                        />
+                                        <polygon
+                                            points="0,184 72,150 104,220 0,220"
+                                            fill="white"
+                                            fillOpacity=".12"
+                                        />
+                                        <polygon
+                                            points="242,220 320,152 320,220"
+                                            fill="#052e24"
+                                            fillOpacity=".42"
+                                        />
+                                        <polygon
+                                            points="270,220 320,176 320,220"
+                                            fill="#064e3b"
+                                            fillOpacity=".55"
+                                        />
+                                        <path
+                                            d="M190 0 270 82 320 105M0 145l88-40 54 115"
+                                            fill="none"
+                                            stroke="white"
+                                            strokeOpacity=".22"
+                                            strokeWidth="1"
+                                        />
+                                    </svg>
+
+                                    <span className="absolute inset-0 bg-gradient-to-br from-slate-950/10 via-transparent to-slate-950/35" />
                                     <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
                                     <span
                                         className="absolute inset-0 opacity-0 mix-blend-multiply transition-opacity duration-300 group-hover:opacity-40 group-focus-visible:opacity-40"

@@ -91,8 +91,12 @@ class OrganizationStaffController extends Controller
         $invitation = $organization->invitations()->create([
             'invited_by' => $request->user()->id,
             'email' => $email,
-            'role' => $request->validated('role'),
-            'permissions' => array_values(array_unique($request->validated('permissions', []))),
+            'role' => $request->user()->hasOrganizationPermission('manage_permissions')
+                ? $request->validated('role')
+                : 'member',
+            'permissions' => $request->user()->hasOrganizationPermission('manage_permissions')
+                ? array_values(array_unique($request->validated('permissions', [])))
+                : ['view_events'],
             'token_hash' => hash('sha256', $token),
             'expires_at' => now()->addDays(7),
         ]);

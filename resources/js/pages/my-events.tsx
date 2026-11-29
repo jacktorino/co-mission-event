@@ -38,12 +38,21 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { myEvents as myEventsRoute } from '@/routes';
 
 type EventItem = {
     id: number;
     can_edit: boolean;
+    can_manage_registrations: boolean;
+    can_manage_attendees: boolean;
+    can_manage_schedule: boolean;
+    can_manage_tickets: boolean;
     can_check_in: boolean;
     slug: string;
     title: string;
@@ -232,25 +241,56 @@ export default function MyEvents({
                             events.data.map((event) => (
                                 <article
                                     key={event.id}
-                                    className="overflow-hidden rounded-xl border shadow-sm"
-                                    style={{
-                                        borderLeftColor:
-                                            event.category_color ?? '#94a3b8',
-                                        borderLeftWidth: 4,
-                                    }}
+                                    className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"
                                 >
-                                    <div className="grid md:grid-cols-[12rem_minmax(0,1fr)]">
-                                        {event.banner_url ? (
-                                            <img
-                                                src={event.banner_url}
-                                                alt={`${event.title} banner`}
-                                                className="h-44 w-full object-cover md:h-full"
+                                    <div className="grid grid-cols-1">
+                                        <div className="relative h-40 w-full overflow-hidden bg-muted sm:h-48">
+                                            {event.banner_url ? (
+                                                <img
+                                                    src={event.banner_url}
+                                                    alt={`${event.title} banner`}
+                                                    className="size-full object-cover object-center"
+                                                />
+                                            ) : (
+                                                <div className="flex size-full items-center justify-center text-sm text-muted-foreground">
+                                                    No banner
+                                                </div>
+                                            )}
+                                            <div
+                                                aria-hidden="true"
+                                                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-black/10"
                                             />
-                                        ) : (
-                                            <div className="flex min-h-32 items-center justify-center bg-muted text-sm text-muted-foreground">
-                                                No banner
-                                            </div>
-                                        )}
+                                            {event.status === 'published' &&
+                                                event.visibility ===
+                                                    'public' && (
+                                                    <div className="absolute top-3 right-3 z-10 flex items-center gap-2 sm:top-4 sm:right-4">
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="border-white/35 bg-black/35 text-white shadow-sm backdrop-blur-md hover:bg-black/55 hover:text-white"
+                                                        >
+                                                            <a
+                                                                href={
+                                                                    event.public_url
+                                                                }
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                            >
+                                                                <ExternalLink className="size-4" />
+                                                                View public page
+                                                            </a>
+                                                        </Button>
+                                                    </div>
+                                                )}
+                                            {event.status !== 'archived' && (
+                                                <EventCountdown
+                                                    startsAt={event.starts_at}
+                                                    endsAt={event.ends_at}
+                                                    className="absolute bottom-3 left-3 px-2 py-1 text-lg font-bold tracking-tight text-white drop-shadow-lg sm:bottom-4 sm:left-4 sm:text-xl"
+                                                />
+                                            )}
+                                        </div>
                                         <div className="min-w-0 space-y-4 p-5">
                                             <div className="flex flex-wrap items-start justify-between gap-3">
                                                 <div className="min-w-0">
@@ -271,38 +311,93 @@ export default function MyEvents({
                                                         {event.visibility}
                                                     </span>
                                                     {event.can_edit && (
-                                                        <div className="flex items-center gap-2">
-                                                            <Button
+                                                        <Tooltip>
+                                                            <TooltipTrigger
                                                                 asChild
-                                                                size="sm"
-                                                                variant="outline"
                                                             >
-                                                                <Link
-                                                                    href={editEvent.url(
-                                                                        event.id,
-                                                                    )}
+                                                                <Button
+                                                                    asChild
+                                                                    size="icon"
+                                                                    variant="outline"
+                                                                    aria-label="Edit event"
                                                                 >
-                                                                    <Pencil className="size-4" />
-                                                                    Edit
-                                                                </Link>
-                                                            </Button>
-                                                            <Button
-                                                                size="sm"
-                                                                variant="ghost"
-                                                                className="text-destructive hover:text-destructive"
-                                                                onClick={() => {
-                                                                    setDeleteConfirmation(
-                                                                        '',
-                                                                    );
-                                                                    setDeletingEvent(
-                                                                        event,
-                                                                    );
-                                                                }}
+                                                                    <Link
+                                                                        href={editEvent.url(
+                                                                            event.id,
+                                                                        )}
+                                                                    >
+                                                                        <Pencil />
+                                                                    </Link>
+                                                                </Button>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent>
+                                                                Edit event
+                                                            </TooltipContent>
+                                                        </Tooltip>
+                                                    )}
+                                                    {event.can_edit &&
+                                                        event.status !==
+                                                            'archived' && (
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <Button
+                                                                        size="icon"
+                                                                        variant="outline"
+                                                                        aria-label="Archive event"
+                                                                        onClick={() => {
+                                                                            if (
+                                                                                window.confirm(
+                                                                                    `Archive "${event.title}"?`,
+                                                                                )
+                                                                            ) {
+                                                                                router.post(
+                                                                                    archiveEvent.url(
+                                                                                        event.id,
+                                                                                    ),
+                                                                                    {},
+                                                                                    {
+                                                                                        preserveScroll: true,
+                                                                                    },
+                                                                                );
+                                                                            }
+                                                                        }}
+                                                                    >
+                                                                        <Archive />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    Archive
+                                                                    event
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        )}
+                                                    {event.can_edit && (
+                                                        <Tooltip>
+                                                            <TooltipTrigger
+                                                                asChild
                                                             >
-                                                                <Trash2 className="size-4" />
-                                                                Delete
-                                                            </Button>
-                                                        </div>
+                                                                <Button
+                                                                    size="icon"
+                                                                    variant="destructive"
+                                                                    aria-label="Delete event"
+                                                                    onClick={() => {
+                                                                        setDeleteConfirmation(
+                                                                            '',
+                                                                        );
+                                                                        setDeletingEvent(
+                                                                            event,
+                                                                        );
+                                                                    }}
+                                                                >
+                                                                    <Trash2 />
+                                                                </Button>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent>
+                                                                Delete event
+                                                            </TooltipContent>
+                                                        </Tooltip>
                                                     )}
                                                 </div>
                                             </div>
@@ -336,231 +431,211 @@ export default function MyEvents({
                                                 )}
                                             </div>
 
-                                            {event.status !== 'archived' && (
-                                                <EventCountdown
-                                                    startsAt={event.starts_at}
-                                                    endsAt={event.ends_at}
-                                                    className="rounded-lg bg-green-50 px-3 py-2 dark:bg-green-950/40"
-                                                />
-                                            )}
-
                                             {event.description && (
                                                 <p className="line-clamp-2 text-sm text-muted-foreground">
                                                     {event.description}
                                                 </p>
                                             )}
 
-                                            <div className="flex flex-wrap gap-2 border-t pt-4">
-                                                {event.can_edit && (
-                                                    <>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="outline"
-                                                        >
-                                                            <Link
-                                                                href={EventCommunicationController.index.url(
-                                                                    event.id,
+                                            <div className="space-y-4 border-t pt-4">
+                                                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                                                    {event.can_edit && (
+                                                        <section className="rounded-lg bg-muted/35 p-3">
+                                                            <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                                                Event tools
+                                                            </h3>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                {event.can_edit && (
+                                                                    <>
+                                                                        <Button
+                                                                            asChild
+                                                                            size="sm"
+                                                                            variant="outline"
+                                                                        >
+                                                                            <Link
+                                                                                href={EventCommunicationController.index.url(
+                                                                                    event.id,
+                                                                                )}
+                                                                            >
+                                                                                <BellRing className="size-4" />
+                                                                                Announcements
+                                                                            </Link>
+                                                                        </Button>
+                                                                        <Button
+                                                                            asChild
+                                                                            size="sm"
+                                                                            variant="outline"
+                                                                        >
+                                                                            <Link
+                                                                                href={eventModulesIndex.url(
+                                                                                    event.id,
+                                                                                )}
+                                                                            >
+                                                                                <Blocks className="size-4" />
+                                                                                Special
+                                                                                modules
+                                                                            </Link>
+                                                                        </Button>
+                                                                        <Button
+                                                                            size="sm"
+                                                                            variant="outline"
+                                                                            onClick={() =>
+                                                                                router.post(
+                                                                                    duplicateEvent.url(
+                                                                                        event.id,
+                                                                                    ),
+                                                                                    {},
+                                                                                    {
+                                                                                        preserveScroll: true,
+                                                                                    },
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            <Copy className="size-4" />
+                                                                            Duplicate
+                                                                        </Button>
+                                                                        {event.status !==
+                                                                            'draft' && (
+                                                                            <Button
+                                                                                size="sm"
+                                                                                variant="outline"
+                                                                                onClick={() =>
+                                                                                    router.post(
+                                                                                        draftEvent.url(
+                                                                                            event.id,
+                                                                                        ),
+                                                                                        {},
+                                                                                        {
+                                                                                            preserveScroll: true,
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <FileText className="size-4" />
+                                                                                {event.status ===
+                                                                                'archived'
+                                                                                    ? 'Restore as draft'
+                                                                                    : 'Make draft'}
+                                                                            </Button>
+                                                                        )}
+                                                                        {event.status ===
+                                                                            'draft' && (
+                                                                            <Button
+                                                                                size="sm"
+                                                                                onClick={() =>
+                                                                                    router.post(
+                                                                                        publishEvent.url(
+                                                                                            event.id,
+                                                                                        ),
+                                                                                        {},
+                                                                                        {
+                                                                                            preserveScroll: true,
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <Send className="size-4" />
+                                                                                Publish
+                                                                            </Button>
+                                                                        )}
+                                                                    </>
                                                                 )}
-                                                            >
-                                                                <BellRing className="size-4" />
-                                                                Announcements
-                                                            </Link>
-                                                        </Button>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="outline"
-                                                        >
-                                                            <Link
-                                                                href={editSchedule.url(
-                                                                    event.id,
-                                                                )}
-                                                            >
-                                                                <CalendarDays className="size-4" />
-                                                                Schedule
-                                                            </Link>
-                                                        </Button>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="outline"
-                                                        >
-                                                            <Link
-                                                                href={ticketsIndex.url(
-                                                                    event.id,
-                                                                )}
-                                                            >
-                                                                Tickets &amp;
-                                                                payments
-                                                            </Link>
-                                                        </Button>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="outline"
-                                                        >
-                                                            <Link
-                                                                href={registrationsIndex.url(
-                                                                    event.id,
-                                                                )}
-                                                            >
-                                                                Registrations
-                                                            </Link>
-                                                        </Button>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="outline"
-                                                        >
-                                                            <Link
-                                                                href={attendeesIndex.url(
-                                                                    event.id,
-                                                                )}
-                                                            >
-                                                                Attendees
-                                                            </Link>
-                                                        </Button>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="outline"
-                                                        >
-                                                            <Link
-                                                                href={eventModulesIndex.url(
-                                                                    event.id,
-                                                                )}
-                                                            >
-                                                                <Blocks className="size-4" />
-                                                                Special modules
-                                                            </Link>
-                                                        </Button>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() =>
-                                                                router.post(
-                                                                    duplicateEvent.url(
-                                                                        event.id,
-                                                                    ),
-                                                                    {},
-                                                                    {
-                                                                        preserveScroll: true,
-                                                                    },
-                                                                )
-                                                            }
-                                                        >
-                                                            <Copy className="size-4" />
-                                                            Duplicate
-                                                        </Button>
-                                                        {event.status !==
-                                                            'draft' && (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                onClick={() =>
-                                                                    router.post(
-                                                                        draftEvent.url(
-                                                                            event.id,
-                                                                        ),
-                                                                        {},
-                                                                        {
-                                                                            preserveScroll: true,
-                                                                        },
-                                                                    )
-                                                                }
-                                                            >
-                                                                <FileText className="size-4" />
-                                                                {event.status ===
-                                                                'archived'
-                                                                    ? 'Restore as draft'
-                                                                    : 'Make draft'}
-                                                            </Button>
-                                                        )}
-                                                        {event.status ===
-                                                            'draft' && (
-                                                            <Button
-                                                                size="sm"
-                                                                onClick={() =>
-                                                                    router.post(
-                                                                        publishEvent.url(
-                                                                            event.id,
-                                                                        ),
-                                                                        {},
-                                                                        {
-                                                                            preserveScroll: true,
-                                                                        },
-                                                                    )
-                                                                }
-                                                            >
-                                                                <Send className="size-4" />
-                                                                Publish
-                                                            </Button>
-                                                        )}
-                                                        {event.status !==
-                                                            'archived' && (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="ghost"
-                                                                onClick={() => {
-                                                                    if (
-                                                                        window.confirm(
-                                                                            `Archive "${event.title}"?`,
-                                                                        )
-                                                                    ) {
-                                                                        router.post(
-                                                                            archiveEvent.url(
-                                                                                event.id,
-                                                                            ),
-                                                                            {},
-                                                                            {
-                                                                                preserveScroll: true,
-                                                                            },
-                                                                        );
-                                                                    }
-                                                                }}
-                                                            >
-                                                                <Archive className="size-4" />
-                                                                Archive
-                                                            </Button>
-                                                        )}
-                                                    </>
-                                                )}
-                                                {event.can_check_in && (
-                                                    <Button
-                                                        asChild
-                                                        size="sm"
-                                                        variant="outline"
-                                                    >
-                                                        <Link
-                                                            href={checkinIndex.url(
-                                                                event.id,
-                                                            )}
-                                                        >
-                                                            Check-in
-                                                        </Link>
-                                                    </Button>
-                                                )}
-                                                {event.status === 'published' &&
-                                                    event.visibility ===
-                                                        'public' && (
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="ghost"
-                                                        >
-                                                            <a
-                                                                href={
-                                                                    event.public_url
-                                                                }
-                                                                target="_blank"
-                                                                rel="noreferrer"
-                                                            >
-                                                                <ExternalLink className="size-4" />
-                                                                View public page
-                                                            </a>
-                                                        </Button>
+                                                            </div>
+                                                        </section>
                                                     )}
+                                                    {(event.can_manage_schedule ||
+                                                        event.can_manage_tickets ||
+                                                        event.can_manage_registrations ||
+                                                        event.can_manage_attendees ||
+                                                        event.can_check_in) && (
+                                                        <section className="rounded-lg bg-muted/35 p-3">
+                                                            <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                                                Attendees &amp;
+                                                                payments
+                                                            </h3>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                {event.can_manage_schedule && (
+                                                                    <Button
+                                                                        asChild
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                    >
+                                                                        <Link
+                                                                            href={editSchedule.url(
+                                                                                event.id,
+                                                                            )}
+                                                                        >
+                                                                            <CalendarDays className="size-4" />
+                                                                            Schedule
+                                                                        </Link>
+                                                                    </Button>
+                                                                )}
+                                                                {event.can_manage_tickets && (
+                                                                    <Button
+                                                                        asChild
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                    >
+                                                                        <Link
+                                                                            href={ticketsIndex.url(
+                                                                                event.id,
+                                                                            )}
+                                                                        >
+                                                                            Tickets
+                                                                            &amp;
+                                                                            payments
+                                                                        </Link>
+                                                                    </Button>
+                                                                )}
+                                                                {event.can_manage_registrations && (
+                                                                    <Button
+                                                                        asChild
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                    >
+                                                                        <Link
+                                                                            href={registrationsIndex.url(
+                                                                                event.id,
+                                                                            )}
+                                                                        >
+                                                                            Registrations
+                                                                        </Link>
+                                                                    </Button>
+                                                                )}
+                                                                {event.can_manage_attendees && (
+                                                                    <Button
+                                                                        asChild
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                    >
+                                                                        <Link
+                                                                            href={attendeesIndex.url(
+                                                                                event.id,
+                                                                            )}
+                                                                        >
+                                                                            Attendees
+                                                                        </Link>
+                                                                    </Button>
+                                                                )}
+                                                                {event.can_check_in && (
+                                                                    <Button
+                                                                        asChild
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                    >
+                                                                        <Link
+                                                                            href={checkinIndex.url(
+                                                                                event.id,
+                                                                            )}
+                                                                        >
+                                                                            Check-in
+                                                                        </Link>
+                                                                    </Button>
+                                                                )}
+                                                            </div>
+                                                        </section>
+                                                    )}
+                                                </div>
                                                 {event.can_edit && (
                                                     <>
                                                         <Dialog

@@ -230,6 +230,9 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         Route::post('/departments', [OrganizationDepartmentController::class, 'store'])
             ->middleware('organization.permission:manage_departments')
             ->name('departments.store');
+        Route::post('/departments/{department}/staff', [OrganizationDepartmentController::class, 'assignStaff'])
+            ->middleware('organization.permission:manage_departments')
+            ->name('departments.staff.store');
         Route::patch('/departments/{department}', [OrganizationDepartmentController::class, 'update'])
             ->middleware('organization.permission:manage_departments')
             ->name('departments.update');

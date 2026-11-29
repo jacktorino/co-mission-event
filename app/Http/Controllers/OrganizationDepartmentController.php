@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\AssignOrganizationDepartmentStaffRequest;
 use App\Http\Requests\StoreOrganizationDepartmentRequest;
 use App\Http\Requests\UpdateOrganizationDepartmentRequest;
 use App\Models\Department;
@@ -18,9 +19,14 @@ class OrganizationDepartmentController extends Controller
 
         return Inertia::render('organization/departments', [
             'departments' => $organization->departments()
+                ->with('users:id,name,email,department_id')
                 ->withCount('users')
                 ->orderBy('name')
                 ->get(['id', 'name', 'description']),
+            'staffMembers' => $organization->users()
+                ->where('organization_role', '<>', 'owner')
+                ->orderBy('name')
+                ->get(['id', 'name', 'email', 'department_id']),
             'permissions' => [
                 'manageStaff' => $request->user()->hasOrganizationPermission('manage_staff'),
                 'manageDepartments' => true,
@@ -35,6 +41,27 @@ class OrganizationDepartmentController extends Controller
         $request->user()->organization->departments()->create($request->validated());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Department created.']);
+
+        return back();
+    }
+
+    public function assignStaff(
+        AssignOrganizationDepartmentStaffRequest $request,
+        Department $department,
+    ): RedirectResponse {
+        abort_unless($department->organization_id === $request->user()->organization_id, 404);
+
+        $member = $request->user()->organization->users()
+            ->whereKey($request->validated('member_id'))
+            ->where('organization_role', '<>', 'owner')
+            ->firstOrFail();
+
+        $member->forceFill(['department_id' => $department->id])->save();
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "{$member->name} added to {$department->name}.",
+        ]);
 
         return back();
     }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\EventCategory;
+use App\Models\Organization;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -66,7 +67,11 @@ class DashboardController extends Controller
         $organizationId = $user->organization_id;
         $canViewOrganizationEvents = $user->isPlatformAdmin()
             || in_array($user->organization_role, ['owner', 'admin'], true)
-            || $user->hasOrganizationPermission('manage_events');
+            || ($organizationId !== null && (
+                $user->hasOrganizationPermission('view_events')
+                || collect(Organization::EVENT_PERMISSIONS)
+                    ->contains(fn (string $permission): bool => $user->hasOrganizationPermission($permission))
+            ));
         $requestedStatus = $request->query('status');
         $activeStatus = is_string($requestedStatus)
             && in_array($requestedStatus, ['draft', 'published', 'archived'], true)
@@ -106,6 +111,10 @@ class DashboardController extends Controller
                 ->through(fn (Event $event): array => [
                     'id' => $event->id,
                     'can_edit' => $user->canManageEvent($event, 'manage_event_features'),
+                    'can_manage_registrations' => $user->canManageEvent($event, 'manage_registrations'),
+                    'can_manage_attendees' => $user->canManageEvent($event, 'manage_attendees'),
+                    'can_manage_schedule' => $user->canManageEvent($event, 'manage_schedule'),
+                    'can_manage_tickets' => $user->canManageEvent($event, 'manage_tickets'),
                     'can_check_in' => $user->canManageEvent($event, 'manage_checkins'),
                     'slug' => $event->slug,
                     'title' => $event->title,

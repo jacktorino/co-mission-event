@@ -37,6 +37,7 @@ export function EventCountdown({
     }, [endsAtTime, startsAtTime]);
 
     let message: string;
+    let timeUnits: { value: string; unit: string }[] = [];
 
     if (!Number.isFinite(startsAtTime)) {
         message = 'Countdown unavailable';
@@ -50,24 +51,46 @@ export function EventCountdown({
         const hours = Math.floor((totalSeconds % 86_400) / 3_600);
         const minutes = Math.floor((totalSeconds % 3_600) / 60);
         const seconds = totalSeconds % 60;
-        const timeLeft =
-            days > 0
-                ? `${days}d ${hours}h ${pad(minutes)}m ${pad(seconds)}s`
-                : `${hours}h ${pad(minutes)}m ${pad(seconds)}s`;
+        timeUnits = [
+            ...(days > 0 ? [{ value: String(days), unit: 'd' }] : []),
+            { value: pad(hours), unit: 'h' },
+            { value: pad(minutes), unit: 'm' },
+            { value: pad(seconds), unit: 's' },
+        ];
+        const timeLeft = timeUnits
+            .map(({ value, unit }) => `${value}${unit}`)
+            .join(' ');
 
         message = `Starts in ${timeLeft}`;
     }
 
     return (
-        <p
+        <div
             role="timer"
             aria-label={message}
             className={cn(
-                'text-sm font-semibold text-green-800 dark:text-green-300',
+                'flex flex-wrap items-center gap-2 text-sm font-semibold text-white',
                 className,
             )}
         >
-            {message}
-        </p>
+            {timeUnits.length > 0 ? (
+                <>
+                    <span className="mr-1">Starts in</span>
+                    {timeUnits.map(({ value, unit }) => (
+                        <span
+                            key={unit}
+                            className="inline-flex min-w-16 items-baseline justify-center gap-1 rounded-lg border border-white/20 bg-emerald-950/75 px-3 py-2.5 text-2xl leading-none font-extrabold tabular-nums shadow-[0_3px_0_rgba(2,20,16,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md sm:min-w-20 sm:text-3xl"
+                        >
+                            {value}
+                            <span className="text-base font-semibold text-emerald-100/75 sm:text-lg">
+                                {unit}
+                            </span>
+                        </span>
+                    ))}
+                </>
+            ) : (
+                message
+            )}
+        </div>
     );
 }
