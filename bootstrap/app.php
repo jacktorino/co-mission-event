@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureEventPermission;
 use App\Http\Middleware\EnsureOrganizationPermission;
 use App\Http\Middleware\EnsureOrganizationSetup;
 use App\Http\Middleware\HandleAppearance;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'organization.setup' => EnsureOrganizationSetup::class,
             'organization.permission' => EnsureOrganizationPermission::class,
+            'event.permission' => EnsureEventPermission::class,
         ]);
 
         $middleware->web(append: [

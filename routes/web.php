@@ -11,6 +11,7 @@ use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventModuleController;
 use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\EventScheduleController;
+use App\Http\Controllers\EventStaffController;
 use App\Http\Controllers\OrganizationAnalyticsController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationDepartmentController;
@@ -55,7 +56,6 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
 
     // Organizer's created events
     Route::get('/my-events', [DashboardController::class, 'myEvents'])
-        ->middleware('organization.permission:view_events')
         ->name('my-events');
 
     // Draft and published event creation
@@ -64,7 +64,7 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         ->name('events.store');
     Route::prefix('events/{event}/registrations')
         ->name('events.registrations.')
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_registrations')
         ->scopeBindings()
         ->group(function () {
             Route::get('/', [EventRegistrationController::class, 'index'])
@@ -78,36 +78,45 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         });
     Route::prefix('events/{event}/attendees')
         ->name('events.attendees.')
-        ->middleware('organization.permission:manage_events')
         ->scopeBindings()
         ->group(function () {
             Route::get('/', [EventAttendeeController::class, 'index'])
+                ->middleware('event.permission:manage_attendees')
                 ->name('index');
             Route::get('/export', [EventAttendeeController::class, 'export'])
+                ->middleware('event.permission:manage_attendees')
                 ->name('export');
             Route::post('/import', [EventAttendeeController::class, 'import'])
+                ->middleware('event.permission:manage_attendees')
                 ->name('import');
             Route::get('/check-in', [EventCheckinController::class, 'index'])
+                ->middleware('event.permission:manage_checkins')
                 ->name('check-in.index');
             Route::get('/check-in/roster', [EventCheckinController::class, 'roster'])
                 ->middleware('throttle:60,1')
+                ->middleware('event.permission:manage_checkins')
                 ->name('roster');
             Route::post('/check-in/sync', [EventCheckinController::class, 'sync'])
                 ->middleware('throttle:60,1')
+                ->middleware('event.permission:manage_checkins')
                 ->name('sync');
             Route::get('/{registration}', [EventAttendeeController::class, 'show'])
+                ->middleware('event.permission:manage_attendees')
                 ->name('show');
             Route::post('/{registration}/check-in', [EventAttendeeController::class, 'checkIn'])
+                ->middleware('event.permission:manage_checkins')
                 ->name('check-in');
             Route::delete('/{registration}/check-in', [EventAttendeeController::class, 'undoCheckIn'])
+                ->middleware('event.permission:manage_checkins')
                 ->name('undo-check-in');
             Route::post('/{registration}/communications', [AttendeeCommunicationController::class, 'store'])
+                ->middleware('event.permission:manage_attendees')
                 ->middleware('throttle:10,1')
                 ->name('communications.store');
         });
     Route::prefix('events/{event}/tickets')
         ->name('events.tickets.')
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_tickets')
         ->scopeBindings()
         ->group(function () {
             Route::get('/', [TicketingController::class, 'index'])
@@ -125,7 +134,7 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         });
     Route::prefix('events/{event}/notifications')
         ->name('events.notifications.')
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->group(function () {
             Route::get('/', [EventCommunicationController::class, 'index'])
                 ->name('index');
@@ -135,7 +144,7 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         });
     Route::prefix('events/{event}/certificates')
         ->name('events.certificates.')
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->scopeBindings()
         ->group(function () {
             Route::get('/', [EventCertificateController::class, 'index'])->name('index');
@@ -144,7 +153,7 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         });
     Route::prefix('events/{event}/modules')
         ->name('events.modules.')
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->scopeBindings()
         ->group(function () {
             Route::get('/', [EventModuleController::class, 'index'])->name('index');
@@ -159,32 +168,38 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
                 ->name('items.destroy');
         });
     Route::get('/events/{event}/edit', [EventController::class, 'edit'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->name('events.edit');
     Route::get('/events/{event}/schedule', [EventScheduleController::class, 'edit'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_schedule')
         ->name('events.schedule.edit');
     Route::put('/events/{event}/schedule', [EventScheduleController::class, 'update'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_schedule')
         ->name('events.schedule.update');
     Route::put('/events/{event}', [EventController::class, 'update'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->name('events.update');
     Route::delete('/events/{event}', [EventController::class, 'destroy'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->name('events.destroy');
     Route::post('/events/{event}/duplicate', [EventController::class, 'duplicate'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->name('events.duplicate');
     Route::post('/events/{event}/publish', [EventController::class, 'publish'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->name('events.publish');
     Route::post('/events/{event}/draft', [EventController::class, 'draft'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->name('events.draft');
     Route::post('/events/{event}/archive', [EventController::class, 'archive'])
-        ->middleware('organization.permission:manage_events')
+        ->middleware('event.permission:manage_event_features')
         ->name('events.archive');
+    Route::put('/events/{event}/staff/{user}', [EventStaffController::class, 'update'])
+        ->middleware('organization.permission:manage_permissions')
+        ->name('events.staff.update');
+    Route::delete('/events/{event}/staff/{user}', [EventStaffController::class, 'destroy'])
+        ->middleware('organization.permission:manage_permissions')
+        ->name('events.staff.destroy');
 
     Route::prefix('organization')->name('organization.')->group(function () {
         Route::get('/', [OrganizationController::class, 'index'])
@@ -224,15 +239,15 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
 
         Route::resource('speakers', OrganizationSpeakerController::class)
             ->only(['index', 'store', 'update', 'destroy'])
-            ->middleware('organization.permission:manage_events');
+            ->middleware('organization.permission:manage_event_features');
         Route::resource('venues', OrganizationVenueController::class)
             ->only(['index', 'store', 'update', 'destroy'])
-            ->middleware('organization.permission:manage_events');
+            ->middleware('organization.permission:manage_event_features');
         Route::get('/notifications', [OrganizationNotificationTemplateController::class, 'index'])
-            ->middleware('organization.permission:manage_events')
+            ->middleware('organization.permission:manage_event_features')
             ->name('notifications.index');
         Route::put('/notifications', [OrganizationNotificationTemplateController::class, 'update'])
-            ->middleware('organization.permission:manage_events')
+            ->middleware('organization.permission:manage_event_features')
             ->name('notifications.update');
 
         Route::get('/analytics', [OrganizationAnalyticsController::class, 'index'])

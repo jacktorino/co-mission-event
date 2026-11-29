@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\EventRegistrationService;
 use App\Services\TicketOrderService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -21,7 +22,6 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class TicketingController extends Controller
@@ -64,6 +64,7 @@ class TicketingController extends Controller
                     'reviewed_at' => $order->payment->reviewed_at?->toIso8601String(),
                     'refund_reference' => $order->payment->refund_reference,
                     'refunded_at' => $order->payment->refunded_at?->toIso8601String(),
+                    'proof_mime' => Storage::disk('local')->mimeType($order->payment->proof_path),
                     'proof_url' => route('events.tickets.proof', [
                         'event' => $event->id,
                         'ticketOrder' => $order->id,
@@ -373,7 +374,7 @@ class TicketingController extends Controller
         return back()->with('success', 'Refund recorded and ticket released.');
     }
 
-    public function proof(Request $request, Event $event, TicketOrder $ticketOrder): StreamedResponse
+    public function proof(Request $request, Event $event, TicketOrder $ticketOrder): JsonResponse
     {
         $this->ensureEventIsManageable($request, $event);
         abort_unless($ticketOrder->event_id === $event->id, 404);
@@ -381,10 +382,21 @@ class TicketingController extends Controller
         abort_unless($payment instanceof TicketPayment, 404);
         abort_unless(Storage::disk('local')->exists($payment->proof_path), 404);
 
-        return Storage::disk('local')->download(
-            $payment->proof_path,
-            "payment-proof-{$ticketOrder->order_number}.".pathinfo($payment->proof_path, PATHINFO_EXTENSION),
+        $disk = Storage::disk('local');
+        $mimeType = $disk->mimeType($payment->proof_path);
+        abort_unless(
+            is_string($mimeType)
+                && (str_starts_with($mimeType, 'image/') || $mimeType === 'application/pdf'),
+            415,
         );
+
+        return response()->json([
+            'mime_type' => $mimeType,
+            'contents' => base64_encode($disk->get($payment->proof_path)),
+        ], headers: [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function ensureEventIsManageable(Request $request, Event $event): void
@@ -393,7 +405,7 @@ class TicketingController extends Controller
 
         abort_unless(
             $user instanceof User
-                && $event->organization_id === $user->organization_id,
+                && ($user->isPlatformAdmin() || $event->organization_id === $user->organization_id),
             404,
         );
     }

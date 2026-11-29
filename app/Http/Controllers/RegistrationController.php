@@ -92,6 +92,8 @@ class RegistrationController extends Controller
         $canUpdateSessions = in_array($registration->status, ['pending', 'confirmed'], true)
             && $registration->event->starts_at->isFuture()
             && $sessionOptions !== [];
+        $qrRenderer = new ImageRenderer(new RendererStyle(320, 4), new SvgImageBackEnd);
+        $qrSvg = (new Writer($qrRenderer))->writeString($registration->qr_token);
 
         return Inertia::render('registrations/show', [
             'registration' => [
@@ -109,10 +111,7 @@ class RegistrationController extends Controller
                 'name' => $registration->name,
                 'status' => $registration->status,
                 'registered_at' => $registration->registered_at?->toIso8601String(),
-                'qr_code_url' => route('registrations.qr', [
-                    'registration' => $registration->id,
-                    'token' => $token,
-                ]),
+                'qr_code_url' => 'data:image/svg+xml;base64,'.base64_encode($qrSvg),
                 'ticket_order' => $ticketOrder === null ? null : [
                     'order_number' => $ticketOrder->order_number,
                     'ticket_name' => $ticketOrder->ticket_name,

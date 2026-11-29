@@ -103,7 +103,8 @@ class EventScheduleController extends Controller
     private function ensureEventBelongsToOrganization(Request $request, Event $event): void
     {
         abort_unless(
-            $event->organization_id === $request->user()?->organization_id,
+            $request->user()?->isPlatformAdmin()
+                || $event->organization_id === $request->user()?->organization_id,
             404,
         );
     }

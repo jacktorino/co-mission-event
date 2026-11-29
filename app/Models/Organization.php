@@ -43,11 +43,26 @@ class Organization extends Model
     public const PERMISSIONS = [
         'view_events',
         'manage_events',
+        'manage_registrations',
+        'manage_attendees',
+        'manage_checkins',
+        'manage_event_features',
+        'manage_schedule',
+        'manage_tickets',
         'manage_profile',
         'manage_staff',
         'manage_departments',
         'manage_permissions',
         'view_analytics',
+    ];
+
+    public const EVENT_PERMISSIONS = [
+        'manage_registrations',
+        'manage_attendees',
+        'manage_checkins',
+        'manage_event_features',
+        'manage_schedule',
+        'manage_tickets',
     ];
 
     /** @return HasMany<User, $this> */

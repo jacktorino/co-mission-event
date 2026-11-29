@@ -25,6 +25,7 @@ import { index as attendeesIndex } from '@/actions/App/Http/Controllers/EventAtt
 import EventCommunicationController from '@/actions/App/Http/Controllers/EventCommunicationController';
 import { index as registrationsIndex } from '@/actions/App/Http/Controllers/EventRegistrationController';
 import { index as eventModulesIndex } from '@/actions/App/Http/Controllers/EventModuleController';
+import { index as checkinIndex } from '@/routes/events/attendees/check-in';
 import { EventCountdown } from '@/components/event-countdown';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,8 @@ import { myEvents as myEventsRoute } from '@/routes';
 
 type EventItem = {
     id: number;
+    can_edit: boolean;
+    can_check_in: boolean;
     slug: string;
     title: string;
     description: string | null;
@@ -267,7 +270,7 @@ export default function MyEvents({
                                                     <span className="rounded-full border px-2.5 py-1 text-xs capitalize">
                                                         {event.visibility}
                                                     </span>
-                                                    {canManageEvents && (
+                                                    {event.can_edit && (
                                                         <div className="flex items-center gap-2">
                                                             <Button
                                                                 asChild
@@ -348,7 +351,7 @@ export default function MyEvents({
                                             )}
 
                                             <div className="flex flex-wrap gap-2 border-t pt-4">
-                                                {canManageEvents && (
+                                                {event.can_edit && (
                                                     <>
                                                         <Button
                                                             asChild
@@ -523,6 +526,21 @@ export default function MyEvents({
                                                         )}
                                                     </>
                                                 )}
+                                                {event.can_check_in && (
+                                                    <Button
+                                                        asChild
+                                                        size="sm"
+                                                        variant="outline"
+                                                    >
+                                                        <Link
+                                                            href={checkinIndex.url(
+                                                                event.id,
+                                                            )}
+                                                        >
+                                                            Check-in
+                                                        </Link>
+                                                    </Button>
+                                                )}
                                                 {event.status === 'published' &&
                                                     event.visibility ===
                                                         'public' && (
@@ -543,7 +561,7 @@ export default function MyEvents({
                                                             </a>
                                                         </Button>
                                                     )}
-                                                {canManageEvents && (
+                                                {event.can_edit && (
                                                     <>
                                                         <Dialog
                                                             open={

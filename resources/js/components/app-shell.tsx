@@ -14,5 +14,9 @@ export function AppShell({ children, variant = 'sidebar' }: Props) {
         );
     }
 
-    return <SidebarProvider defaultOpen>{children}</SidebarProvider>;
+    return (
+        <SidebarProvider defaultOpen className="h-svh overflow-hidden">
+            {children}
+        </SidebarProvider>
+    );
 }

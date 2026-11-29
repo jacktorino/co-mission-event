@@ -84,6 +84,26 @@ class EventController extends Controller
     {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
         $event->load(['type.category', 'venues']);
+        $eventStaff = $event->users()
+            ->select('users.id', 'users.name', 'users.email', 'event_user.role as assigned_role')
+            ->get()
+            ->map(fn (User $user): array => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => (string) $user->getAttribute('assigned_role'),
+            ])
+            ->all();
+        $organizationStaff = $event->organization?->users()
+            ->where('users.id', '<>', $request->user()->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'email'])
+            ->map(fn (User $user): array => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+            ])
+            ->all() ?? [];
 
         return Inertia::render('events/edit', [
             'event' => [
@@ -114,7 +134,8 @@ class EventController extends Controller
                     ->map(fn (string $path): string => Storage::disk('public')->url($path))
                     ->all(),
             ],
-            'venues' => $request->user()->organization->venues()
+            'venues' => Venue::query()
+                ->where('organization_id', $event->organization_id)
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Venue $venue): array => [
@@ -124,6 +145,9 @@ class EventController extends Controller
                     'capacity' => $venue->capacity,
                 ])
                 ->all(),
+            'eventStaff' => $eventStaff,
+            'organizationStaff' => $organizationStaff,
+            'canManageStaff' => $request->user()->hasOrganizationPermission('manage_permissions'),
         ]);
     }
 
@@ -523,7 +547,10 @@ class EventController extends Controller
 
     private function ensureEventBelongsToOrganization(User $user, Event $event): void
     {
-        abort_unless($event->organization_id === $user->organization_id, 404);
+        abort_unless(
+            $user->isPlatformAdmin() || $event->organization_id === $user->organization_id,
+            404,
+        );
     }
 
     private function uniqueSlug(string $title): string

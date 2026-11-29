@@ -59,7 +59,7 @@ class AttendeeCommunicationController extends Controller
 
         abort_unless(
             $user instanceof User
-                && $event->organization_id === $user->organization_id,
+                && ($user->isPlatformAdmin() || $event->organization_id === $user->organization_id),
             404,
         );
     }

@@ -220,6 +220,10 @@ class EventModuleController extends Controller
 
     private function ensureEventIsManageable(Request $request, Event $event): void
     {
-        abort_unless($request->user()?->organization_id === $event->organization_id, 404);
+        abort_unless(
+            $request->user()?->isPlatformAdmin()
+                || $request->user()?->organization_id === $event->organization_id,
+            404,
+        );
     }
 }

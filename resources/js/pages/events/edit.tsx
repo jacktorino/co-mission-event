@@ -1,5 +1,5 @@
-import { type FormEvent } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { type FormEvent, useState } from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import {
     show as showEvent,
@@ -14,6 +14,10 @@ import {
 } from '@/components/registration-question-builder';
 import { myEvents } from '@/routes';
 import venuesRoute from '@/routes/organization/venues';
+import {
+    update as updateEventStaff,
+    destroy as removeEventStaff,
+} from '@/routes/events/staff';
 
 type EventVenue = {
     id: number;
@@ -63,13 +67,32 @@ type EventFormData = {
     venue_ids: number[];
 };
 
+type EventStaffMember = {
+    id: number;
+    name: string;
+    email: string;
+    role: 'organizer' | 'staff';
+};
+
+type OrganizationStaffMember = Omit<EventStaffMember, 'role'>;
+
 export default function EditEvent({
     event,
     venues,
+    eventStaff,
+    organizationStaff,
+    canManageStaff,
 }: {
     event: EventDetails;
     venues: EventVenue[];
+    eventStaff: EventStaffMember[];
+    organizationStaff: OrganizationStaffMember[];
+    canManageStaff: boolean;
 }) {
+    const [selectedStaffId, setSelectedStaffId] = useState('');
+    const [selectedRole, setSelectedRole] = useState<'organizer' | 'staff'>(
+        'staff',
+    );
     const form = useForm<EventFormData>({
         title: event.title,
         description: event.description ?? '',
@@ -133,6 +156,135 @@ export default function EditEvent({
                             </Button>
                         )}
                 </header>
+
+                {canManageStaff && (
+                    <section className="space-y-4 rounded-xl border p-5">
+                        <div>
+                            <h2 className="font-semibold">Event access</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Assign organizers to manage this event or staff
+                                to handle check-in.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap items-end gap-3">
+                            <div className="grid min-w-56 flex-1 gap-2">
+                                <Label htmlFor="event-staff-member">
+                                    Organization member
+                                </Label>
+                                <select
+                                    id="event-staff-member"
+                                    value={selectedStaffId}
+                                    onChange={(change) =>
+                                        setSelectedStaffId(change.target.value)
+                                    }
+                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                >
+                                    <option value="">Select a member</option>
+                                    {organizationStaff.map((member) => (
+                                        <option
+                                            key={member.id}
+                                            value={member.id}
+                                        >
+                                            {member.name} ({member.email})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="event-staff-role">
+                                    Event role
+                                </Label>
+                                <select
+                                    id="event-staff-role"
+                                    value={selectedRole}
+                                    onChange={(change) =>
+                                        setSelectedRole(
+                                            change.target.value as
+                                                | 'organizer'
+                                                | 'staff',
+                                        )
+                                    }
+                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                >
+                                    <option value="staff">Event staff</option>
+                                    <option value="organizer">
+                                        Event organiser
+                                    </option>
+                                </select>
+                            </div>
+                            <Button
+                                type="button"
+                                disabled={!selectedStaffId}
+                                onClick={() => {
+                                    if (!selectedStaffId) return;
+
+                                    router.put(
+                                        updateEventStaff.url({
+                                            event: event.id,
+                                            user: Number(selectedStaffId),
+                                        }),
+                                        { role: selectedRole },
+                                        {
+                                            preserveScroll: true,
+                                            onSuccess: () =>
+                                                setSelectedStaffId(''),
+                                        },
+                                    );
+                                }}
+                            >
+                                Assign access
+                            </Button>
+                        </div>
+                        {organizationStaff.length === 0 && (
+                            <p className="text-sm text-muted-foreground">
+                                Invite organization staff before assigning event
+                                access.
+                            </p>
+                        )}
+                        {eventStaff.length > 0 && (
+                            <ul className="divide-y rounded-lg border">
+                                {eventStaff.map((member) => (
+                                    <li
+                                        key={member.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 p-3"
+                                    >
+                                        <div>
+                                            <p className="font-medium">
+                                                {member.name}
+                                            </p>
+                                            <p className="text-sm text-muted-foreground">
+                                                {member.email}
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-sm capitalize">
+                                                {member.role}
+                                            </span>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    router.delete(
+                                                        removeEventStaff.url({
+                                                            event: event.id,
+                                                            user: member.id,
+                                                        }),
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    )
+                                                }
+                                            >
+                                                Remove access
+                                            </Button>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                )}
 
                 <form onSubmit={submit} className="space-y-6">
                     <section className="grid gap-5 rounded-xl border p-5 sm:grid-cols-2">

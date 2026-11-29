@@ -1,6 +1,13 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
+import {
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import {
     approvePayment,
     proof as paymentProof,
@@ -71,6 +78,7 @@ type TicketOrderRecord = {
         reviewed_at: string | null;
         refund_reference: string | null;
         refunded_at: string | null;
+        proof_mime: string;
         proof_url: string;
     } | null;
     transactions: Array<{
@@ -183,6 +191,7 @@ export default function EventTickets({
                 ...ticket
             }) => ({
                 ...ticket,
+                description: ticket.description ?? '',
                 price: ticket.price,
                 quantity_limit: ticket.quantity_limit?.toString() ?? '',
                 sales_starts_at: ticket.sales_starts_at ?? '',
@@ -205,6 +214,84 @@ export default function EventTickets({
     const [refundDetails, setRefundDetails] = useState<
         Record<number, { reference: string; note: string }>
     >({});
+    const [viewingProof, setViewingProof] = useState<{
+        orderId: number;
+        attendeeName: string;
+        orderNumber: string;
+        mimeType: string;
+        url: string;
+        canReview: boolean;
+    } | null>(null);
+    const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
+    const [proofPreviewError, setProofPreviewError] = useState<string | null>(
+        null,
+    );
+
+    useEffect(() => {
+        if (!viewingProof) {
+            setProofPreviewUrl(null);
+            setProofPreviewError(null);
+
+            return;
+        }
+
+        const proofUrl = viewingProof.url;
+        let objectUrl: string | null = null;
+        const controller = new AbortController();
+
+        async function loadProof(): Promise<void> {
+            try {
+                const response = await fetch(proofUrl, {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
+
+                if (!response.ok) {
+                    throw new Error(`The server returned ${response.status}.`);
+                }
+
+                const payload: { mime_type: string; contents: string } =
+                    await response.json();
+                if (
+                    !payload.mime_type.startsWith('image/') &&
+                    payload.mime_type !== 'application/pdf'
+                ) {
+                    throw new Error(
+                        'The uploaded file type cannot be previewed.',
+                    );
+                }
+
+                const binaryContents = window.atob(payload.contents);
+                const proofBytes = Uint8Array.from(
+                    binaryContents,
+                    (character) => character.charCodeAt(0),
+                );
+                const proofBlob = new Blob([proofBytes], {
+                    type: payload.mime_type,
+                });
+                objectUrl = URL.createObjectURL(proofBlob);
+                setProofPreviewUrl(objectUrl);
+            } catch (error) {
+                if (!controller.signal.aborted) {
+                    setProofPreviewError(
+                        error instanceof Error
+                            ? error.message
+                            : 'The payment proof could not be loaded.',
+                    );
+                }
+            }
+        }
+
+        void loadProof();
+
+        return () => {
+            controller.abort();
+            if (objectUrl) {
+                URL.revokeObjectURL(objectUrl);
+            }
+        };
+    }, [viewingProof]);
 
     const submit = (submission: FormEvent) => {
         submission.preventDefault();
@@ -973,15 +1060,37 @@ export default function EventTickets({
                                                         }
                                                     </p>
                                                 )}
-                                                <Link
-                                                    href={paymentProof.url({
-                                                        event: event.id,
-                                                        ticketOrder: order.id,
-                                                    })}
-                                                    className="w-fit underline underline-offset-4"
+                                                <Button
+                                                    type="button"
+                                                    variant="link"
+                                                    className="h-auto w-fit p-0 underline underline-offset-4"
+                                                    onClick={() =>
+                                                        setViewingProof({
+                                                            orderId: order.id,
+                                                            attendeeName:
+                                                                order.attendee
+                                                                    .name,
+                                                            orderNumber:
+                                                                order.order_number,
+                                                            mimeType:
+                                                                order.payment
+                                                                    ?.proof_mime ??
+                                                                'application/octet-stream',
+                                                            url: paymentProof.url(
+                                                                {
+                                                                    event: event.id,
+                                                                    ticketOrder:
+                                                                        order.id,
+                                                                },
+                                                            ),
+                                                            canReview:
+                                                                order.status ===
+                                                                'pending_payment',
+                                                        })
+                                                    }
                                                 >
                                                     View private payment proof
-                                                </Link>
+                                                </Button>
                                                 {order.payment.review_note && (
                                                     <p className="text-muted-foreground">
                                                         Review note:{' '}
@@ -1211,6 +1320,93 @@ export default function EventTickets({
                     )}
                 </section>
             </main>
+            <Dialog
+                open={viewingProof !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setViewingProof(null);
+                    }
+                }}
+            >
+                <DialogContent className="flex h-[90svh] w-full max-w-5xl flex-col gap-4 overflow-hidden sm:max-w-5xl">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Payment proof
+                            {viewingProof && ` · ${viewingProof.attendeeName}`}
+                        </DialogTitle>
+                    </DialogHeader>
+                    {proofPreviewError && (
+                        <div className="flex min-h-0 flex-1 items-center justify-center rounded-md border bg-muted p-6 text-center text-sm text-destructive">
+                            Unable to display this payment proof.{' '}
+                            {proofPreviewError}
+                        </div>
+                    )}
+                    {!proofPreviewUrl && !proofPreviewError && (
+                        <div className="flex min-h-0 flex-1 items-center justify-center rounded-md border bg-muted text-sm text-muted-foreground">
+                            Loading payment proof…
+                        </div>
+                    )}
+                    {proofPreviewUrl &&
+                        viewingProof?.mimeType.startsWith('image/') && (
+                            <img
+                                src={proofPreviewUrl}
+                                alt={`Payment proof for ${viewingProof.attendeeName}`}
+                                className="h-full min-h-0 w-full flex-1 rounded-md bg-muted object-contain"
+                            />
+                        )}
+                    {proofPreviewUrl &&
+                        viewingProof?.mimeType === 'application/pdf' && (
+                            <iframe
+                                src={proofPreviewUrl}
+                                title={`Payment proof ${viewingProof.orderNumber}`}
+                                className="min-h-0 flex-1 rounded-md border bg-background"
+                            />
+                        )}
+                    {viewingProof?.canReview && (
+                        <DialogFooter className="shrink-0">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                    router.post(
+                                        rejectPayment.url({
+                                            event: event.id,
+                                            ticketOrder: viewingProof.orderId,
+                                        }),
+                                        {},
+                                        {
+                                            preserveScroll: true,
+                                            onSuccess: () =>
+                                                setViewingProof(null),
+                                        },
+                                    )
+                                }
+                            >
+                                Reject payment
+                            </Button>
+                            <Button
+                                type="button"
+                                onClick={() =>
+                                    router.post(
+                                        approvePayment.url({
+                                            event: event.id,
+                                            ticketOrder: viewingProof.orderId,
+                                        }),
+                                        {},
+                                        {
+                                            preserveScroll: true,
+                                            onSuccess: () =>
+                                                setViewingProof(null),
+                                        },
+                                    )
+                                }
+                            >
+                                Approve payment
+                            </Button>
+                        </DialogFooter>
+                    )}
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

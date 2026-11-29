@@ -135,7 +135,7 @@ class RegisterForEventRequest extends FormRequest
                     'required',
                     'integer',
                     Rule::exists('ticket_types', 'id')
-                        ->where('event_id', $event?->id)
+                        ->where('event_id', $event->id)
                         ->where('is_active', true),
                 ]
                 : ['prohibited'],
@@ -143,6 +143,9 @@ class RegisterForEventRequest extends FormRequest
             'payment_method' => $requiresPayment
                 ? ['required', Rule::in(['gcash', 'maya', 'manual'])]
                 : ['nullable', Rule::in(['gcash', 'maya', 'manual'])],
+            'payment_completed' => $requiresPayment
+                ? ['required', 'accepted']
+                : ['prohibited'],
             'reference_number' => ['nullable', 'string', 'max:100'],
             'payment_proof' => $requiresPayment
                 ? ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'extensions:jpg,jpeg,png,webp,pdf', 'max:5120']

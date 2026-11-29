@@ -15,6 +15,12 @@ import invitationRoutes from '@/routes/organization/invitations';
 type Permission =
     | 'view_events'
     | 'manage_events'
+    | 'manage_registrations'
+    | 'manage_attendees'
+    | 'manage_checkins'
+    | 'manage_event_features'
+    | 'manage_schedule'
+    | 'manage_tickets'
     | 'manage_profile'
     | 'manage_staff'
     | 'manage_departments'
@@ -48,6 +54,12 @@ type ManagementPermissions = {
 const permissionLabels: Record<Permission, string> = {
     view_events: 'View organization events',
     manage_events: 'Create and manage events',
+    manage_registrations: 'Manage registrations',
+    manage_attendees: 'Manage attendees',
+    manage_checkins: 'Manage check-ins and event-day operations',
+    manage_event_features: 'Configure event features and content',
+    manage_schedule: 'Manage schedules',
+    manage_tickets: 'Manage tickets and payments',
     manage_profile: 'Manage profile and branding',
     manage_staff: 'Manage staff and invitations',
     manage_departments: 'Manage departments',

@@ -4,7 +4,6 @@ namespace App\Policies;
 
 use App\Models\Event;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 
 class EventPolicy
 {
@@ -13,7 +12,7 @@ class EventPolicy
      */
     public function viewAny(User $user): bool
     {
-        return false;
+        return $user->hasOrganizationPermission('view_events');
     }
 
     /**
@@ -21,7 +20,10 @@ class EventPolicy
      */
     public function view(User $user, Event $event): bool
     {
-        return false;
+        return ($event->organization_id !== null
+            && $event->organization_id === $user->organization_id)
+            || $event->organizer_id === $user->id
+            || $event->users()->whereKey($user->id)->exists();
     }
 
     /**
@@ -29,7 +31,7 @@ class EventPolicy
      */
     public function create(User $user): bool
     {
-        return false;
+        return $user->hasOrganizationPermission('manage_events');
     }
 
     /**
@@ -37,7 +39,7 @@ class EventPolicy
      */
     public function update(User $user, Event $event): bool
     {
-        return false;
+        return $user->canManageEvent($event, 'manage_event_features');
     }
 
     /**
@@ -45,7 +47,7 @@ class EventPolicy
      */
     public function delete(User $user, Event $event): bool
     {
-        return false;
+        return $user->canManageEvent($event, 'manage_event_features');
     }
 
     /**
@@ -53,7 +55,7 @@ class EventPolicy
      */
     public function restore(User $user, Event $event): bool
     {
-        return false;
+        return $user->canManageEvent($event, 'manage_event_features');
     }
 
     /**
@@ -61,6 +63,6 @@ class EventPolicy
      */
     public function forceDelete(User $user, Event $event): bool
     {
-        return false;
+        return $user->canManageEvent($event, 'manage_event_features');
     }
 }

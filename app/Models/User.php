@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -23,6 +24,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property int|null $organization_id
+ * @property bool $is_platform_admin
  * @property int|null $department_id
  * @property string $organization_role
  * @property array<int, string>|null $organization_permissions
@@ -60,6 +62,14 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->hasMany(Event::class, 'organizer_id');
     }
 
+    /** @return BelongsToMany<Event, $this> */
+    public function assignedEvents(): BelongsToMany
+    {
+        return $this->belongsToMany(Event::class)
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
     /** @return HasMany<OrganizationInvitation, $this> */
     public function organizationInvitations(): HasMany
     {
@@ -68,17 +78,53 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public function hasOrganizationPermission(string $permission): bool
     {
-        if ($this->organization_role === 'owner') {
+        if ($this->isPlatformAdmin() || in_array($this->organization_role, ['owner', 'admin'], true)) {
             return true;
         }
 
-        return in_array($permission, $this->organization_permissions ?? [], true);
+        $permissions = $this->organization_permissions ?? [];
+
+        return in_array($permission, $permissions, true)
+            || ($permission !== 'manage_events' && in_array('manage_events', $permissions, true));
+    }
+
+    public function isPlatformAdmin(): bool
+    {
+        return (bool) $this->is_platform_admin;
+    }
+
+    public function canManageEvent(Event $event, string $permission): bool
+    {
+        if ($this->isPlatformAdmin()) {
+            return true;
+        }
+
+        if ($event->organization_id !== null
+            && $event->organization_id === $this->organization_id) {
+            return $this->hasOrganizationPermission('manage_events')
+                || $this->hasOrganizationPermission($permission);
+        }
+
+        if ($event->organizer_id === $this->id) {
+            return in_array($permission, Organization::EVENT_PERMISSIONS, true);
+        }
+
+        $role = $event->users()
+            ->whereKey($this->id)
+            ->value('event_user.role');
+
+        return match ($role) {
+            'organizer' => in_array($permission, Organization::EVENT_PERMISSIONS, true),
+            'staff' => in_array($permission, ['access_event', 'manage_checkins'], true),
+            default => false,
+        };
     }
 
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'is_platform_admin' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'organization_permissions' => 'array',

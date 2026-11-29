@@ -549,6 +549,48 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                             </div>
                                         )}
 
+                                        {selectedTicket !== undefined &&
+                                            selectedTicket.price_cents > 0 && (
+                                                <div className="grid gap-3 rounded-lg border p-4 sm:col-span-2">
+                                                    <div>
+                                                        <h3 className="font-semibold">
+                                                            Pay before
+                                                            registering ·{' '}
+                                                            {formatPrice(
+                                                                selectedTicket.price_cents,
+                                                            )}
+                                                        </h3>
+                                                        <p className="mt-1 text-sm text-muted-foreground">
+                                                            Complete the
+                                                            transfer first. Then
+                                                            enter the payment
+                                                            details and upload
+                                                            proof below. The
+                                                            organizer must
+                                                            verify your payment
+                                                            before your ticket
+                                                            is confirmed.
+                                                        </p>
+                                                    </div>
+                                                    {event.payment_qr_url && (
+                                                        <img
+                                                            src={
+                                                                event.payment_qr_url
+                                                            }
+                                                            alt={`${event.title} payment QR code`}
+                                                            className="max-h-64 w-fit rounded-lg border bg-white p-2"
+                                                        />
+                                                    )}
+                                                    {event.payment_instructions && (
+                                                        <p className="text-sm whitespace-pre-line">
+                                                            {
+                                                                event.payment_instructions
+                                                            }
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            )}
+
                                         {event.sessions.length > 0 && (
                                             <fieldset className="grid gap-3 sm:col-span-2">
                                                 <legend className="font-medium">
@@ -808,37 +850,17 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                 <div className="grid gap-4 rounded-lg bg-muted/40 p-4 sm:col-span-2">
                                                     <div>
                                                         <h3 className="font-semibold">
-                                                            Manual payment ·{' '}
+                                                            Payment details ·{' '}
                                                             {formatPrice(
                                                                 selectedTicket.price_cents,
                                                             )}
                                                         </h3>
                                                         <p className="mt-1 text-sm text-muted-foreground">
-                                                            Your order will be
-                                                            reserved while the
-                                                            organizer verifies
-                                                            your payment proof.
-                                                            Refunds are handled
-                                                            manually by the
-                                                            organizer.
+                                                            Enter the details
+                                                            for the transfer you
+                                                            completed above.
                                                         </p>
                                                     </div>
-                                                    {event.payment_qr_url && (
-                                                        <img
-                                                            src={
-                                                                event.payment_qr_url
-                                                            }
-                                                            alt={`${event.title} payment QR code`}
-                                                            className="max-h-64 w-fit rounded-lg border bg-white p-2"
-                                                        />
-                                                    )}
-                                                    {event.payment_instructions && (
-                                                        <p className="text-sm whitespace-pre-line">
-                                                            {
-                                                                event.payment_instructions
-                                                            }
-                                                        </p>
-                                                    )}
                                                     <div className="grid gap-2">
                                                         <Label htmlFor="payment-method">
                                                             Payment method
@@ -932,13 +954,38 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                             </p>
                                                         )}
                                                     </div>
+                                                    <label className="flex items-start gap-2 text-sm sm:col-span-2">
+                                                        <input
+                                                            type="checkbox"
+                                                            name="payment_completed"
+                                                            value="1"
+                                                            required
+                                                            className="mt-1 accent-green-700"
+                                                        />
+                                                        <span>
+                                                            I have completed
+                                                            this payment before
+                                                            submitting my
+                                                            registration.
+                                                        </span>
+                                                    </label>
+                                                    {errors.payment_completed && (
+                                                        <p className="text-sm text-destructive sm:col-span-2">
+                                                            {
+                                                                errors.payment_completed
+                                                            }
+                                                        </p>
+                                                    )}
                                                 </div>
                                             )}
 
                                         <p className="text-sm text-muted-foreground sm:col-span-2">
-                                            {event.registration_requires_approval
-                                                ? 'Your registration will be confirmed after organizer approval.'
-                                                : 'A confirmation email will be sent to you.'}
+                                            {selectedTicket !== undefined &&
+                                            selectedTicket.price_cents > 0
+                                                ? 'Your ticket will be confirmed after the organizer verifies your payment.'
+                                                : event.registration_requires_approval
+                                                  ? 'Your registration will be confirmed after organizer approval.'
+                                                  : 'A confirmation email will be sent to you.'}
                                         </p>
                                         <Button
                                             type="submit"
@@ -952,11 +999,16 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                     firstAvailableTicket ===
                                                         undefined
                                                   ? 'Tickets unavailable'
-                                                  : event.capacity !== null &&
-                                                      event.registration_count >=
-                                                          event.capacity
-                                                    ? 'Join waitlist'
-                                                    : 'Register'}
+                                                  : selectedTicket !==
+                                                          undefined &&
+                                                      selectedTicket.price_cents >
+                                                          0
+                                                    ? 'Submit payment & register'
+                                                    : event.capacity !== null &&
+                                                        event.registration_count >=
+                                                            event.capacity
+                                                      ? 'Join waitlist'
+                                                      : 'Register'}
                                         </Button>
                                     </>
                                 )}

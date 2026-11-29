@@ -1,6 +1,14 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
+import { QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
 type RosterAttendee = {
@@ -40,16 +48,6 @@ type AttendanceReport = {
         scanner: string;
     }>;
 };
-
-declare global {
-    interface Window {
-        BarcodeDetector?: new (options: { formats: string[] }) => {
-            detect: (
-                source: CanvasImageSource,
-            ) => Promise<Array<{ rawValue: string }>>;
-        };
-    }
-}
 
 function isRosterAttendee(value: unknown): value is RosterAttendee {
     if (typeof value !== 'object' || value === null) {
@@ -114,8 +112,7 @@ function csrfToken(): string | null {
 
 function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
     const videoRef = useRef<HTMLVideoElement>(null);
-    const streamRef = useRef<MediaStream | null>(null);
-    const frameRef = useRef<number | null>(null);
+    const controlsRef = useRef<{ stop: () => void } | null>(null);
     const activeRef = useRef(false);
     const onDetectedRef = useRef(onDetected);
     const [active, setActive] = useState(false);
@@ -128,10 +125,8 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
     useEffect(
         () => () => {
             activeRef.current = false;
-            if (frameRef.current !== null) {
-                cancelAnimationFrame(frameRef.current);
-            }
-            streamRef.current?.getTracks().forEach((track) => track.stop());
+            controlsRef.current?.stop();
+            controlsRef.current = null;
         },
         [],
     );
@@ -139,12 +134,8 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
     function stopCamera() {
         activeRef.current = false;
         setActive(false);
-        if (frameRef.current !== null) {
-            cancelAnimationFrame(frameRef.current);
-            frameRef.current = null;
-        }
-        streamRef.current?.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
+        controlsRef.current?.stop();
+        controlsRef.current = null;
         if (videoRef.current) {
             videoRef.current.srcObject = null;
         }
@@ -152,78 +143,66 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
 
     async function startCamera() {
         setError(null);
-        const Detector = window.BarcodeDetector;
 
-        if (!Detector) {
+        if (!navigator.mediaDevices?.getUserMedia) {
             setError(
-                'Camera QR scanning is not supported in this browser. Use manual token entry or attendee search.',
+                'Camera access is unavailable. Open this page over HTTPS (or localhost) and allow camera access.',
             );
             return;
         }
 
-        if (!navigator.mediaDevices?.getUserMedia) {
-            setError('Camera access requires HTTPS and browser permission.');
-            return;
-        }
+        activeRef.current = true;
+        setActive(true);
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: false,
-                video: { facingMode: { ideal: 'environment' } },
-            });
             const video = videoRef.current;
 
             if (!video) {
-                stream.getTracks().forEach((track) => track.stop());
+                activeRef.current = false;
                 return;
             }
 
-            streamRef.current = stream;
-            video.srcObject = stream;
-            await video.play();
+            const { BrowserQRCodeReader } = await import('@zxing/browser');
+            if (!activeRef.current) {
+                return;
+            }
 
-            const detector = new Detector({ formats: ['qr_code'] });
-            activeRef.current = true;
-            setActive(true);
-            setError(null);
+            const reader = new BrowserQRCodeReader();
+            const controls = await reader.decodeFromConstraints(
+                {
+                    audio: false,
+                    video: { facingMode: { ideal: 'environment' } },
+                },
+                video,
+                (result, _scanError, scannerControls) => {
+                    const token = result?.getText();
 
-            const scanFrame = async () => {
-                if (!activeRef.current) {
-                    return;
-                }
-
-                try {
-                    if (
-                        video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
-                    ) {
-                        const [result] = await detector.detect(video);
-
-                        if (result?.rawValue) {
-                            stopCamera();
-                            onDetectedRef.current(result.rawValue);
-                            return;
-                        }
+                    if (token && activeRef.current) {
+                        activeRef.current = false;
+                        scannerControls.stop();
+                        controlsRef.current = null;
+                        setActive(false);
+                        onDetectedRef.current(token);
                     }
-                } catch {
-                    stopCamera();
-                    setError(
-                        'The camera could not read a QR code. Check camera permission and try again.',
-                    );
-                    return;
-                }
+                },
+            );
 
-                if (activeRef.current) {
-                    frameRef.current = requestAnimationFrame(() => {
-                        void scanFrame();
-                    });
-                }
-            };
+            if (!activeRef.current) {
+                controls.stop();
+                return;
+            }
 
-            void scanFrame();
-        } catch {
-            stopCamera();
+            controlsRef.current = controls;
+            setActive(true);
+        } catch (caught) {
+            activeRef.current = false;
+            controlsRef.current?.stop();
+            controlsRef.current = null;
+            setActive(false);
             setError(
-                'Unable to start the camera. Allow camera access and use a secure HTTPS connection.',
+                caught instanceof Error && caught.name === 'NotAllowedError'
+                    ? 'Camera access was denied. Allow camera access in your browser settings and try again.'
+                    : 'Unable to start the camera. Check that a camera is connected and use a secure HTTPS connection.',
             );
         }
     }
@@ -234,8 +213,8 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
                 <div>
                     <h2 className="font-semibold">Scan a ticket QR</h2>
                     <p className="text-sm text-muted-foreground">
-                        Camera scanning works in browsers that support native QR
-                        detection.
+                        Your browser camera will scan the attendee’s digital
+                        ticket.
                     </p>
                 </div>
                 <Button
@@ -246,16 +225,14 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
                     {active ? 'Stop camera' : 'Start camera'}
                 </Button>
             </div>
-            {active && (
-                <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    aria-label="Camera QR scanner"
-                    className="max-h-80 w-full rounded-lg bg-black object-contain"
-                />
-            )}
+            <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                aria-label="Camera QR scanner"
+                className={`max-h-80 w-full rounded-lg bg-black object-contain ${active ? 'block' : 'hidden'}`}
+            />
             {error && (
                 <p role="status" className="text-sm text-destructive">
                     {error}
@@ -286,6 +263,7 @@ export default function EventCheckin({
     const [entryPoint, setEntryPoint] = useState('Main entrance');
     const [search, setSearch] = useState('');
     const [manualToken, setManualToken] = useState('');
+    const [scannerOpen, setScannerOpen] = useState(false);
     const [online, setOnline] = useState(true);
     const [busy, setBusy] = useState(false);
     const [lastRosterSync, setLastRosterSync] = useState<string | null>(null);
@@ -816,9 +794,46 @@ export default function EventCheckin({
                             </p>
                         </div>
 
-                        <QrCamera
-                            onDetected={(value) => enqueueToken(value, 'qr')}
-                        />
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4">
+                            <div className="space-y-1">
+                                <h2 className="font-semibold">
+                                    Scan a ticket QR
+                                </h2>
+                                <p className="text-sm text-muted-foreground">
+                                    Open the camera scanner in your browser to
+                                    scan an attendee’s digital ticket.
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                onClick={() => setScannerOpen(true)}
+                            >
+                                <QrCode aria-hidden="true" />
+                                Open QR scanner
+                            </Button>
+                        </div>
+
+                        <Dialog
+                            open={scannerOpen}
+                            onOpenChange={setScannerOpen}
+                        >
+                            <DialogContent className="sm:max-w-xl">
+                                <DialogHeader>
+                                    <DialogTitle>QR ticket scanner</DialogTitle>
+                                    <DialogDescription>
+                                        Allow camera access, point the camera at
+                                        the attendee’s ticket, and the check-in
+                                        will be added automatically.
+                                    </DialogDescription>
+                                </DialogHeader>
+                                <QrCamera
+                                    onDetected={(value) => {
+                                        setScannerOpen(false);
+                                        enqueueToken(value, 'qr');
+                                    }}
+                                />
+                            </DialogContent>
+                        </Dialog>
 
                         <form
                             onSubmit={submitManualToken}

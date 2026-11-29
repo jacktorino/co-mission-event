@@ -64,6 +64,9 @@ class DashboardController extends Controller
     {
         $user = $request->user();
         $organizationId = $user->organization_id;
+        $canViewOrganizationEvents = $user->isPlatformAdmin()
+            || in_array($user->organization_role, ['owner', 'admin'], true)
+            || $user->hasOrganizationPermission('manage_events');
         $requestedStatus = $request->query('status');
         $activeStatus = is_string($requestedStatus)
             && in_array($requestedStatus, ['draft', 'published', 'archived'], true)
@@ -71,7 +74,26 @@ class DashboardController extends Controller
                 : 'all';
         $events = Event::query()
             ->with(['type.category'])
-            ->where('organization_id', $organizationId);
+            ->where(function ($query) use ($user, $organizationId, $canViewOrganizationEvents): void {
+                if ($user->isPlatformAdmin()) {
+                    return;
+                }
+
+                if ($canViewOrganizationEvents && $organizationId !== null) {
+                    $query->where('organization_id', $organizationId);
+                } else {
+                    $query->where(function ($assignedEvents) use ($user): void {
+                        $assignedEvents->where('organizer_id', $user->id)
+                            ->orWhereHas('users', fn ($assignedUsers) => $assignedUsers->whereKey($user->id));
+                    });
+                }
+            });
+
+        $statusCounts = (clone $events)
+            ->reorder()
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
 
         if ($activeStatus !== 'all') {
             $events->where('status', $activeStatus);
@@ -83,6 +105,8 @@ class DashboardController extends Controller
                 ->paginate(12)
                 ->through(fn (Event $event): array => [
                     'id' => $event->id,
+                    'can_edit' => $user->canManageEvent($event, 'manage_event_features'),
+                    'can_check_in' => $user->canManageEvent($event, 'manage_checkins'),
                     'slug' => $event->slug,
                     'title' => $event->title,
                     'description' => $event->description,
@@ -104,11 +128,7 @@ class DashboardController extends Controller
                         ->all(),
                     'public_url' => route('events.show', $event->slug),
                 ]),
-            'statusCounts' => Event::query()
-                ->where('organization_id', $organizationId)
-                ->selectRaw('status, count(*) as aggregate')
-                ->groupBy('status')
-                ->pluck('aggregate', 'status'),
+            'statusCounts' => $statusCounts,
             'activeStatus' => $activeStatus,
             'canManageEvents' => $user->hasOrganizationPermission('manage_events'),
         ]);

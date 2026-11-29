@@ -49,7 +49,7 @@ export function AppSidebar() {
     return (
         <Sidebar
             collapsible="none"
-            className="h-svh w-[88px] shrink-0 bg-green-50/70 text-green-900 dark:bg-zinc-950 dark:text-zinc-100 [&>[data-sidebar=sidebar]]:bg-green-50/70 dark:[&>[data-sidebar=sidebar]]:bg-zinc-950"
+            className="h-svh w-[88px] shrink-0 bg-green-50 text-green-900 dark:bg-zinc-950 dark:text-zinc-100 [&>[data-sidebar=sidebar]]:bg-green-50 dark:[&>[data-sidebar=sidebar]]:bg-zinc-950"
         >
             <SidebarHeader className="items-center px-2 py-5">
                 <SidebarMenu>
