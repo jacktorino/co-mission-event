@@ -106,6 +106,7 @@ function formatDate(value: string | null): string {
     return new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium',
         timeStyle: 'short',
+        hour12: true,
     }).format(new Date(value));
 }
 
@@ -113,6 +114,7 @@ function formatEventDate(value: string, timezone: string): string {
     return new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium',
         timeStyle: 'short',
+        hour12: true,
         timeZone: timezone,
     }).format(new Date(value));
 }
@@ -309,6 +311,7 @@ export default function RegistrationShow({
                                                                 {
                                                                     timeStyle:
                                                                         'short',
+                                                                    hour12: true,
                                                                     timeZone:
                                                                         registration.timezone,
                                                                 },

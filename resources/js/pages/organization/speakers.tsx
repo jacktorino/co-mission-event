@@ -32,6 +32,7 @@ function formatSessionDate(session: SpeakerSession): string {
     return new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium',
         timeStyle: 'short',
+        hour12: true,
         timeZone: session.timezone,
     }).format(new Date(session.starts_at));
 }

@@ -9,6 +9,7 @@ use App\Models\TicketPayment;
 use App\Models\TicketPromotion;
 use App\Models\TicketType;
 use App\Models\User;
+use App\Services\EventAvailabilityService;
 use App\Services\EventRegistrationService;
 use App\Services\TicketOrderService;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,9 +27,13 @@ use Throwable;
 
 class TicketingController extends Controller
 {
-    public function index(Request $request, Event $event): Response
-    {
+    public function index(
+        Request $request,
+        Event $event,
+        EventAvailabilityService $availability,
+    ): Response {
         $this->ensureEventIsManageable($request, $event);
+        $event->loadMissing('venues:id,name');
         $orders = $event->ticketOrders()
             ->with([
                 'registration:id,event_id,name,email,status',
@@ -89,6 +94,10 @@ class TicketingController extends Controller
                 'id' => $event->id,
                 'title' => $event->title,
                 'timezone' => $event->timezone,
+                'venue_ids' => $event->venues->pluck('id')->all(),
+                'venue_names' => $event->venues->isEmpty()
+                    ? array_values(array_filter([$event->venue]))
+                    : $event->venues->pluck('name')->all(),
                 'payment_instructions' => $event->payment_instructions,
                 'gcash_qr_url' => $event->gcash_qr_path === null
                     ? null
@@ -97,6 +106,10 @@ class TicketingController extends Controller
                     ? null
                     : Storage::disk('public')->url($event->maya_qr_path),
             ],
+            'availabilityBookings' => $availability->bookingsForOrganization(
+                (int) $event->organization_id,
+                $event->id,
+            ),
             'ticketTypes' => $event->ticketTypes()
                 ->withCount([
                     'orders as reserved_count' => fn (Builder $query) => $query
@@ -155,8 +168,10 @@ class TicketingController extends Controller
     public function update(
         UpdateEventTicketingRequest $request,
         Event $event,
+        EventAvailabilityService $availability,
     ): RedirectResponse {
         $data = $request->validated();
+        $this->validateTicketingAvailability($data, $event, $availability);
         $oldQrPaths = [
             'gcash_qr_path' => $event->gcash_qr_path,
             'maya_qr_path' => $event->maya_qr_path,
@@ -449,6 +464,62 @@ class TicketingController extends Controller
     private function toBoolean(mixed $value): bool
     {
         return in_array($value, [true, 1, '1', 'true'], true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function validateTicketingAvailability(
+        array $data,
+        Event $event,
+        EventAvailabilityService $availability,
+    ): void {
+        if ($event->organization_id === null) {
+            return;
+        }
+
+        $bookings = $availability->bookingsForOrganization(
+            $event->organization_id,
+            $event->id,
+        );
+        $venueIds = $event->venues()->pluck('venues.id')->all();
+        $venueName = $venueIds === [] ? $event->venue : null;
+        $dateFields = [
+            'tickets' => ['sales_starts_at', 'sales_ends_at'],
+            'promotions' => ['starts_at', 'ends_at'],
+        ];
+        $errors = [];
+
+        foreach ($dateFields as $collection => $fields) {
+            foreach ($data[$collection] ?? [] as $index => $record) {
+                if (! is_array($record)) {
+                    continue;
+                }
+
+                foreach ($fields as $field) {
+                    $instant = $this->localDateToUtc(
+                        $record[$field] ?? null,
+                        $event->timezone,
+                    );
+
+                    if (
+                        $instant !== null
+                        && $availability->instantIsBooked(
+                            $bookings,
+                            $venueIds,
+                            $venueName,
+                            $instant,
+                        )
+                    ) {
+                        $errors["{$collection}.{$index}.{$field}"] = 'The selected time overlaps an existing booking at this venue.';
+                    }
+                }
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     private function localDateToUtc(mixed $value, string $timezone): ?Carbon

@@ -46,9 +46,12 @@ class EventScheduleService
     /**
      * @param  array<int, SessionInput>  $sessions
      */
-    public function update(Event $event, array $sessions): ?string
-    {
-        return DB::transaction(function () use ($event, $sessions): ?string {
+    public function update(
+        Event $event,
+        array $sessions,
+        EventAvailabilityService $availability,
+    ): ?string {
+        return DB::transaction(function () use ($event, $sessions, $availability): ?string {
             $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
             $existingSessions = $lockedEvent->eventSessions()
                 ->with(['registrations:id', 'presenters:id'])
@@ -87,7 +90,15 @@ class EventScheduleService
                 $errors,
             );
 
-            $this->validateScheduleConflicts($plannedSessions, $errors);
+            $this->validateScheduleConflicts(
+                $plannedSessions,
+                $availability->bookingsForOrganization(
+                    (int) $lockedEvent->organization_id,
+                    $lockedEvent->id,
+                ),
+                $availability,
+                $errors,
+            );
             $this->validateExistingBookings($existingSessions, $plannedSessions, $errors);
 
             if ($errors !== []) {
@@ -316,16 +327,46 @@ class EventScheduleService
 
     /**
      * @param  array<int, PlannedSession>  $sessions
+     * @param  array<int, array{
+     *     venue_id: int|null,
+     *     venue_name: string|null,
+     *     starts_at: string,
+     *     ends_at: string
+     * }>  $bookings
      * @param  array<string, string>  $errors
      */
-    private function validateScheduleConflicts(array $sessions, array &$errors): void
-    {
+    private function validateScheduleConflicts(
+        array $sessions,
+        array $bookings,
+        EventAvailabilityService $availability,
+        array &$errors,
+    ): void {
         foreach ($sessions as $index => $session) {
+            if (
+                $session['venue_id'] !== null
+                && $availability->overlapsBooking(
+                    $bookings,
+                    [$session['venue_id']],
+                    null,
+                    $session['starts_at'],
+                    $session['ends_at'],
+                )
+            ) {
+                $errors["sessions.{$index}.starts_at"] = 'This venue is already booked during this session.';
+            }
+
             for ($otherIndex = $index + 1; $otherIndex < count($sessions); $otherIndex++) {
                 $otherSession = $sessions[$otherIndex];
 
                 if (! $this->sessionsOverlap($session, $otherSession)) {
                     continue;
+                }
+
+                if (
+                    $session['venue_id'] !== null
+                    && $session['venue_id'] === $otherSession['venue_id']
+                ) {
+                    $errors["sessions.{$otherIndex}.starts_at"] = 'This venue is already booked during this session.';
                 }
 
                 $track = mb_strtolower(trim((string) $session['track']));

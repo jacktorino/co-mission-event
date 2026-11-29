@@ -24,6 +24,12 @@ export default defineConfig({
             formVariants: true,
         }),
     ]),
+    resolve: {
+        dedupe: ['react', 'react-dom'],
+    },
+    optimizeDeps: {
+        exclude: ['@radix-ui/react-select'],
+    },
     server: {
         watch: {
             ignored: [

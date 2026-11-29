@@ -77,6 +77,7 @@ function formatTime(value: string, timezone: string): string {
     return new Intl.DateTimeFormat(undefined, {
         hour: 'numeric',
         minute: '2-digit',
+        hour12: true,
         timeZone: timezone,
     }).format(new Date(value));
 }

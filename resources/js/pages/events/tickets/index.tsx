@@ -15,6 +15,10 @@ import {
     update as updateTicketing,
 } from '@/actions/App/Http/Controllers/TicketingController';
 import { Button } from '@/components/ui/button';
+import {
+    DateTimePicker,
+    type AvailabilityBooking,
+} from '@/components/date-time-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -142,6 +146,7 @@ function formatDate(value: string | null): string {
     return new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium',
         timeStyle: 'short',
+        hour12: true,
     }).format(new Date(value));
 }
 
@@ -174,6 +179,7 @@ export default function EventTickets({
     event,
     ticketTypes,
     promotions,
+    availabilityBookings,
     orders,
     orderCounts,
 }: {
@@ -181,12 +187,15 @@ export default function EventTickets({
         id: number;
         title: string;
         timezone: string;
+        venue_ids: number[];
+        venue_names: string[];
         payment_instructions: string | null;
         gcash_qr_url: string | null;
         maya_qr_url: string | null;
     };
     ticketTypes: TicketTypeRecord[];
     promotions: PromotionRecord[];
+    availabilityBookings: AvailabilityBooking[];
     orders: Pagination;
     orderCounts: Record<string, number>;
 }) {
@@ -586,34 +595,53 @@ export default function EventTickets({
                                     <Label htmlFor={`ticket-start-${index}`}>
                                         Sales start ({event.timezone})
                                     </Label>
-                                    <Input
+                                    <DateTimePicker
                                         id={`ticket-start-${index}`}
-                                        type="datetime-local"
                                         value={ticket.sales_starts_at}
-                                        onChange={(change) =>
+                                        onChange={(value) =>
                                             updateTicket(
                                                 index,
                                                 'sales_starts_at',
-                                                change.target.value,
+                                                value,
                                             )
                                         }
+                                        timezone={event.timezone}
+                                        bookings={availabilityBookings}
+                                        venueIds={event.venue_ids}
+                                        venueNames={event.venue_names}
+                                        clearable
                                     />
+                                    {form.errors[
+                                        `tickets.${index}.sales_starts_at`
+                                    ] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `tickets.${index}.sales_starts_at`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="grid gap-2">
                                     <Label htmlFor={`ticket-end-${index}`}>
                                         Sales end ({event.timezone})
                                     </Label>
-                                    <Input
+                                    <DateTimePicker
                                         id={`ticket-end-${index}`}
-                                        type="datetime-local"
                                         value={ticket.sales_ends_at}
-                                        onChange={(change) =>
+                                        onChange={(value) =>
                                             updateTicket(
                                                 index,
                                                 'sales_ends_at',
-                                                change.target.value,
+                                                value,
                                             )
                                         }
+                                        timezone={event.timezone}
+                                        bookings={availabilityBookings}
+                                        venueIds={event.venue_ids}
+                                        venueNames={event.venue_names}
+                                        clearable
                                     />
                                     {form.errors[
                                         `tickets.${index}.sales_ends_at`
@@ -833,35 +861,65 @@ export default function EventTickets({
                                     <Label htmlFor={`promo-start-${index}`}>
                                         Starts ({event.timezone})
                                     </Label>
-                                    <Input
+                                    <DateTimePicker
                                         id={`promo-start-${index}`}
-                                        type="datetime-local"
                                         value={promotion.starts_at}
-                                        onChange={(change) =>
+                                        onChange={(value) =>
                                             updatePromotion(
                                                 index,
                                                 'starts_at',
-                                                change.target.value,
+                                                value,
                                             )
                                         }
+                                        timezone={event.timezone}
+                                        bookings={availabilityBookings}
+                                        venueIds={event.venue_ids}
+                                        venueNames={event.venue_names}
+                                        clearable
                                     />
+                                    {form.errors[
+                                        `promotions.${index}.starts_at`
+                                    ] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `promotions.${index}.starts_at`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="grid gap-2">
                                     <Label htmlFor={`promo-end-${index}`}>
                                         Ends ({event.timezone})
                                     </Label>
-                                    <Input
+                                    <DateTimePicker
                                         id={`promo-end-${index}`}
-                                        type="datetime-local"
                                         value={promotion.ends_at}
-                                        onChange={(change) =>
+                                        onChange={(value) =>
                                             updatePromotion(
                                                 index,
                                                 'ends_at',
-                                                change.target.value,
+                                                value,
                                             )
                                         }
+                                        timezone={event.timezone}
+                                        bookings={availabilityBookings}
+                                        venueIds={event.venue_ids}
+                                        venueNames={event.venue_names}
+                                        clearable
                                     />
+                                    {form.errors[
+                                        `promotions.${index}.ends_at`
+                                    ] && (
+                                        <p className="text-sm text-destructive">
+                                            {
+                                                form.errors[
+                                                    `promotions.${index}.ends_at`
+                                                ]
+                                            }
+                                        </p>
+                                    )}
                                 </div>
                                 <label className="flex items-center gap-2 text-sm">
                                     <input

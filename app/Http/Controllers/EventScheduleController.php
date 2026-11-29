@@ -8,6 +8,7 @@ use App\Models\EventSession;
 use App\Models\Speaker;
 use App\Models\User;
 use App\Services\AttendeeNotificationService;
+use App\Services\EventAvailabilityService;
 use App\Services\EventScheduleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,8 +17,11 @@ use Inertia\Response;
 
 class EventScheduleController extends Controller
 {
-    public function edit(Request $request, Event $event): Response
-    {
+    public function edit(
+        Request $request,
+        Event $event,
+        EventAvailabilityService $availability,
+    ): Response {
         $this->ensureEventBelongsToOrganization($request, $event);
 
         return Inertia::render('events/schedule', [
@@ -58,6 +62,10 @@ class EventScheduleController extends Controller
                     ])
                     ->all(),
             ],
+            'availabilityBookings' => $availability->bookingsForOrganization(
+                (int) $event->organization_id,
+                $event->id,
+            ),
             'venues' => $event->venues()
                 ->orderByPivot('sort_order')
                 ->get(['venues.id', 'venues.name', 'venues.type', 'venues.capacity'])
@@ -81,12 +89,17 @@ class EventScheduleController extends Controller
         UpdateEventScheduleRequest $request,
         Event $event,
         EventScheduleService $schedule,
+        EventAvailabilityService $availability,
         AttendeeNotificationService $notifications,
     ): RedirectResponse {
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
 
-        $changeSummary = $schedule->update($event, $request->validated()['sessions']);
+        $changeSummary = $schedule->update(
+            $event,
+            $request->validated()['sessions'],
+            $availability,
+        );
         if ($changeSummary !== null) {
             $notifications->sendToEvent(
                 $event,

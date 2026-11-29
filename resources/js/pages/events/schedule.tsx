@@ -6,6 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+    DateTimePicker,
+    type AvailabilityBooking,
+} from '@/components/date-time-picker';
+import {
     Select,
     SelectContent,
     SelectItem,
@@ -75,10 +79,12 @@ export default function EventSchedulePage({
     event,
     speakers,
     venues,
+    availabilityBookings,
 }: {
     event: EventSchedule;
     speakers: SpeakerProfile[];
     venues: EventVenue[];
+    availabilityBookings: AvailabilityBooking[];
 }) {
     const form = useForm<{ sessions: EventSessionForm[] }>({
         sessions: event.sessions.map((session) => ({
@@ -123,6 +129,31 @@ export default function EventSchedulePage({
                 sessionIndex === index ? { ...session, [key]: value } : session,
             ),
         );
+    }
+
+    function bookingsForSession(index: number): AvailabilityBooking[] {
+        return [
+            ...availabilityBookings,
+            ...form.data.sessions.flatMap((session, sessionIndex) => {
+                if (sessionIndex === index || session.venue_id === null) {
+                    return [];
+                }
+
+                const venue = venues.find(
+                    (item) => item.id === session.venue_id,
+                );
+
+                return [
+                    {
+                        venue_id: session.venue_id,
+                        venue_name: venue?.name ?? null,
+                        starts_at: session.starts_at,
+                        ends_at: session.ends_at,
+                        timezone: event.timezone,
+                    },
+                ];
+            }),
+        ];
     }
 
     function updateSpeakerAssignment(
@@ -331,17 +362,21 @@ export default function EventSchedulePage({
                                     <Label htmlFor={`starts-at-${index}`}>
                                         Starts
                                     </Label>
-                                    <Input
+                                    <DateTimePicker
                                         id={`starts-at-${index}`}
-                                        type="datetime-local"
                                         value={session.starts_at}
-                                        onChange={(change) =>
+                                        onChange={(value) =>
                                             updateSession(
                                                 index,
                                                 'starts_at',
-                                                change.target.value,
+                                                value,
                                             )
                                         }
+                                        timezone={event.timezone}
+                                        bookings={bookingsForSession(index)}
+                                        venueIds={[session.venue_id]}
+                                        role="start"
+                                        counterpartValue={session.ends_at}
                                         required
                                     />
                                     {form.errors[
@@ -360,17 +395,21 @@ export default function EventSchedulePage({
                                     <Label htmlFor={`ends-at-${index}`}>
                                         Ends
                                     </Label>
-                                    <Input
+                                    <DateTimePicker
                                         id={`ends-at-${index}`}
-                                        type="datetime-local"
                                         value={session.ends_at}
-                                        onChange={(change) =>
+                                        onChange={(value) =>
                                             updateSession(
                                                 index,
                                                 'ends_at',
-                                                change.target.value,
+                                                value,
                                             )
                                         }
+                                        timezone={event.timezone}
+                                        bookings={bookingsForSession(index)}
+                                        venueIds={[session.venue_id]}
+                                        role="end"
+                                        counterpartValue={session.starts_at}
                                         required
                                     />
                                     {form.errors[

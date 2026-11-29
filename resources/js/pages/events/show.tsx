@@ -94,6 +94,7 @@ function formatEventDate(value: string, timezone: string): string {
     return new Intl.DateTimeFormat(undefined, {
         dateStyle: 'full',
         timeStyle: 'short',
+        hour12: true,
         timeZone: timezone,
     }).format(new Date(value));
 }
@@ -115,6 +116,7 @@ function formatEventDateRange(
     });
     const timeFormatter = new Intl.DateTimeFormat(undefined, {
         timeStyle: 'short',
+        hour12: true,
         timeZone: timezone,
     });
     const startDateLabel = dateFormatter.format(startDate);
@@ -436,6 +438,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                                     {
                                                                         timeStyle:
                                                                             'short',
+                                                                        hour12: true,
                                                                         timeZone:
                                                                             event.timezone,
                                                                     },
@@ -759,6 +762,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                                                     {
                                                                                         timeStyle:
                                                                                             'short',
+                                                                                        hour12: true,
                                                                                         timeZone:
                                                                                             event.timezone,
                                                                                     },

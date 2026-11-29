@@ -116,46 +116,48 @@ export default function EventManagementSidebar({
                 asChild
                 size="sm"
                 variant="outline"
-                className={`w-full justify-start ${active ? 'border-primary/50 bg-primary/10 text-primary' : ''}`}
+                className={`h-10 w-10 shrink-0 justify-center p-0 lg:h-8 lg:w-full lg:justify-start lg:px-3 ${active ? 'border-primary/50 bg-primary/10 text-primary' : ''}`}
             >
                 <Link
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
+                    aria-label={item.title}
+                    title={item.title}
                 >
-                    {item.icon}
-                    {item.title}
+                    <span className="shrink-0">{item.icon}</span>
+                    <span className="hidden lg:inline">{item.title}</span>
                 </Link>
             </Button>
         );
     }
 
     return (
-        <aside className="w-full shrink-0 border-b bg-background px-4 py-6 lg:h-full lg:w-64 lg:overflow-hidden lg:rounded-bl-2xl lg:border-r lg:border-b-0 lg:py-8">
-            <div className="mb-5 border-b pb-4">
+        <aside className="w-full shrink-0 border-b bg-background px-4 py-2 lg:h-full lg:w-64 lg:overflow-hidden lg:rounded-bl-2xl lg:border-r lg:border-b-0 lg:py-8">
+            <div className="mb-5 hidden border-b pb-4 lg:block">
                 <p className="mt-1 truncate font-medium" title={event.title}>
                     {event.title}
                 </p>
             </div>
             <nav
                 aria-label={`${event.title} management menus`}
-                className="space-y-5"
+                className="flex gap-2 overflow-x-auto overscroll-x-contain pb-1 lg:block lg:space-y-5 lg:overflow-visible lg:pb-0"
             >
                 {event.can_edit && (
-                    <section>
-                        <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    <section className="contents lg:block">
+                        <h2 className="mb-2 hidden px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase lg:block">
                             Event tools
                         </h2>
-                        <div className="flex flex-col gap-2">
+                        <div className="flex flex-row gap-2 lg:flex-col">
                             {eventToolItems.map(renderMenuLink)}
                         </div>
                     </section>
                 )}
                 {attendeeItems.some((item) => item.visible) && (
-                    <section>
-                        <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    <section className="contents lg:block">
+                        <h2 className="mb-2 hidden px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase lg:block">
                             Attendees &amp; payments
                         </h2>
-                        <div className="flex flex-col gap-2">
+                        <div className="flex flex-row gap-2 lg:flex-col">
                             {attendeeItems
                                 .filter((item) => item.visible)
                                 .map(renderMenuLink)}

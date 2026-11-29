@@ -13,7 +13,6 @@ import {
     ChevronRight,
     Plus,
     Search,
-    Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,6 +23,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    DateTimePicker,
+    type AvailabilityBooking,
+} from '@/components/date-time-picker';
 import {
     Select,
     SelectContent,
@@ -129,15 +132,23 @@ function Field({
 }
 
 function TemplateFieldInput({
+    id,
     field,
     value,
     error,
     onChange,
+    availabilityBookings,
+    venueName,
+    timezone,
 }: {
+    id: string;
     field: TemplateFieldDefinition;
     value: string;
     error?: string;
     onChange: (value: string) => void;
+    availabilityBookings: AvailabilityBooking[];
+    venueName: string;
+    timezone: string;
 }) {
     return (
         <Field label={field.label} error={error}>
@@ -148,6 +159,18 @@ function TemplateFieldInput({
                     required={field.required}
                     rows={3}
                     className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                />
+            ) : field.type === 'datetime-local' ? (
+                <DateTimePicker
+                    id={id}
+                    value={value}
+                    onChange={onChange}
+                    ariaLabel={field.label}
+                    timezone={timezone}
+                    bookings={availabilityBookings}
+                    venueNames={[venueName]}
+                    required={field.required}
+                    clearable={!field.required}
                 />
             ) : field.type === 'select' ? (
                 <Select
@@ -188,9 +211,11 @@ function TemplateFieldInput({
 export default function Dashboard({
     categories,
     templates,
+    availabilityBookings,
 }: {
     categories: Category[];
     templates: Record<string, EventTemplate>;
+    availabilityBookings: AvailabilityBooking[];
 }) {
     const [pick, setPick] = useState<Pick | null>(null);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -1019,14 +1044,22 @@ export default function Dashboard({
                                             label="Starts at"
                                             error={form.errors.starts_at}
                                         >
-                                            <Input
-                                                type="datetime-local"
+                                            <DateTimePicker
+                                                id="starts_at"
                                                 value={form.data.starts_at}
-                                                onChange={(e) =>
+                                                ariaLabel="Starts at"
+                                                onChange={(value) =>
                                                     form.setData(
                                                         'starts_at',
-                                                        e.target.value,
+                                                        value,
                                                     )
+                                                }
+                                                timezone={form.data.timezone}
+                                                bookings={availabilityBookings}
+                                                venueNames={[form.data.venue]}
+                                                role="start"
+                                                counterpartValue={
+                                                    form.data.ends_at
                                                 }
                                                 required
                                             />
@@ -1035,15 +1068,25 @@ export default function Dashboard({
                                             label="Ends at (optional)"
                                             error={form.errors.ends_at}
                                         >
-                                            <Input
-                                                type="datetime-local"
+                                            <DateTimePicker
+                                                id="ends_at"
                                                 value={form.data.ends_at}
-                                                onChange={(e) =>
+                                                ariaLabel="Ends at"
+                                                onChange={(value) =>
                                                     form.setData(
                                                         'ends_at',
-                                                        e.target.value,
+                                                        value,
                                                     )
                                                 }
+                                                timezone={form.data.timezone}
+                                                bookings={availabilityBookings}
+                                                venueNames={[form.data.venue]}
+                                                role="end"
+                                                counterpartValue={
+                                                    form.data.starts_at
+                                                }
+                                                clearable
+                                                placeholder="Optional"
                                             />
                                         </Field>
                                     </div>
@@ -1288,8 +1331,22 @@ export default function Dashboard({
                                                                         key={
                                                                             fieldKey
                                                                         }
+                                                                        id={`${sectionKey}-${index}-${fieldKey}`}
                                                                         field={
                                                                             field
+                                                                        }
+                                                                        availabilityBookings={
+                                                                            availabilityBookings
+                                                                        }
+                                                                        venueName={
+                                                                            form
+                                                                                .data
+                                                                                .venue
+                                                                        }
+                                                                        timezone={
+                                                                            form
+                                                                                .data
+                                                                                .timezone
                                                                         }
                                                                         value={String(
                                                                             row[
@@ -1391,7 +1448,17 @@ export default function Dashboard({
                                                 ).map(([fieldKey, field]) => (
                                                     <TemplateFieldInput
                                                         key={fieldKey}
+                                                        id={`${sectionKey}-${fieldKey}`}
                                                         field={field}
+                                                        availabilityBookings={
+                                                            availabilityBookings
+                                                        }
+                                                        venueName={
+                                                            form.data.venue
+                                                        }
+                                                        timezone={
+                                                            form.data.timezone
+                                                        }
                                                         value={String(
                                                             values[fieldKey] ??
                                                                 '',

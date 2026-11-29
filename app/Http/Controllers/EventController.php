@@ -11,6 +11,7 @@ use App\Models\Speaker;
 use App\Models\User;
 use App\Models\Venue;
 use App\Services\AttendeeNotificationService;
+use App\Services\EventAvailabilityService;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -30,8 +31,10 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class EventController extends Controller
 {
-    public function store(StoreEventRequest $request): RedirectResponse
-    {
+    public function store(
+        StoreEventRequest $request,
+        EventAvailabilityService $availability,
+    ): RedirectResponse {
         $data = $request->validated();
         $isCustom = empty($data['event_type_id']);
 
@@ -63,6 +66,33 @@ class EventController extends Controller
             : null;
         $data['organizer_id'] = $request->user()->id;
         $data['organization_id'] = $request->user()->organization_id;
+
+        if ($data['organization_id'] !== null) {
+            $bookings = $availability->bookingsForOrganization(
+                $data['organization_id'],
+            );
+            $bookingEnd = $data['ends_at'] ?? $data['starts_at']->copy()->addHour();
+
+            if ($availability->overlapsBooking(
+                $bookings,
+                [],
+                $data['venue'] ?? null,
+                $data['starts_at'],
+                $bookingEnd,
+            )) {
+                throw ValidationException::withMessages([
+                    'starts_at' => 'The event time overlaps an existing booking at this venue.',
+                ]);
+            }
+
+            $this->assertTemplateTimesAvailable(
+                $data,
+                $timezone,
+                $bookings,
+                $availability,
+            );
+        }
+
         $data['slug'] = $this->uniqueSlug($data['title']);
         $data['status'] = 'draft';
         $data['visibility'] = $data['visibility'] ?? 'public';
@@ -85,24 +115,33 @@ class EventController extends Controller
         ]);
     }
 
-    public function manage(Request $request, int $eventId): Response
-    {
+    public function manage(
+        Request $request,
+        int $eventId,
+        EventAvailabilityService $availability,
+    ): Response {
         $event = Event::query()->findOrFail($eventId);
 
         if (! $request->user()->canManageEvent($event, 'manage_event_features')) {
             return app(DashboardController::class)->myEvents($request, $eventId);
         }
 
-        return $this->renderEditPage($request, $event);
+        return $this->renderEditPage($request, $event, $availability);
     }
 
-    public function edit(Request $request, Event $event): Response
-    {
-        return $this->renderEditPage($request, $event);
+    public function edit(
+        Request $request,
+        Event $event,
+        EventAvailabilityService $availability,
+    ): Response {
+        return $this->renderEditPage($request, $event, $availability);
     }
 
-    private function renderEditPage(Request $request, Event $event): Response
-    {
+    private function renderEditPage(
+        Request $request,
+        Event $event,
+        EventAvailabilityService $availability,
+    ): Response {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
         $event->load(['type.category', 'venues']);
         $publicShareDetails = $this->eventPublicShareDetails($event);
@@ -164,6 +203,10 @@ class EventController extends Controller
                     ->map(fn (string $path): string => Storage::disk('public')->url($path))
                     ->all(),
             ],
+            'availabilityBookings' => $availability->bookingsForOrganization(
+                (int) $event->organization_id,
+                $event->id,
+            ),
             'venues' => Venue::query()
                 ->where('organization_id', $event->organization_id)
                 ->orderBy('name')
@@ -184,6 +227,7 @@ class EventController extends Controller
     public function update(
         UpdateEventRequest $request,
         Event $event,
+        EventAvailabilityService $availability,
         AttendeeNotificationService $notifications,
     ): RedirectResponse {
         $this->ensureEventBelongsToOrganization($request->user(), $event);
@@ -228,6 +272,29 @@ class EventController extends Controller
         $data['ends_at'] = filled($data['ends_at'] ?? null)
             ? Carbon::parse($data['ends_at'], $timezone)->utc()
             : null;
+
+        $venueIds = $venueSync === null
+            ? $event->venues()->pluck('venues.id')->all()
+            : array_keys($venueSync);
+        $venueName = $venueIds === []
+            ? ($data['venue'] ?? $event->venue)
+            : null;
+        $bookingEnd = $data['ends_at'] ?? $data['starts_at']->copy()->addHour();
+
+        if ($availability->overlapsBooking(
+            $availability->bookingsForOrganization(
+                (int) $event->organization_id,
+                $event->id,
+            ),
+            $venueIds,
+            $venueName,
+            $data['starts_at'],
+            $bookingEnd,
+        )) {
+            throw ValidationException::withMessages([
+                'starts_at' => 'The event time overlaps an existing booking at this venue.',
+            ]);
+        }
 
         $oldTitle = $event->title;
         $oldStartsAt = $event->starts_at->copy();
@@ -602,6 +669,77 @@ class EventController extends Controller
         $event->update(['status' => $status]);
 
         return redirect()->route('my-events')->with('success', "Event {$status}.");
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<int, array{
+     *     venue_id: int|null,
+     *     venue_name: string|null,
+     *     starts_at: string,
+     *     ends_at: string
+     * }>  $bookings
+     */
+    private function assertTemplateTimesAvailable(
+        array $data,
+        string $timezone,
+        array $bookings,
+        EventAvailabilityService $availability,
+    ): void {
+        $eventType = EventType::query()->find($data['event_type_id'] ?? null);
+        $sections = $eventType === null
+            ? []
+            : config("event_templates.{$eventType->template}.sections", []);
+        $templateData = $data['template_data'] ?? [];
+        $errors = [];
+
+        foreach ($sections as $sectionKey => $section) {
+            $fields = $section['fields'] ?? [];
+
+            foreach ($fields as $fieldKey => $field) {
+                if (($field['type'] ?? null) !== 'datetime-local') {
+                    continue;
+                }
+
+                $fieldValues = [];
+
+                if (($section['type'] ?? null) === 'repeater') {
+                    foreach ($templateData[$sectionKey] ?? [] as $rowIndex => $row) {
+                        if (! is_array($row)) {
+                            continue;
+                        }
+
+                        $fieldValues[] = [
+                            "template_data.{$sectionKey}.{$rowIndex}.{$fieldKey}" => $row[$fieldKey] ?? null,
+                        ];
+                    }
+                } else {
+                    $sectionValues = $templateData[$sectionKey] ?? [];
+                    $fieldValues[] = [
+                        "template_data.{$sectionKey}.{$fieldKey}" => is_array($sectionValues)
+                                ? ($sectionValues[$fieldKey] ?? null)
+                                : null,
+                    ];
+                }
+
+                foreach ($fieldValues as $valueData) {
+                    foreach ($valueData as $fieldPath => $value) {
+                        if (is_string($value) && $value !== '' && $availability->instantIsBooked(
+                            $bookings,
+                            [],
+                            $data['venue'] ?? null,
+                            Carbon::parse($value, $timezone)->utc(),
+                        )) {
+                            $errors[$fieldPath] = 'The selected time overlaps an existing booking at this venue.';
+                        }
+                    }
+                }
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     private function ensureEventBelongsToOrganization(User $user, Event $event): void

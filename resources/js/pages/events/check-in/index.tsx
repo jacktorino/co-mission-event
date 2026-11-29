@@ -1,5 +1,5 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+import { Head, router } from '@inertiajs/react';
 import { QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,6 +10,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 type RosterAttendee = {
     id: number;
@@ -92,6 +93,7 @@ function formatDate(value: string | null): string {
     return new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium',
         timeStyle: 'short',
+        hour12: true,
     }).format(new Date(value));
 }
 
@@ -110,7 +112,13 @@ function csrfToken(): string | null {
     );
 }
 
-function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
+function QrCamera({
+    onDetected,
+    compact = false,
+}: {
+    onDetected: (value: string) => void;
+    compact?: boolean;
+}) {
     const videoRef = useRef<HTMLVideoElement>(null);
     const controlsRef = useRef<{ stop: () => void } | null>(null);
     const activeRef = useRef(false);
@@ -216,40 +224,41 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
                         automatically.
                     </p>
                 </div>
-                <Button
-                    type="button"
-                    variant={active ? 'outline' : 'default'}
-                    onClick={active ? stopCamera : startCamera}
-                >
-                    {active ? 'Stop camera' : 'Start camera'}
-                </Button>
             </div>
-            <div className="flex justify-center">
-                <div className="relative size-[min(65svh,80vw,40rem)] max-w-full overflow-hidden rounded-xl bg-zinc-950">
-                    <video
-                        ref={videoRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        aria-label="Camera QR scanner"
-                        className={`absolute inset-0 size-full object-cover ${active ? 'opacity-100' : 'opacity-0'}`}
-                    />
-                    {!active && (
-                        <div className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-zinc-300">
-                            Start the camera to scan a ticket
-                        </div>
-                    )}
-                    <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-[12%] rounded-2xl border border-white/40"
-                    >
-                        <span className="absolute -top-px -left-px size-10 rounded-tl-2xl border-t-4 border-l-4 border-emerald-400" />
-                        <span className="absolute -top-px -right-px size-10 rounded-tr-2xl border-t-4 border-r-4 border-emerald-400" />
-                        <span className="absolute -bottom-px -left-px size-10 rounded-bl-2xl border-b-4 border-l-4 border-emerald-400" />
-                        <span className="absolute -right-px -bottom-px size-10 rounded-br-2xl border-r-4 border-b-4 border-emerald-400" />
+            <div
+                className={`relative mx-auto flex ${compact ? 'aspect-square w-full max-w-xs' : 'h-[min(48svh,30rem)] w-full'} items-center justify-center overflow-hidden rounded-xl bg-zinc-950`}
+            >
+                <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    aria-label="Camera QR scanner"
+                    className={`absolute inset-0 size-full object-cover ${active ? 'opacity-100' : 'opacity-0'}`}
+                />
+                {!active && (
+                    <div className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-zinc-300">
+                        Start the camera to scan a ticket
                     </div>
+                )}
+                <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute rounded-2xl border border-white/40 ${compact ? 'size-[min(72vw,17rem)]' : 'size-[min(72vw,42svh,26rem)]'}`}
+                >
+                    <span className="absolute -top-px -left-px size-10 rounded-tl-2xl border-t-4 border-l-4 border-emerald-400" />
+                    <span className="absolute -top-px -right-px size-10 rounded-tr-2xl border-t-4 border-r-4 border-emerald-400" />
+                    <span className="absolute -bottom-px -left-px size-10 rounded-bl-2xl border-b-4 border-l-4 border-emerald-400" />
+                    <span className="absolute -right-px -bottom-px size-10 rounded-br-2xl border-r-4 border-b-4 border-emerald-400" />
                 </div>
             </div>
+            <Button
+                type="button"
+                variant={active ? 'outline' : 'default'}
+                className="mx-auto"
+                onClick={active ? stopCamera : startCamera}
+            >
+                {active ? 'Stop camera' : 'Start camera'}
+            </Button>
             {error && (
                 <p role="status" className="text-sm text-destructive">
                     {error}
@@ -261,13 +270,11 @@ function QrCamera({ onDetected }: { onDetected: (value: string) => void }) {
 
 export default function EventCheckin({
     event,
-    attendeesUrl,
     rosterUrl,
     syncUrl,
     report,
 }: {
     event: { id: number; title: string };
-    attendeesUrl: string;
     rosterUrl: string;
     syncUrl: string;
     report: AttendanceReport;
@@ -279,8 +286,8 @@ export default function EventCheckin({
     const [queue, setQueue] = useState<PendingCheckin[]>([]);
     const [entryPoint, setEntryPoint] = useState('Main entrance');
     const [search, setSearch] = useState('');
-    const [manualToken, setManualToken] = useState('');
     const [scannerOpen, setScannerOpen] = useState(false);
+    const isMobile = useIsMobile();
     const [online, setOnline] = useState(true);
     const [busy, setBusy] = useState(false);
     const [lastRosterSync, setLastRosterSync] = useState<string | null>(null);
@@ -384,7 +391,7 @@ export default function EventCheckin({
         }
     }
 
-    async function downloadRoster() {
+    async function downloadRoster(): Promise<RosterAttendee[] | null> {
         setBusy(true);
         setError(null);
         setFeedback(null);
@@ -427,7 +434,7 @@ export default function EventCheckin({
             const syncedAt = new Date().toISOString();
 
             if (!saveRoster(attendees, syncedAt)) {
-                return;
+                return null;
             }
 
             setRoster(attendees);
@@ -435,18 +442,25 @@ export default function EventCheckin({
             setFeedback(
                 `Cached ${attendees.length} eligible attendees for offline check-in.`,
             );
+
+            return attendees;
         } catch (caught) {
             setError(
                 caught instanceof Error
                     ? caught.message
                     : 'Unable to download the attendee roster.',
             );
+
+            return null;
         } finally {
             setBusy(false);
         }
     }
 
-    function enqueueToken(rawToken: string, method: 'qr' | 'manual') {
+    async function enqueueToken(
+        rawToken: string,
+        method: 'qr' | 'manual',
+    ): Promise<void> {
         const token = rawToken.trim();
 
         if (!/^[A-Za-z0-9]{48}$/.test(token)) {
@@ -455,13 +469,30 @@ export default function EventCheckin({
             return;
         }
 
-        const attendee = roster.find((person) => person.qr_token === token);
+        let currentRoster = roster;
+        let attendee = currentRoster.find(
+            (person) => person.qr_token === token,
+        );
+
+        if (!attendee && online) {
+            const refreshedRoster = await downloadRoster();
+
+            if (refreshedRoster === null) {
+                setFeedback(null);
+                return;
+            }
+
+            currentRoster = refreshedRoster;
+            attendee = currentRoster.find(
+                (person) => person.qr_token === token,
+            );
+        }
 
         if (!attendee) {
             setFeedback(null);
             setError(
                 online
-                    ? 'This ticket is not eligible for check-in yet. The registration must be confirmed and any required payment verified. Refresh the roster if it was just approved.'
+                    ? 'This ticket is not in the latest eligible roster. Confirm the registration and payment status with the event organizer.'
                     : 'This ticket is not in the cached roster. Connect to the internet and refresh the roster before scanning it offline.',
             );
             return;
@@ -498,18 +529,17 @@ export default function EventCheckin({
         }
     }
 
-    function submitManualToken(submission: FormEvent<HTMLFormElement>) {
-        submission.preventDefault();
-        enqueueToken(manualToken, 'manual');
-        setManualToken('');
-    }
-
     async function openScanner() {
         if (online) {
             await downloadRoster();
         }
 
         setScannerOpen(true);
+    }
+
+    async function handleScannerDetected(value: string): Promise<void> {
+        setScannerOpen(false);
+        await enqueueToken(value, 'qr');
     }
 
     function clearCachedRoster() {
@@ -732,12 +762,6 @@ export default function EventCheckin({
             <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="flex flex-wrap items-end justify-between gap-4">
                     <div className="space-y-2">
-                        <Link
-                            href={attendeesUrl}
-                            className="text-sm text-muted-foreground hover:text-foreground"
-                        >
-                            Back to attendees
-                        </Link>
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">
                                 QR check-in
@@ -754,48 +778,6 @@ export default function EventCheckin({
                         {online ? 'Online' : 'Offline'}
                     </span>
                 </header>
-
-                <section className="grid gap-4 rounded-xl border p-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                    <div className="space-y-1">
-                        <h2 className="font-semibold">Offline-ready roster</h2>
-                        <p className="text-sm text-muted-foreground">
-                            Download while online. Keep this page open to scan
-                            tickets and queue check-ins while disconnected; tap
-                            Sync check-ins once you reconnect. Camera access
-                            requires HTTPS. Cached attendee names and QR tokens
-                            stay on this device.
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                            {roster.length} cached attendees
-                            {lastRosterSync
-                                ? ` · Updated ${formatDate(lastRosterSync)}`
-                                : ' · No offline roster yet'}
-                            {queue.length > 0
-                                ? ` · ${queue.length} pending sync`
-                                : ''}
-                        </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <Button
-                            type="button"
-                            onClick={downloadRoster}
-                            disabled={!online || busy}
-                            variant="outline"
-                        >
-                            {busy ? 'Working…' : 'Download latest roster'}
-                        </Button>
-                        <Button
-                            type="button"
-                            onClick={clearCachedRoster}
-                            disabled={
-                                busy || queue.length > 0 || roster.length === 0
-                            }
-                            variant="ghost"
-                        >
-                            Clear cached roster
-                        </Button>
-                    </div>
-                </section>
 
                 <section className="grid gap-6 lg:grid-cols-2">
                     <article className="space-y-5 rounded-xl border p-5">
@@ -821,79 +803,64 @@ export default function EventCheckin({
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4">
-                            <div className="space-y-1">
-                                <h2 className="font-semibold">
-                                    Scan a ticket QR
-                                </h2>
-                                <p className="text-sm text-muted-foreground">
-                                    Open the camera scanner in your browser to
-                                    scan an attendee’s digital ticket.
-                                </p>
+                        <div className="grid gap-4 rounded-lg border bg-muted/30 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="space-y-1">
+                                    <h2 className="font-semibold">
+                                        Scan a ticket QR
+                                    </h2>
+                                    {isMobile && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Open the camera scanner in your
+                                            browser to scan an attendee’s
+                                            digital ticket.
+                                        </p>
+                                    )}
+                                </div>
+                                {isMobile && (
+                                    <Button
+                                        type="button"
+                                        onClick={openScanner}
+                                        disabled={busy}
+                                    >
+                                        <QrCode aria-hidden="true" />
+                                        {busy
+                                            ? 'Loading eligible tickets…'
+                                            : 'Open QR scanner'}
+                                    </Button>
+                                )}
                             </div>
-                            <Button
-                                type="button"
-                                onClick={openScanner}
-                                disabled={busy}
-                            >
-                                <QrCode aria-hidden="true" />
-                                {busy
-                                    ? 'Loading eligible tickets…'
-                                    : 'Open QR scanner'}
-                            </Button>
+                            {!isMobile && (
+                                <QrCamera
+                                    compact
+                                    onDetected={handleScannerDetected}
+                                />
+                            )}
                         </div>
 
-                        <Dialog
-                            open={scannerOpen}
-                            onOpenChange={setScannerOpen}
-                        >
-                            <DialogContent className="w-[calc(100vw-2rem)] max-w-none sm:max-w-6xl">
-                                <DialogHeader>
-                                    <DialogTitle>QR ticket scanner</DialogTitle>
-                                    <DialogDescription>
-                                        Allow camera access, point the camera at
-                                        the attendee’s ticket, and the check-in
-                                        will be added automatically.
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <QrCamera
-                                    onDetected={(value) => {
-                                        setScannerOpen(false);
-                                        enqueueToken(value, 'qr');
-                                    }}
-                                />
-                            </DialogContent>
-                        </Dialog>
-
-                        <form
-                            onSubmit={submitManualToken}
-                            className="grid gap-2 border-t pt-4"
-                        >
-                            <label
-                                htmlFor="manual-token"
-                                className="text-sm font-medium"
+                        {isMobile && (
+                            <Dialog
+                                open={scannerOpen}
+                                onOpenChange={setScannerOpen}
                             >
-                                Manual QR token
-                            </label>
-                            <div className="flex gap-2">
-                                <Input
-                                    id="manual-token"
-                                    value={manualToken}
-                                    onChange={(submission) =>
-                                        setManualToken(submission.target.value)
-                                    }
-                                    placeholder="Type or scan a 48-character ticket code"
-                                    autoComplete="off"
-                                />
-                                <Button
-                                    type="submit"
-                                    variant="outline"
-                                    disabled={manualToken.trim() === ''}
-                                >
-                                    Add
-                                </Button>
-                            </div>
-                        </form>
+                                <DialogContent className="w-[calc(100vw-2rem)] max-w-none sm:max-w-6xl">
+                                    <DialogHeader>
+                                        <DialogTitle>
+                                            QR ticket scanner
+                                        </DialogTitle>
+                                        <DialogDescription>
+                                            Allow camera access, point the
+                                            camera at the attendee’s ticket, and
+                                            the check-in will be added
+                                            automatically.
+                                        </DialogDescription>
+                                    </DialogHeader>
+                                    <QrCamera
+                                        onDetected={handleScannerDetected}
+                                    />
+                                </DialogContent>
+                            </Dialog>
+                        )}
 
                         <div className="grid gap-2 border-t pt-4">
                             <label
@@ -951,7 +918,7 @@ export default function EventCheckin({
                                                             pending
                                                         }
                                                         onClick={() =>
-                                                            enqueueToken(
+                                                            void enqueueToken(
                                                                 attendee.qr_token,
                                                                 'manual',
                                                             )
@@ -1043,6 +1010,48 @@ export default function EventCheckin({
                             </ul>
                         )}
                     </article>
+                </section>
+
+                <section className="grid gap-4 rounded-xl border p-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                    <div className="space-y-1">
+                        <h2 className="font-semibold">Offline-ready roster</h2>
+                        <p className="text-sm text-muted-foreground">
+                            Download while online. Keep this page open to scan
+                            tickets and queue check-ins while disconnected; tap
+                            Sync check-ins once you reconnect. Camera access
+                            requires HTTPS. Cached attendee names and QR tokens
+                            stay on this device.
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                            {roster.length} cached attendees
+                            {lastRosterSync
+                                ? ` · Updated ${formatDate(lastRosterSync)}`
+                                : ' · No offline roster yet'}
+                            {queue.length > 0
+                                ? ` · ${queue.length} pending sync`
+                                : ''}
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            type="button"
+                            onClick={downloadRoster}
+                            disabled={!online || busy}
+                            variant="outline"
+                        >
+                            {busy ? 'Working…' : 'Download latest roster'}
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={clearCachedRoster}
+                            disabled={
+                                busy || queue.length > 0 || roster.length === 0
+                            }
+                            variant="ghost"
+                        >
+                            Clear cached roster
+                        </Button>
+                    </div>
                 </section>
 
                 <section className="space-y-4 rounded-xl border p-5">

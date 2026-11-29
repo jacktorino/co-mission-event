@@ -38,6 +38,10 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+    DateTimePicker,
+    type AvailabilityBooking,
+} from '@/components/date-time-picker';
+import {
     Select,
     SelectContent,
     SelectItem,
@@ -49,6 +53,7 @@ import {
     type RegistrationQuestion,
 } from '@/components/registration-question-builder';
 import { myEvents } from '@/routes';
+import { formatTime12Hour } from '@/lib/date-time';
 import { manage as manageEvent } from '@/routes/events';
 import { useInitials } from '@/hooks/use-initials';
 import { useClipboard } from '@/hooks/use-clipboard';
@@ -132,18 +137,20 @@ function formatEventDate(value: string): string {
 
     const localDate = new Date(`${date}T12:00:00`);
 
-    return `${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(localDate)} · ${time}`;
+    return `${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(localDate)} · ${formatTime12Hour(time)}`;
 }
 
 export default function EditEvent({
     event,
     venues,
+    availabilityBookings,
     eventStaff,
     organizationStaff,
     canManageStaff,
 }: {
     event: EventDetails;
     venues: EventVenue[];
+    availabilityBookings: AvailabilityBooking[];
     eventStaff: EventStaffMember[];
     organizationStaff: OrganizationStaffMember[];
     canManageStaff: boolean;
@@ -181,6 +188,11 @@ export default function EditEvent({
         remove_gallery: false,
         _method: 'put',
     });
+    const selectedVenueNames = venues
+        .filter((venue) => form.data.venue_ids.includes(venue.id))
+        .map((venue) => venue.name);
+    const availabilityVenueNames =
+        form.data.venue_ids.length > 0 ? selectedVenueNames : [form.data.venue];
 
     useEffect(() => {
         return () => {
@@ -747,16 +759,18 @@ export default function EditEvent({
 
                                 <div className="grid gap-2">
                                     <Label htmlFor="starts_at">Starts at</Label>
-                                    <Input
+                                    <DateTimePicker
                                         id="starts_at"
-                                        type="datetime-local"
                                         value={form.data.starts_at}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'starts_at',
-                                                e.target.value,
-                                            )
+                                        onChange={(value) =>
+                                            form.setData('starts_at', value)
                                         }
+                                        timezone={form.data.timezone}
+                                        bookings={availabilityBookings}
+                                        venueIds={form.data.venue_ids}
+                                        venueNames={availabilityVenueNames}
+                                        role="start"
+                                        counterpartValue={form.data.ends_at}
                                         required
                                     />
                                     {form.errors.starts_at && (
@@ -768,16 +782,19 @@ export default function EditEvent({
 
                                 <div className="grid gap-2">
                                     <Label htmlFor="ends_at">Ends at</Label>
-                                    <Input
+                                    <DateTimePicker
                                         id="ends_at"
-                                        type="datetime-local"
                                         value={form.data.ends_at}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'ends_at',
-                                                e.target.value,
-                                            )
+                                        onChange={(value) =>
+                                            form.setData('ends_at', value)
                                         }
+                                        timezone={form.data.timezone}
+                                        bookings={availabilityBookings}
+                                        venueIds={form.data.venue_ids}
+                                        venueNames={availabilityVenueNames}
+                                        role="end"
+                                        counterpartValue={form.data.starts_at}
+                                        clearable
                                     />
                                     {form.errors.ends_at && (
                                         <p className="text-sm text-destructive">

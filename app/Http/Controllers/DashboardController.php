@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Event;
 use App\Models\EventCategory;
 use App\Models\Organization;
+use App\Services\EventAvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -18,10 +19,15 @@ class DashboardController extends Controller
      * Organizer Home page.
      * Displays the event category selection screen.
      */
-    public function index(): Response
+    public function index(Request $request, EventAvailabilityService $availability): Response
     {
+        $organizationId = $request->user()->organization_id;
+
         return Inertia::render('dashboard', [
             'templates' => config('event_templates'),
+            'availabilityBookings' => $organizationId === null
+                ? []
+                : $availability->bookingsForOrganization($organizationId),
             'categories' => EventCategory::where('is_active', true)
                 ->orderBy('sort_order')
                 ->with([
