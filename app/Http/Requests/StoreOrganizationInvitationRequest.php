@@ -32,6 +32,8 @@ class StoreOrganizationInvitationRequest extends FormRequest
                 'string',
                 Rule::in($canManagePermissions ? Organization::PERMISSIONS : ['view_events']),
             ],
+            'event_id' => ['sometimes', 'nullable', 'integer', Rule::exists('events', 'id')],
+            'event_role' => ['sometimes', 'nullable', Rule::in(['organizer', 'staff'])],
         ];
     }
 }

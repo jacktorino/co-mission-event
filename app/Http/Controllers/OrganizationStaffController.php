@@ -65,6 +65,16 @@ class OrganizationStaffController extends Controller
     {
         $organization = $request->user()->organization;
         $email = Str::lower($request->validated('email'));
+        $event = null;
+
+        if ($request->filled('event_id')) {
+            abort_unless(
+                $request->user()->hasOrganizationPermission('manage_permissions'),
+                403,
+            );
+
+            $event = $organization->events()->findOrFail($request->integer('event_id'));
+        }
 
         if ($email === Str::lower($request->user()->email)) {
             throw ValidationException::withMessages([
@@ -90,10 +100,14 @@ class OrganizationStaffController extends Controller
         $token = Str::random(64);
         $invitation = $organization->invitations()->create([
             'invited_by' => $request->user()->id,
+            'event_id' => $event?->id,
             'email' => $email,
             'role' => $request->user()->hasOrganizationPermission('manage_permissions')
                 ? $request->validated('role')
                 : 'member',
+            'event_role' => $event
+                ? $request->validated('event_role', 'staff')
+                : null,
             'permissions' => $request->user()->hasOrganizationPermission('manage_permissions')
                 ? array_values(array_unique($request->validated('permissions', [])))
                 : ['view_events'],
@@ -206,6 +220,14 @@ class OrganizationStaffController extends Controller
             ])->save();
 
             $lockedInvitation->update(['accepted_at' => now()]);
+
+            if ($lockedInvitation->event_id !== null) {
+                $lockedInvitation->event()->firstOrFail()->users()->syncWithoutDetaching([
+                    $lockedUser->id => [
+                        'role' => $lockedInvitation->event_role ?? 'staff',
+                    ],
+                ]);
+            }
         });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'You joined the organization.']);

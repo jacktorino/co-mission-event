@@ -3,6 +3,7 @@ import { Form, Head } from '@inertiajs/react';
 import { CalendarDays, MapPin, UsersRound } from 'lucide-react';
 import { store as registerForEvent } from '@/actions/App/Http/Controllers/RegistrationController';
 import { EventCountdown } from '@/components/event-countdown';
+import { GoogleLocationMap } from '@/components/google-location-picker';
 import type { RegistrationQuestion } from '@/components/registration-question-builder';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,6 +34,8 @@ type PublicEvent = {
     organization_name: string | null;
     description: string | null;
     venue: string | null;
+    location_latitude: number | null;
+    location_longitude: number | null;
     venues: PublicVenue[];
     starts_at: string;
     ends_at: string | null;
@@ -331,6 +334,23 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                         </dl>
                     </div>
                 </section>
+
+                {event.location_latitude !== null &&
+                    event.location_longitude !== null && (
+                        <section
+                            aria-label="Event location map"
+                            className="mt-4 rounded-xl border p-4"
+                        >
+                            <h2 className="mb-3 text-xl font-semibold">
+                                Event location
+                            </h2>
+                            <GoogleLocationMap
+                                latitude={event.location_latitude}
+                                longitude={event.location_longitude}
+                                label="Event location map"
+                            />
+                        </section>
+                    )}
 
                 <article className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                     {event.venues.length > 0 && (

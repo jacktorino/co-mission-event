@@ -222,6 +222,9 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
     Route::put('/events/{event}/staff/{user}', [EventStaffController::class, 'update'])
         ->middleware('organization.permission:manage_permissions')
         ->name('events.staff.update');
+    Route::patch('/events/{event}/staff/{user}/permissions', [EventStaffController::class, 'permissions'])
+        ->middleware('organization.permission:manage_permissions')
+        ->name('events.staff.permissions');
     Route::delete('/events/{event}/staff/{user}', [EventStaffController::class, 'destroy'])
         ->middleware('organization.permission:manage_permissions')
         ->name('events.staff.destroy');

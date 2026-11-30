@@ -111,9 +111,21 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             return in_array($permission, Organization::EVENT_PERMISSIONS, true);
         }
 
-        $role = $event->users()
+        $assignment = $event->users()
             ->whereKey($this->id)
-            ->value('event_user.role');
+            ->first();
+
+        $role = $assignment?->pivot?->role;
+        $permissions = $assignment?->pivot?->permissions;
+
+        if (is_string($permissions)) {
+            $permissions = json_decode($permissions, true);
+        }
+
+        if ($assignment !== null && $permissions !== null) {
+            return $permission === 'access_event'
+                || in_array($permission, $permissions, true);
+        }
 
         return match ($role) {
             'organizer' => in_array($permission, Organization::EVENT_PERMISSIONS, true),

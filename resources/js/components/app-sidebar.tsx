@@ -103,7 +103,7 @@ export function AppSidebar() {
                         <SidebarMenuButton
                             size="default"
                             asChild
-                            className="mx-auto h-11 w-11 flex-none justify-center rounded-xl text-white hover:bg-white/10 hover:text-white"
+                            className="mx-auto h-16 w-16 flex-none justify-center rounded-xl text-white hover:bg-white/10 hover:text-white"
                         >
                             <Link
                                 href={homeHref}
@@ -114,7 +114,7 @@ export function AppSidebar() {
                                         : 'Home'
                                 }
                             >
-                                <AppLogoIcon className="size-11 fill-current" />
+                                <AppLogoIcon className="size-10" />
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>

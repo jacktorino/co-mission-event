@@ -16,6 +16,10 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
+    GoogleLocationPicker,
+    type GoogleLocation,
+} from '@/components/google-location-picker';
+import {
     Dialog,
     DialogContent,
     DialogDescription,
@@ -92,6 +96,9 @@ type EventFormData = {
     title: string;
     description: string;
     venue: string;
+    location_latitude: number | null;
+    location_longitude: number | null;
+    location_place_id: string;
     starts_at: string;
     ends_at: string;
     capacity: string;
@@ -222,6 +229,7 @@ export default function Dashboard({
     const [typeQ, setTypeQ] = useState('');
     const [failed, setFailed] = useState<Set<number>>(new Set());
     const [isPreparingBanner, setIsPreparingBanner] = useState(false);
+    const [locationAddress, setLocationAddress] = useState('');
     const bannerSelectionId = useRef(0);
 
     const form = useForm<EventFormData>({
@@ -231,6 +239,9 @@ export default function Dashboard({
         title: '',
         description: '',
         venue: '',
+        location_latitude: null,
+        location_longitude: null,
+        location_place_id: '',
         starts_at: '',
         ends_at: '',
         capacity: '',
@@ -394,6 +405,12 @@ export default function Dashboard({
             [sectionKey]: value,
         });
     };
+
+    function selectEventLocation(location: GoogleLocation | null): void {
+        form.setData('location_latitude', location?.latitude ?? null);
+        form.setData('location_longitude', location?.longitude ?? null);
+        form.setData('location_place_id', location?.placeId ?? '');
+    }
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -928,18 +945,32 @@ export default function Dashboard({
                                     </Field>
 
                                     <Field
+                                        label="Location"
+                                    >
+                                        <GoogleLocationPicker
+                                            id="event-location"
+                                            value={locationAddress}
+                                            onChange={setLocationAddress}
+                                            onSelect={selectEventLocation}
+                                            placeholder="Search for the event location"
+                                        />
+                                    </Field>
+
+                                    <Field
                                         label="Venue"
                                         error={form.errors.venue}
                                     >
                                         <Input
+                                            id="event-venue"
                                             value={form.data.venue}
-                                            onChange={(e) =>
+                                            onChange={(event) =>
                                                 form.setData(
                                                     'venue',
-                                                    e.target.value,
+                                                    event.target.value,
                                                 )
                                             }
-                                            placeholder="Where will it happen?"
+                                            placeholder="e.g. Main Auditorium"
+                                            maxLength={255}
                                         />
                                     </Field>
 

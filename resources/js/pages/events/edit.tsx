@@ -3,8 +3,10 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     CalendarDays,
     Check,
+    ClipboardList,
     ChevronDown,
     Copy,
+    CreditCard,
     Download,
     ExternalLink,
     FileText,
@@ -12,6 +14,8 @@ import {
     Pencil,
     Plus,
     QrCode,
+    ListChecks,
+    ScanLine,
     Send,
     Share2,
     Trash2,
@@ -24,6 +28,10 @@ import {
 } from '@/actions/App/Http/Controllers/EventController';
 import { Button } from '@/components/ui/button';
 import { Breadcrumbs } from '@/components/breadcrumbs';
+import {
+    GoogleLocationPicker,
+    type GoogleLocation,
+} from '@/components/google-location-picker';
 import EventManagementSidebar from '@/components/event-management-sidebar';
 import { EventCountdown } from '@/components/event-countdown';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -59,9 +67,10 @@ import { useInitials } from '@/hooks/use-initials';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { prepareEventImageUpload } from '@/lib/prepare-event-image';
 import venuesRoute from '@/routes/organization/venues';
+import staffRoutes from '@/routes/organization/staff';
 import {
-    update as updateEventStaff,
     destroy as removeEventStaff,
+    permissions as updateEventStaffPermissions,
 } from '@/routes/events/staff';
 
 type EventVenue = {
@@ -83,6 +92,9 @@ type EventDetails = {
     title: string;
     description: string | null;
     venue: string | null;
+    location_latitude: number | null;
+    location_longitude: number | null;
+    location_place_id: string | null;
     venue_ids: number[];
     starts_at: string;
     ends_at: string | null;
@@ -103,6 +115,9 @@ type EventFormData = {
     title: string;
     description: string;
     venue: string;
+    location_latitude: number | null;
+    location_longitude: number | null;
+    location_place_id: string;
     starts_at: string;
     ends_at: string;
     capacity: string;
@@ -122,9 +137,17 @@ type EventStaffMember = {
     name: string;
     email: string;
     role: 'organizer' | 'staff';
+    permissions: string[] | null;
 };
 
-type OrganizationStaffMember = Omit<EventStaffMember, 'role'>;
+const eventPermissionItems = [
+    { key: 'manage_event_features', label: 'Event tools', icon: ListChecks },
+    { key: 'manage_schedule', label: 'Schedule', icon: CalendarDays },
+    { key: 'manage_tickets', label: 'Tickets & payments', icon: CreditCard },
+    { key: 'manage_registrations', label: 'Registrations', icon: ClipboardList },
+    { key: 'manage_attendees', label: 'Attendees', icon: UsersRound },
+    { key: 'manage_checkins', label: 'Check-in', icon: ScanLine },
+] as const;
 
 function formatEventDate(value: string): string {
     const [date, time] = value.split('T');
@@ -143,35 +166,33 @@ export default function EditEvent({
     venues,
     availabilityBookings,
     eventStaff,
-    organizationStaff,
     canManageStaff,
 }: {
     event: EventDetails;
     venues: EventVenue[];
     availabilityBookings: AvailabilityBooking[];
     eventStaff: EventStaffMember[];
-    organizationStaff: OrganizationStaffMember[];
     canManageStaff: boolean;
 }) {
     const [copiedText, copyLink] = useClipboard();
     const [copyFailed, setCopyFailed] = useState(false);
-    const [selectedStaffId, setSelectedStaffId] = useState('');
     const [isEditFormVisible, setIsEditFormVisible] = useState(false);
-    const [selectedRole, setSelectedRole] = useState<'organizer' | 'staff'>(
-        'staff',
-    );
     const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(
         null,
     );
     const [isPreparingBanner, setIsPreparingBanner] = useState(false);
+    const [locationAddress, setLocationAddress] = useState('');
     const bannerInputRef = useRef<HTMLInputElement>(null);
-    const staffSelectRef = useRef<HTMLButtonElement>(null);
+    const inviteEmailRef = useRef<HTMLInputElement>(null);
     const bannerSelectionId = useRef(0);
     const getInitials = useInitials();
     const form = useForm<EventFormData>({
         title: event.title,
         description: event.description ?? '',
         venue: event.venue ?? '',
+        location_latitude: event.location_latitude,
+        location_longitude: event.location_longitude,
+        location_place_id: event.location_place_id ?? '',
         venue_ids: event.venue_ids,
         starts_at: event.starts_at,
         ends_at: event.ends_at ?? '',
@@ -185,11 +206,61 @@ export default function EditEvent({
         remove_banner: false,
         _method: 'put',
     });
+    const inviteForm = useForm<{
+        email: string;
+        role: 'member';
+        permissions: string[];
+        event_id: number;
+        event_role: 'organizer' | 'staff';
+    }>({
+        email: '',
+        role: 'member',
+        permissions: ['view_events'],
+        event_id: event.id,
+        event_role: 'staff',
+    });
     const selectedVenueNames = venues
         .filter((venue) => form.data.venue_ids.includes(venue.id))
         .map((venue) => venue.name);
     const availabilityVenueNames =
         form.data.venue_ids.length > 0 ? selectedVenueNames : [form.data.venue];
+
+    function permissionsForMember(member: EventStaffMember): Set<string> {
+        return new Set(
+            member.permissions ??
+                (member.role === 'organizer'
+                    ? eventPermissionItems.map((item) => item.key)
+                    : ['manage_checkins']),
+        );
+    }
+
+    function updateMemberPermission(
+        member: EventStaffMember,
+        permission: string,
+    ): void {
+        const permissions = permissionsForMember(member);
+
+        if (permissions.has(permission)) {
+            permissions.delete(permission);
+        } else {
+            permissions.add(permission);
+        }
+
+        router.patch(
+            updateEventStaffPermissions.url({
+                event: event.id,
+                user: member.id,
+            }),
+            { permissions: Array.from(permissions) },
+            { preserveScroll: true },
+        );
+    }
+
+    function selectEventLocation(location: GoogleLocation | null): void {
+        form.setData('location_latitude', location?.latitude ?? null);
+        form.setData('location_longitude', location?.longitude ?? null);
+        form.setData('location_place_id', location?.placeId ?? '');
+    }
 
     useEffect(() => {
         return () => {
@@ -241,9 +312,6 @@ export default function EditEvent({
         submission.preventDefault();
         form.post(updateEvent.url(event.id), { forceFormData: true });
     };
-    const availableStaff = organizationStaff.filter(
-        (member) => !eventStaff.some((assigned) => assigned.id === member.id),
-    );
     const heroBannerUrl =
         bannerPreviewUrl ?? (form.data.remove_banner ? null : event.banner_url);
 
@@ -652,17 +720,40 @@ export default function EditEvent({
                                 </div>
 
                                 <div className="grid gap-2 sm:col-span-2">
-                                    <Label htmlFor="venue">Location</Label>
+                                    <Label htmlFor="event-location">Location</Label>
+                                    <GoogleLocationPicker
+                                        id="event-location"
+                                        value={locationAddress}
+                                        onChange={setLocationAddress}
+                                        onSelect={selectEventLocation}
+                                        placeholder="Search for the event location"
+                                        initialLocation={
+                                            form.data.location_latitude !== null &&
+                                            form.data.location_longitude !== null
+                                                ? {
+                                                      latitude:
+                                                          form.data.location_latitude,
+                                                      longitude:
+                                                          form.data.location_longitude,
+                                                  }
+                                                : undefined
+                                        }
+                                    />
+                                </div>
+
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="venue">Venue</Label>
                                     <Input
                                         id="venue"
                                         value={form.data.venue}
-                                        onChange={(e) =>
+                                        onChange={(event) =>
                                             form.setData(
                                                 'venue',
-                                                e.target.value,
+                                                event.target.value,
                                             )
                                         }
-                                        placeholder="Venue or event address"
+                                        placeholder="e.g. Main Auditorium"
+                                        maxLength={255}
                                     />
                                     {form.errors.venue && (
                                         <p className="text-sm text-destructive">
@@ -1003,11 +1094,10 @@ export default function EditEvent({
                                     <Button
                                         type="button"
                                         variant="ghost"
-                                        disabled={availableStaff.length === 0}
                                         className="h-auto gap-2 px-2"
                                         onClick={() => {
-                                            staffSelectRef.current?.focus();
-                                            staffSelectRef.current?.scrollIntoView(
+                                            inviteEmailRef.current?.focus();
+                                            inviteEmailRef.current?.scrollIntoView(
                                                 {
                                                     behavior: 'smooth',
                                                     block: 'center',
@@ -1027,44 +1117,43 @@ export default function EditEvent({
                             <div className="flex flex-wrap items-end gap-3">
                                 <div className="grid min-w-56 flex-1 gap-2">
                                     <Label htmlFor="event-staff-member">
-                                        Choose a person
+                                        Invite a person
                                     </Label>
-                                    <Select
-                                        value={selectedStaffId}
-                                        onValueChange={setSelectedStaffId}
-                                    >
-                                        <SelectTrigger
-                                            ref={staffSelectRef}
-                                            id="event-staff-member"
-                                            className="w-full"
-                                        >
-                                            <SelectValue placeholder="Select a member" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {availableStaff.map((member) => (
-                                                <SelectItem
-                                                    key={member.id}
-                                                    value={member.id.toString()}
-                                                >
-                                                    {member.name} (
-                                                    {member.email})
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                    <Input
+                                        ref={inviteEmailRef}
+                                        id="event-staff-member"
+                                        type="email"
+                                        autoComplete="email"
+                                        placeholder="Enter their email address"
+                                        value={inviteForm.data.email}
+                                        onChange={(change) =>
+                                            inviteForm.setData(
+                                                'email',
+                                                change.target.value,
+                                            )
+                                        }
+                                    />
+                                    {inviteForm.errors.email && (
+                                        <p className="text-sm text-destructive">
+                                            {inviteForm.errors.email}
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="grid min-w-40 gap-2">
                                     <Label htmlFor="event-staff-role">
                                         Event role
                                     </Label>
                                     <Select
-                                        value={selectedRole}
+                                        value={inviteForm.data.event_role}
                                         onValueChange={(value) => {
                                             if (
                                                 value === 'organizer' ||
                                                 value === 'staff'
                                             ) {
-                                                setSelectedRole(value);
+                                                inviteForm.setData(
+                                                    'event_role',
+                                                    value,
+                                                );
                                             }
                                         }}
                                     >
@@ -1086,35 +1175,28 @@ export default function EditEvent({
                                 </div>
                                 <Button
                                     type="button"
-                                    disabled={!selectedStaffId}
-                                    onClick={() => {
-                                        if (!selectedStaffId) return;
-
-                                        router.put(
-                                            updateEventStaff.url({
-                                                event: event.id,
-                                                user: Number(selectedStaffId),
-                                            }),
-                                            { role: selectedRole },
-                                            {
-                                                preserveScroll: true,
-                                                onSuccess: () =>
-                                                    setSelectedStaffId(''),
-                                            },
-                                        );
-                                    }}
+                                    disabled={
+                                        inviteForm.processing ||
+                                        !inviteForm.data.email
+                                    }
+                                    onClick={() =>
+                                        inviteForm.post(staffRoutes.invite.url(), {
+                                            preserveScroll: true,
+                                            onSuccess: () =>
+                                                inviteForm.reset('email'),
+                                        })
+                                    }
                                 >
-                                    <Plus className="size-4" />
-                                    Add to event
+                                    <Send className="size-4" />
+                                    {inviteForm.processing
+                                        ? 'Sending…'
+                                        : 'Send invitation'}
                                 </Button>
                             </div>
-                            {availableStaff.length === 0 && (
-                                <p className="text-sm text-muted-foreground">
-                                    {organizationStaff.length === 0
-                                        ? 'Invite organization members before adding them to this team.'
-                                        : 'Everyone in the organization is already assigned to this event.'}
-                                </p>
-                            )}
+                            <p className="text-sm text-muted-foreground">
+                                They will receive an organization invitation and
+                                be added to this event after accepting it.
+                            </p>
                             {eventStaff.length === 0 && (
                                 <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
                                     Your event team is empty. Add an organizer
@@ -1126,49 +1208,85 @@ export default function EditEvent({
                                     {eventStaff.map((member) => (
                                         <li
                                             key={member.id}
-                                            className="flex min-w-0 items-center justify-between gap-3 rounded-xl border bg-background p-3"
+                                            className="grid min-w-0 gap-3 rounded-xl border bg-background p-3"
                                         >
-                                            <div className="flex min-w-0 items-center gap-3">
-                                                <Avatar className="size-10">
-                                                    <AvatarFallback className="bg-primary/10 text-primary">
-                                                        {getInitials(
-                                                            member.name,
-                                                        )}
-                                                    </AvatarFallback>
-                                                </Avatar>
-                                                <div className="min-w-0">
-                                                    <p className="truncate font-medium">
-                                                        {member.name}
-                                                    </p>
-                                                    <p className="truncate text-sm text-muted-foreground">
-                                                        {member.email}
-                                                    </p>
+                                            <div className="flex min-w-0 items-center justify-between gap-3">
+                                                <div className="flex min-w-0 items-center gap-3">
+                                                    <Avatar className="size-10">
+                                                        <AvatarFallback className="bg-primary/10 text-primary">
+                                                            {getInitials(
+                                                                member.name,
+                                                            )}
+                                                        </AvatarFallback>
+                                                    </Avatar>
+                                                    <div className="min-w-0">
+                                                        <p className="truncate font-medium">
+                                                            {member.name}
+                                                        </p>
+                                                        <p className="truncate text-sm text-muted-foreground">
+                                                            {member.email}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex shrink-0 items-center gap-2">
+                                                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize">
+                                                        {member.role}
+                                                    </span>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() =>
+                                                            router.delete(
+                                                                removeEventStaff.url(
+                                                                    {
+                                                                        event: event.id,
+                                                                        user: member.id,
+                                                                    },
+                                                                ),
+                                                                {
+                                                                    preserveScroll: true,
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        Remove access
+                                                    </Button>
                                                 </div>
                                             </div>
-                                            <div className="flex shrink-0 items-center gap-2">
-                                                <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize">
-                                                    {member.role}
-                                                </span>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        router.delete(
-                                                            removeEventStaff.url(
-                                                                {
-                                                                    event: event.id,
-                                                                    user: member.id,
-                                                                },
-                                                            ),
-                                                            {
-                                                                preserveScroll: true,
-                                                            },
-                                                        )
-                                                    }
-                                                >
-                                                    Remove access
-                                                </Button>
+                                            <div className="grid gap-1 border-t pt-3 sm:grid-cols-2 lg:grid-cols-3">
+                                                {eventPermissionItems.map(
+                                                    ({ key, label, icon: Icon }) => {
+                                                        const enabled = permissionsForMember(
+                                                            member,
+                                                        ).has(key);
+
+                                                        return (
+                                                            <Button
+                                                                key={key}
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                className="h-9 justify-between px-2 font-normal"
+                                                                aria-pressed={enabled}
+                                                                onClick={() =>
+                                                                    updateMemberPermission(
+                                                                        member,
+                                                                        key,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <span className="flex items-center gap-2">
+                                                                    <Icon className="size-4" />
+                                                                    {label}
+                                                                </span>
+                                                                <Check
+                                                                    className={`size-4 ${enabled ? 'text-primary opacity-100' : 'opacity-0'}`}
+                                                                />
+                                                            </Button>
+                                                        );
+                                                    },
+                                                )}
                                             </div>
                                         </li>
                                     ))}

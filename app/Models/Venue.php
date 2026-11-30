@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Storage;
  * @property string $name
  * @property string $type
  * @property string|null $address
+ * @property float|null $latitude
+ * @property float|null $longitude
+ * @property string|null $place_id
  * @property string|null $meeting_url
  * @property int|null $capacity
  * @property string|null $seating_arrangement
@@ -35,6 +38,9 @@ use Illuminate\Support\Facades\Storage;
     'name',
     'type',
     'address',
+    'latitude',
+    'longitude',
+    'place_id',
     'meeting_url',
     'capacity',
     'seating_arrangement',
@@ -73,6 +79,8 @@ class Venue extends Model
      *     name: string,
      *     type: string,
      *     address: string|null,
+     *     latitude: float|null,
+     *     longitude: float|null,
      *     capacity: int|null,
      *     seating_arrangement: string|null,
      *     facilities: array<int, string>,
@@ -87,10 +95,13 @@ class Venue extends Model
             'name' => $this->name,
             'type' => $this->type,
             'address' => $this->address,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
             'capacity' => $this->capacity,
             'seating_arrangement' => $this->seating_arrangement,
             'facilities' => $this->facilities ?? [],
             'map_url' => $this->map_url,
+            'place_id' => $this->place_id,
             'map_image_url' => $this->map_image_path === null
                 ? null
                 : Storage::disk('public')->url($this->map_image_path),
@@ -148,6 +159,8 @@ class Venue extends Model
     {
         return [
             'capacity' => 'integer',
+            'latitude' => 'float',
+            'longitude' => 'float',
             'facilities' => 'array',
         ];
     }

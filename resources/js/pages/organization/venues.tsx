@@ -2,6 +2,10 @@ import { type FormEvent } from 'react';
 import { Form, Head, useForm } from '@inertiajs/react';
 import OrganizationVenueController from '@/actions/App/Http/Controllers/OrganizationVenueController';
 import { OrganizationShell } from '@/components/organization-shell';
+import {
+    GoogleLocationPicker,
+    type GoogleLocation,
+} from '@/components/google-location-picker';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -22,6 +26,9 @@ type Venue = {
     name: string;
     type: VenueType;
     address: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    place_id: string | null;
     meeting_url: string | null;
     capacity: number | null;
     seating_arrangement: string | null;
@@ -36,6 +43,9 @@ type VenueFormData = {
     name: string;
     type: VenueType;
     address: string;
+    latitude: number | null;
+    longitude: number | null;
+    place_id: string;
     meeting_url: string;
     capacity: string;
     seating_arrangement: string;
@@ -51,6 +61,9 @@ function VenueForm({ venue }: { venue?: Venue }) {
         name: venue?.name ?? '',
         type: venue?.type ?? 'physical',
         address: venue?.address ?? '',
+        latitude: venue?.latitude ?? null,
+        longitude: venue?.longitude ?? null,
+        place_id: venue?.place_id ?? '',
         meeting_url: venue?.meeting_url ?? '',
         capacity: venue?.capacity?.toString() ?? '',
         seating_arrangement: venue?.seating_arrangement ?? '',
@@ -87,6 +100,19 @@ function VenueForm({ venue }: { venue?: Venue }) {
                 (_, facilityIndex) => facilityIndex !== index,
             ),
         );
+    }
+
+    function selectVenueLocation(location: GoogleLocation | null): void {
+        form.setData('latitude', location?.latitude ?? null);
+        form.setData('longitude', location?.longitude ?? null);
+        form.setData('place_id', location?.placeId ?? '');
+
+        if (location) {
+            form.setData(
+                'map_url',
+                `https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`,
+            );
+        }
     }
 
     const idPrefix = venue ? `venue-${venue.id}` : 'new-venue';
@@ -138,16 +164,23 @@ function VenueForm({ venue }: { venue?: Venue }) {
             {(form.data.type === 'physical' || form.data.type === 'hybrid') && (
                 <div className="grid gap-2 sm:col-span-2">
                     <Label htmlFor={`${idPrefix}-address`}>Address</Label>
-                    <textarea
+                    <GoogleLocationPicker
                         id={`${idPrefix}-address`}
                         value={form.data.address}
-                        onChange={(event) =>
-                            form.setData('address', event.target.value)
+                        onChange={(value) =>
+                            form.setData('address', value)
                         }
-                        maxLength={2000}
-                        rows={2}
-                        required
-                        className="w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+                        onSelect={selectVenueLocation}
+                        placeholder="Search for the venue location"
+                        initialLocation={
+                            form.data.latitude !== null &&
+                            form.data.longitude !== null
+                                ? {
+                                      latitude: form.data.latitude,
+                                      longitude: form.data.longitude,
+                                  }
+                                : undefined
+                        }
                     />
                     <InputError message={form.errors.address} />
                 </div>

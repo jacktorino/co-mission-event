@@ -25,6 +25,9 @@ use Illuminate\Support\Carbon;
  * @property string $slug
  * @property string|null $description
  * @property string|null $venue
+ * @property float|null $location_latitude
+ * @property float|null $location_longitude
+ * @property string|null $location_place_id
  * @property string $status
  * @property Carbon $starts_at
  * @property Carbon|null $ends_at
@@ -59,6 +62,9 @@ use Illuminate\Support\Carbon;
     'slug',
     'description',
     'venue',
+    'location_latitude',
+    'location_longitude',
+    'location_place_id',
     'starts_at',
     'ends_at',
     'capacity',
@@ -88,6 +94,8 @@ class Event extends Model
             'template_data' => 'array',
             'registration_requires_approval' => 'boolean',
             'registration_questions' => 'array',
+            'location_latitude' => 'float',
+            'location_longitude' => 'float',
         ];
     }
 
@@ -108,7 +116,7 @@ class Event extends Model
     {
         return $this->belongsToMany(User::class)
             ->withTrashed()
-            ->withPivot('role')
+            ->withPivot('role', 'permissions')
             ->withTimestamps();
     }
 

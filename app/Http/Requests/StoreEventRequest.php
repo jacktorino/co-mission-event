@@ -79,6 +79,10 @@ class StoreEventRequest extends FormRequest
                 'max:255',
             ],
 
+            'location_latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'location_longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'location_place_id' => ['nullable', 'string', 'max:255'],
+
             'starts_at' => [
                 'required',
                 'date',

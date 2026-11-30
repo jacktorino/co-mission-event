@@ -145,23 +145,20 @@ class EventController extends Controller
         $eventStaff = $event->users()
             ->select('users.id', 'users.name', 'users.email', 'event_user.role as assigned_role')
             ->get()
-            ->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => (string) $user->getAttribute('assigned_role'),
-            ])
+            ->map(function (User $user): array {
+                $permissions = $user->pivot->permissions;
+
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => (string) $user->getAttribute('assigned_role'),
+                    'permissions' => is_string($permissions)
+                        ? json_decode($permissions, true)
+                        : $permissions,
+                ];
+            })
             ->all();
-        $organizationStaff = $event->organization?->users()
-            ->where('users.id', '<>', $request->user()->id)
-            ->orderBy('name')
-            ->get(['id', 'name', 'email'])
-            ->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-            ])
-            ->all() ?? [];
 
         return Inertia::render('events/edit', [
             'event' => [
@@ -176,6 +173,9 @@ class EventController extends Controller
                 'title' => $event->title,
                 'description' => $event->description,
                 'venue' => $event->venue,
+                'location_latitude' => $event->location_latitude,
+                'location_longitude' => $event->location_longitude,
+                'location_place_id' => $event->location_place_id,
                 'venue_ids' => $event->venues->pluck('id')->all(),
                 'starts_at' => $event->starts_at
                     ->copy()
@@ -213,7 +213,6 @@ class EventController extends Controller
                 ])
                 ->all(),
             'eventStaff' => $eventStaff,
-            'organizationStaff' => $organizationStaff,
             'canManageStaff' => $request->user()->hasOrganizationPermission('manage_permissions'),
         ]);
     }
@@ -559,6 +558,9 @@ class EventController extends Controller
                 'organization_name' => $event->organization?->name,
                 'description' => $event->description,
                 'venue' => $event->venue,
+                'location_latitude' => $event->location_latitude,
+                'location_longitude' => $event->location_longitude,
+                'location_place_id' => $event->location_place_id,
                 'venues' => $event->venues
                     ->map(fn (Venue $venue): array => $venue->publicData())
                     ->all(),

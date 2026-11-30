@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Event;
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,27 @@ class EventStaffController extends Controller
         ]);
 
         return back()->with('success', 'Event access updated.');
+    }
+
+    public function permissions(Request $request, Event $event, User $user): RedirectResponse
+    {
+        abort_unless(
+            $user->organization_id === $event->organization_id,
+            404,
+        );
+
+        $data = $request->validate([
+            'permissions' => ['required', 'array'],
+            'permissions.*' => ['string', Rule::in(Organization::EVENT_PERMISSIONS)],
+        ]);
+
+        abort_unless($event->users()->whereKey($user->id)->exists(), 404);
+
+        $event->users()->updateExistingPivot($user->id, [
+            'permissions' => array_values(array_unique($data['permissions'])),
+        ]);
+
+        return back()->with('success', 'Event permissions updated.');
     }
 
     public function destroy(Request $request, Event $event, User $user): RedirectResponse
