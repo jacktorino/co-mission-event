@@ -11,20 +11,21 @@ import { useCurrentUrl } from '@/hooks/use-current-url';
 import type { NavItem } from '@/types';
 
 export function NavMain({ items }: { items: NavItem[] }) {
-    const { isCurrentUrl } = useCurrentUrl();
+    const { isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
         <SidebarGroup className="px-1 py-2">
             <SidebarMenu className="gap-3">
                 {items.map((item) => {
-                    const isActive = item.isActive ?? isCurrentUrl(item.href);
+                    const isActive =
+                        item.isActive ?? isCurrentOrParentUrl(item.href);
 
                     return (
                         <SidebarMenuItem key={item.title}>
                             <SidebarMenuButton
                                 asChild
                                 isActive={isActive}
-                                className="flex h-[72px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs leading-tight font-medium text-green-700 transition-colors hover:bg-green-100 data-[active=true]:bg-green-100 data-[active=true]:text-green-800 dark:text-green-300 dark:hover:bg-zinc-800 dark:data-[active=true]:bg-green-950 dark:data-[active=true]:text-green-200"
+                                className="flex h-[72px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs leading-tight font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white data-[active=true]:bg-gradient-to-br data-[active=true]:from-white/25 data-[active=true]:to-white/5 data-[active=true]:text-white"
                             >
                                 <Link
                                     href={item.href}
@@ -35,8 +36,8 @@ export function NavMain({ items }: { items: NavItem[] }) {
                                         <span
                                             className={`flex size-11 items-center justify-center rounded-xl ${
                                                 isActive
-                                                    ? 'bg-green-200/70 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                                    : 'text-green-700 dark:text-green-300'
+                                                    ? 'bg-white/20 text-white'
+                                                    : 'text-white/80'
                                             }`}
                                         >
                                             <item.icon className="size-6 shrink-0" />

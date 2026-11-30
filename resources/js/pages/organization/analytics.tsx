@@ -1,9 +1,11 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 
 import Heading from '@/components/heading';
 import { OrganizationShell } from '@/components/organization-shell';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { analytics as organizationAnalytics } from '@/routes/organization';
 
 type Summary = {
     events: number;
@@ -64,6 +66,53 @@ function formatEventDate(value: string): string {
 
     return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(
         date,
+    );
+}
+
+function AnalyticsEventSidebar({
+    events,
+    totalEvents,
+    selectedEventId,
+}: {
+    events: EventOption[];
+    totalEvents: number;
+    selectedEventId: number | null;
+}) {
+    return (
+        <aside className="w-full shrink-0 border-b bg-card px-4 py-6 md:w-56 md:border-r md:border-b-0 md:py-8">
+            <div className="mb-3 flex items-center justify-between rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground">
+                <p className="font-medium">
+                    Total events
+                </p>
+                <p className="font-semibold text-foreground">
+                    {totalEvents.toLocaleString()}
+                </p>
+            </div>
+            <nav
+                aria-label="Analytics events"
+                className="flex gap-1 overflow-x-auto md:max-h-[calc(100svh-14rem)] md:flex-col md:overflow-y-auto"
+            >
+                {events.map((event) => (
+                    <Link
+                        key={event.id}
+                        href={organizationAnalytics.url({
+                            query: { event: event.id },
+                        })}
+                        aria-current={
+                            selectedEventId === event.id ? 'page' : undefined
+                        }
+                        title={event.title}
+                        className={cn(
+                            'shrink-0 truncate rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground md:w-full',
+                            selectedEventId === event.id &&
+                                'bg-accent text-accent-foreground',
+                        )}
+                    >
+                        {event.title}
+                    </Link>
+                ))}
+            </nav>
+        </aside>
     );
 }
 
@@ -144,7 +193,6 @@ export default function OrganizationAnalytics({
     permissions: Permissions;
 }) {
     const metrics = [
-        { label: 'Total events', value: summary.events.toLocaleString() },
         {
             label: 'Total registrations',
             value: summary.registrations.toLocaleString(),
@@ -161,10 +209,14 @@ export default function OrganizationAnalytics({
         <>
             <Head title="Reports & Analytics" />
             <OrganizationShell
-                active="analytics"
                 permissions={permissions}
-                analyticsEvents={events}
-                selectedAnalyticsEventId={selectedEventId}
+                sidebar={
+                    <AnalyticsEventSidebar
+                        events={events}
+                        totalEvents={summary.events}
+                        selectedEventId={selectedEventId}
+                    />
+                }
             >
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
@@ -203,13 +255,13 @@ export default function OrganizationAnalytics({
                         title="Registration trends"
                         description="New registrations by month over the last year."
                         data={registrationTrend}
-                        colorClass="bg-primary/80"
+                        colorClass="bg-chart-1"
                     />
                     <MonthlyBarChart
                         title="Check-in analytics"
                         description="Confirmed attendees checked in each month."
                         data={checkInTrend}
-                        colorClass="bg-green-600 dark:bg-green-500"
+                        colorClass="bg-chart-2"
                     />
                 </section>
 
@@ -231,7 +283,7 @@ export default function OrganizationAnalytics({
                     </div>
                     <div className="mt-4 h-3 overflow-hidden rounded-full bg-muted">
                         <div
-                            className="h-full rounded-full bg-green-600 transition-[width] dark:bg-green-500"
+                            className="h-full rounded-full bg-chart-2 transition-[width]"
                             style={{
                                 width: `${Math.min(100, summary.attendanceRate)}%`,
                             }}

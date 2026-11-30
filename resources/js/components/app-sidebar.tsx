@@ -11,6 +11,7 @@ import {
 import AppLogoIcon from '@/components/app-logo-icon';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
+import { useCurrentUrl } from '@/hooks/use-current-url';
 
 import {
     Sidebar,
@@ -60,10 +61,22 @@ const organizationNavItems: NavItem[] = [
 
 export function AppSidebar() {
     const { auth } = usePage().props;
+    const { currentUrl } = useCurrentUrl();
     const hasOrganization = auth.user.organization_id !== null;
     const isPlatformAdmin = auth.user.is_platform_admin;
+    const isAnalyticsRoute = currentUrl.startsWith('/organization/analytics');
     const mainNavItems: NavItem[] = [
-        ...(hasOrganization ? organizationNavItems : []),
+        ...(hasOrganization
+            ? organizationNavItems.map((item) =>
+                  item.title === 'Events' && currentUrl.startsWith('/events/')
+                      ? { ...item, isActive: true }
+                      : item.title === 'Organization'
+                        ? { ...item, isActive: currentUrl.startsWith('/organization') && !isAnalyticsRoute }
+                        : item.title === 'Analytics'
+                          ? { ...item, isActive: isAnalyticsRoute }
+                          : item,
+              )
+            : []),
         ...(isPlatformAdmin
             ? [
                   {
@@ -82,7 +95,7 @@ export function AppSidebar() {
     return (
         <Sidebar
             collapsible="none"
-            className="h-svh shrink-0 bg-green-50 text-green-900 md:w-[88px] dark:bg-zinc-950 dark:text-zinc-100 [&>[data-sidebar=sidebar]]:bg-green-50 dark:[&>[data-sidebar=sidebar]]:bg-zinc-950"
+            className="h-svh shrink-0 bg-gradient-to-b from-[#4b2391] via-[#32165f] to-[#21143f] text-white md:w-[88px] [&>[data-sidebar=sidebar]]:bg-transparent"
         >
             <SidebarHeader className="items-center px-2 py-5">
                 <SidebarMenu>
@@ -90,7 +103,7 @@ export function AppSidebar() {
                         <SidebarMenuButton
                             size="default"
                             asChild
-                            className="mx-auto h-11 w-11 flex-none justify-center rounded-xl text-green-700 hover:bg-green-100 dark:text-green-300 dark:hover:bg-zinc-800"
+                            className="mx-auto h-11 w-11 flex-none justify-center rounded-xl text-white hover:bg-white/10 hover:text-white"
                         >
                             <Link
                                 href={homeHref}

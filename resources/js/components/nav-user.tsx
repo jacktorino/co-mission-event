@@ -27,7 +27,7 @@ export function NavUser({ compact = false }: { compact?: boolean }) {
                         <SidebarMenuButton
                             size="default"
                             aria-label="Open profile menu"
-                            className="mx-auto h-11 w-11 flex-none justify-center rounded-full p-0 transition-colors hover:bg-green-100 data-[state=open]:bg-green-100 dark:hover:bg-zinc-800 dark:data-[state=open]:bg-zinc-800"
+                            className="mx-auto h-11 w-11 flex-none justify-center rounded-full p-0 text-white transition-colors hover:bg-white/10 hover:text-white data-[state=open]:bg-white/15"
                             data-test="sidebar-menu-button"
                         >
                             <UserInfo user={auth.user} compact={compact} />

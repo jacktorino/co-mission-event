@@ -207,7 +207,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
         <>
             <Head title={event.title} />
             <main className="mx-auto min-h-screen w-full max-w-screen-2xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
-                <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-emerald-500/10 via-background to-sky-500/10 shadow-sm">
+                <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/15 via-background to-chart-2/10 shadow-sm">
                     {event.banner_url && (
                         <img
                             src={event.banner_url}
@@ -218,7 +218,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                     )}
                     <div
                         aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-r from-background/90 via-background/75 to-emerald-500/15"
+                        className="absolute inset-0 bg-gradient-to-r from-background/90 via-background/75 to-primary/15"
                     />
                     <div className="relative space-y-7 p-5 sm:p-8">
                         <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-start">
@@ -279,7 +279,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                         </div>
                         <dl className="grid gap-3 border-t border-border/70 pt-5 sm:grid-cols-2 xl:grid-cols-3">
                             <div className="flex min-w-0 items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
-                                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                                     <CalendarDays className="size-5" />
                                 </span>
                                 <div className="min-w-0">
@@ -299,7 +299,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                 </div>
                             </div>
                             <div className="flex min-w-0 items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
-                                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                                     <MapPin className="size-5" />
                                 </span>
                                 <div className="min-w-0">
@@ -314,7 +314,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                 </div>
                             </div>
                             <div className="flex min-w-0 items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
-                                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                                     <UsersRound className="size-5" />
                                 </span>
                                 <div className="min-w-0">

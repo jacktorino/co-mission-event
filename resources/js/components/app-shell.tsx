@@ -15,7 +15,10 @@ export function AppShell({ children, variant = 'sidebar' }: Props) {
     }
 
     return (
-        <SidebarProvider defaultOpen className="h-svh overflow-hidden">
+        <SidebarProvider
+            defaultOpen
+            className="h-svh overflow-hidden bg-gradient-to-b from-[#4b2391] via-[#32165f] to-[#21143f]"
+        >
             {children}
         </SidebarProvider>
     );

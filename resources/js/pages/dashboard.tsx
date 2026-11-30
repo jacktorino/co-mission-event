@@ -433,53 +433,19 @@ export default function Dashboard({
     return (
         <div className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
             <section
-                className="relative isolate overflow-hidden rounded-3xl border border-emerald-300/15 px-6 py-8 text-white shadow-lg shadow-emerald-950/15 sm:px-10 sm:py-10"
-                style={{
-                    background:
-                        'radial-gradient(ellipse 34% 125% at 78% 5%, rgba(52, 211, 153, .48), transparent 72%), linear-gradient(115deg, #022c22 0%, #064e3b 55%, #052e24 100%)',
-                }}
+                className="relative isolate overflow-hidden rounded-3xl border border-primary-foreground/25 bg-gradient-to-br from-primary via-sidebar-primary to-black/55 px-6 py-8 text-primary-foreground shadow-lg shadow-primary/30 sm:px-10 sm:py-10"
             >
                 <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-1/2 right-[8%] h-[200%] w-[18%] rotate-[28deg] bg-gradient-to-r from-transparent via-emerald-200/15 to-transparent blur-2xl"
+                    className="pointer-events-none absolute -top-1/2 right-[12%] h-[200%] w-32 rotate-[28deg] bg-gradient-to-r from-transparent via-primary-foreground/35 to-transparent blur-2xl"
                 />
-                <svg
-                    viewBox="0 0 760 300"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 right-0 h-full w-[58%] opacity-70"
-                >
-                    <polygon
-                        points="390,0 760,0 760,165 570,115"
-                        fill="#064e3b"
-                        fillOpacity=".28"
-                    />
-                    <polygon
-                        points="500,0 760,0 760,100 650,75"
-                        fill="#047857"
-                        fillOpacity=".32"
-                    />
-                    <polygon
-                        points="470,300 760,95 760,300"
-                        fill="#022c22"
-                        fillOpacity=".55"
-                    />
-                    <polygon
-                        points="585,300 760,178 760,300"
-                        fill="#065f46"
-                        fillOpacity=".38"
-                    />
-                    <path
-                        d="M390 0 570 115 760 165M470 300 570 115M585 300 760 178"
-                        fill="none"
-                        stroke="white"
-                        strokeOpacity=".24"
-                        strokeWidth="1.5"
-                    />
-                </svg>
                 <div
                     aria-hidden="true"
-                    className="absolute -top-24 right-1/3 -z-10 size-72 rounded-full bg-emerald-300/20 blur-3xl"
+                    className="pointer-events-none absolute -top-1/2 right-[15%] h-[200%] w-8 rotate-[28deg] bg-gradient-to-r from-transparent via-white/60 to-transparent blur-md"
+                />
+                <div
+                    aria-hidden="true"
+                    className="absolute -top-24 right-1/3 -z-10 size-72 rounded-full bg-primary-foreground/15 blur-3xl"
                 />
                 <div className="relative z-10 flex flex-wrap items-end justify-between gap-6">
                     <div className="max-w-2xl space-y-4">
@@ -487,19 +453,19 @@ export default function Dashboard({
                             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
                                 What event will you create today?
                             </h1>
-                            <p className="max-w-xl text-sm leading-relaxed text-emerald-50/75 sm:text-base">
+                            <p className="max-w-xl text-sm leading-relaxed text-primary-foreground sm:text-base">
                                 Start with a category, choose the event type,
                                 then make it yours with a few details.
                             </p>
                         </div>
-                        <div className="flex flex-wrap gap-2 text-xs text-emerald-50/85">
-                            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
+                        <div className="flex flex-wrap gap-2 text-xs text-primary-foreground">
+                            <span className="rounded-full border border-primary-foreground/40 bg-black/25 px-3 py-1.5 font-medium shadow-sm backdrop-blur-sm">
                                 {categories.length.toLocaleString()} event{' '}
                                 {categories.length === 1
                                     ? 'category'
                                     : 'categories'}
                             </span>
-                            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
+                            <span className="rounded-full border border-primary-foreground/40 bg-black/25 px-3 py-1.5 font-medium shadow-sm backdrop-blur-sm">
                                 {totalEventTypes.toLocaleString()} event types
                             </span>
                         </div>
@@ -507,7 +473,7 @@ export default function Dashboard({
                     <Button
                         asChild
                         variant="outline"
-                        className="shrink-0 border-white/70 bg-white text-emerald-950 hover:bg-emerald-50"
+                        className="shrink-0 border-primary-foreground/70 bg-primary-foreground text-primary hover:bg-primary-foreground/90"
                     >
                         <Link href={myEvents.url()}>
                             <CalendarDays className="size-4" />
