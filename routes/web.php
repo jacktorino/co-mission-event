@@ -15,6 +15,7 @@ use App\Http\Controllers\EventPlanTaskController;
 use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\EventScheduleController;
 use App\Http\Controllers\EventStaffController;
+use App\Http\Controllers\GoogleAuthenticationController;
 use App\Http\Controllers\OrganizationAnalyticsController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationDepartmentController;
@@ -31,6 +32,13 @@ use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', WelcomeController::class)->name('home');
+
+Route::get('/auth/google/redirect', [GoogleAuthenticationController::class, 'redirect'])
+    ->middleware('guest')
+    ->name('auth.google.redirect');
+Route::get('/auth/google/callback', [GoogleAuthenticationController::class, 'callback'])
+    ->middleware('guest')
+    ->name('auth.google.callback');
 
 Route::get('/events/{eventId}', [EventController::class, 'manage'])
     ->whereNumber('eventId')
@@ -135,6 +143,8 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         ->group(function () {
             Route::get('/', [TicketingController::class, 'index'])
                 ->name('index');
+            Route::get('/payments', [TicketingController::class, 'payments'])
+                ->name('payments.index');
             Route::put('/', [TicketingController::class, 'update'])
                 ->name('update');
             Route::get('/orders/{ticketOrder}/proof', [TicketingController::class, 'proof'])

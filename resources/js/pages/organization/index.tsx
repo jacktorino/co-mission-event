@@ -3,6 +3,7 @@ import OrganizationController from '@/actions/App/Http/Controllers/OrganizationC
 import { OrganizationShell } from '@/components/organization-shell';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -124,11 +125,11 @@ export default function OrganizationProfile({
                                     )}
                                     <div className="grid gap-2">
                                         <Label htmlFor="logo">Logo</Label>
-                                        <Input
+                                        <FileDropzone
                                             id="logo"
                                             name="logo"
-                                            type="file"
                                             accept="image/png,image/jpeg,image/webp"
+                                            description="PNG, JPG, or WebP organization logo"
                                         />
                                         <InputError message={errors.logo} />
                                     </div>

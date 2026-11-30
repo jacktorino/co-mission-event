@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
+import { Eye, MoreHorizontal, ReceiptText } from 'lucide-react';
 import {
     Dialog,
     DialogContent,
@@ -15,6 +16,14 @@ import {
     update as updateTicketing,
 } from '@/actions/App/Http/Controllers/TicketingController';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { FileDropzone } from '@/components/file-dropzone';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
     DateTimePicker,
     type AvailabilityBooking,
@@ -58,6 +67,8 @@ type TicketingFormData = {
     promotions: PromotionDraft[];
     deleted_promotion_ids: number[];
     payment_instructions: string;
+    gcash_payment_instructions: string;
+    maya_payment_instructions: string;
     gcash_payment_qr: File | null;
     maya_payment_qr: File | null;
     remove_gcash_payment_qr: boolean;
@@ -175,13 +186,16 @@ function emptyPromotion(): PromotionDraft {
     };
 }
 
-export default function EventTickets({
+export type TicketingSection = 'tickets' | 'payments';
+
+export function EventTickets({
     event,
     ticketTypes,
     promotions,
     availabilityBookings,
     orders,
     orderCounts,
+    section = 'tickets',
 }: {
     event: {
         id: number;
@@ -190,6 +204,8 @@ export default function EventTickets({
         venue_ids: number[];
         venue_names: string[];
         payment_instructions: string | null;
+        gcash_payment_instructions: string | null;
+        maya_payment_instructions: string | null;
         gcash_qr_url: string | null;
         maya_qr_url: string | null;
     };
@@ -198,7 +214,9 @@ export default function EventTickets({
     availabilityBookings: AvailabilityBooking[];
     orders: Pagination;
     orderCounts: Record<string, number>;
+    section?: TicketingSection;
 }) {
+    const isPaymentPage = section === 'payments';
     usePoll(5000, {
         only: ['orders', 'orderCounts', 'ticketTypes', 'availabilityBookings'],
     });
@@ -229,6 +247,10 @@ export default function EventTickets({
         })),
         deleted_promotion_ids: [],
         payment_instructions: event.payment_instructions ?? '',
+        gcash_payment_instructions:
+            event.gcash_payment_instructions ?? event.payment_instructions ?? '',
+        maya_payment_instructions:
+            event.maya_payment_instructions ?? event.payment_instructions ?? '',
         gcash_payment_qr: null,
         maya_payment_qr: null,
         remove_gcash_payment_qr: false,
@@ -237,13 +259,18 @@ export default function EventTickets({
     const [refundDetails, setRefundDetails] = useState<
         Record<number, { reference: string; note: string }>
     >({});
+    const [transactionOrderId, setTransactionOrderId] = useState<number | null>(
+        null,
+    );
+    const [refundDialogOrderId, setRefundDialogOrderId] = useState<number | null>(
+        null,
+    );
     const [viewingProof, setViewingProof] = useState<{
         orderId: number;
         attendeeName: string;
         orderNumber: string;
         mimeType: string;
         url: string;
-        canReview: boolean;
     } | null>(null);
     const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
     const [proofPreviewError, setProofPreviewError] = useState<string | null>(
@@ -383,37 +410,52 @@ export default function EventTickets({
         router.post(url, {}, { preserveScroll: true });
     }
 
+    const transactionOrder = orders.data.find(
+        (order) => order.id === transactionOrderId,
+    );
+    const refundDialogOrder = orders.data.find(
+        (order) => order.id === refundDialogOrderId,
+    );
+
     return (
         <>
-            <Head title={`Tickets and payments - ${event.title}`} />
+            <Head
+                title={`${isPaymentPage ? 'Verify Payments' : 'Create a Ticket'} - ${event.title}`}
+            />
             <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-10">
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-2">
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">
-                                Tickets and payments
+                                {isPaymentPage ? 'Verify Payments' : 'Create a Ticket'}
                             </h1>
-                            <p className="mt-1 text-muted-foreground">
-                                {event.title} · PHP · Manual payment
-                                verification
-                            </p>
+                            {isPaymentPage && (
+                                <p className="mt-1 text-muted-foreground">
+                                    {event.title} · PHP · Manual payment
+                                    verification
+                                </p>
+                            )}
                         </div>
                     </div>
-                    <div className="flex flex-wrap gap-2 text-sm">
-                        <span className="rounded-full border px-3 py-1">
-                            Awaiting payment: {orderCounts.pending_payment ?? 0}
-                        </span>
-                        <span className="rounded-full border px-3 py-1">
-                            Paid: {orderCounts.paid ?? 0}
-                        </span>
-                        <span className="rounded-full border px-3 py-1">
-                            Refunded: {orderCounts.refunded ?? 0}
-                        </span>
-                    </div>
+                    {isPaymentPage && (
+                        <div className="flex flex-wrap gap-2 text-sm">
+                            <span className="rounded-full border px-3 py-1">
+                                Awaiting payment: {orderCounts.pending_payment ?? 0}
+                            </span>
+                            <span className="rounded-full border px-3 py-1">
+                                Paid: {orderCounts.paid ?? 0}
+                            </span>
+                            <span className="rounded-full border px-3 py-1">
+                                Refunded: {orderCounts.refunded ?? 0}
+                            </span>
+                        </div>
+                    )}
                 </header>
 
                 <form onSubmit={submit} className="space-y-6">
-                    <section className="space-y-5 rounded-xl border p-5">
+                    {!isPaymentPage && (
+                        <>
+                    <section id="ticket-categories" className="space-y-5 rounded-xl border p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                                 <h2 className="text-xl font-semibold">
@@ -692,7 +734,7 @@ export default function EventTickets({
                         ))}
                     </section>
 
-                    <section className="space-y-5 rounded-xl border p-5">
+                    <section id="promo-codes" className="space-y-5 rounded-xl border p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                                 <h2 className="text-xl font-semibold">
@@ -951,7 +993,12 @@ export default function EventTickets({
                         ))}
                     </section>
 
-                    <section className="space-y-5 rounded-xl border p-5">
+                        </>
+                    )}
+
+                    {!isPaymentPage && (
+                        <>
+                    <section id="payment-methods" className="space-y-5 rounded-xl border p-5">
                         <div>
                             <h2 className="text-xl font-semibold">
                                 GCash and PayMaya payment methods
@@ -962,35 +1009,12 @@ export default function EventTickets({
                                 matching QR code.
                             </p>
                         </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="payment-instructions">
-                                Payment instructions
-                            </Label>
-                            <textarea
-                                id="payment-instructions"
-                                value={form.data.payment_instructions}
-                                onChange={(change) =>
-                                    form.setData(
-                                        'payment_instructions',
-                                        change.target.value,
-                                    )
-                                }
-                                maxLength={2000}
-                                rows={4}
-                                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                                placeholder="Wallet name, account number, or transfer instructions"
-                            />
-                            {form.errors.payment_instructions && (
-                                <p className="text-sm text-destructive">
-                                    {form.errors.payment_instructions}
-                                </p>
-                            )}
-                        </div>
                         {(
                             [
                                 [
                                     'gcash',
                                     'GCash',
+                                    'gcash_payment_instructions',
                                     'gcash_payment_qr',
                                     'remove_gcash_payment_qr',
                                     event.gcash_qr_url,
@@ -998,32 +1022,60 @@ export default function EventTickets({
                                 [
                                     'maya',
                                     'PayMaya',
+                                    'maya_payment_instructions',
                                     'maya_payment_qr',
                                     'remove_maya_payment_qr',
                                     event.maya_qr_url,
                                 ],
                             ] as const
-                        ).map(([slug, label, uploadKey, removeKey, qrUrl]) => (
+                        ).map(
+                            ([
+                                slug,
+                                label,
+                                instructionKey,
+                                uploadKey,
+                                removeKey,
+                                qrUrl,
+                            ]) => (
                             <div
                                 key={slug}
                                 className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2"
                             >
                                 <div className="space-y-2">
+                                    <Label htmlFor={`${slug}-payment-instructions`}>
+                                        {label} payment instructions
+                                    </Label>
+                                    <textarea
+                                        id={`${slug}-payment-instructions`}
+                                        value={form.data[instructionKey]}
+                                        onChange={(change) =>
+                                            form.setData(
+                                                instructionKey,
+                                                change.target.value,
+                                            )
+                                        }
+                                        maxLength={2000}
+                                        rows={4}
+                                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                                        placeholder={`${label} account name, number, or transfer instructions`}
+                                    />
+                                    {form.errors[instructionKey] && (
+                                        <p className="text-sm text-destructive">
+                                            {form.errors[instructionKey]}
+                                        </p>
+                                    )}
                                     <Label htmlFor={`${slug}-payment-qr`}>
                                         {label} QR code (JPG, PNG, WebP; up to 3
                                         MB)
                                     </Label>
-                                    <Input
+                                    <FileDropzone
                                         id={`${slug}-payment-qr`}
-                                        type="file"
                                         accept="image/jpeg,image/png,image/webp"
-                                        onChange={(change) =>
-                                            form.setData(
-                                                uploadKey,
-                                                change.target.files?.[0] ??
-                                                    null,
-                                            )
+                                        fileName={form.data[uploadKey]?.name}
+                                        onFileChange={(file) =>
+                                            form.setData(uploadKey, file)
                                         }
+                                        description="JPG, PNG, or WebP up to 3 MB"
                                     />
                                     {form.errors[uploadKey] && (
                                         <p className="text-sm text-destructive">
@@ -1054,19 +1106,25 @@ export default function EventTickets({
                                     />
                                 )}
                             </div>
-                        ))}
+                            ),
+                        )}
                     </section>
 
                     <div className="flex justify-end">
                         <Button type="submit" disabled={form.processing}>
                             {form.processing
                                 ? 'Saving…'
-                                : 'Save ticket settings'}
+                                : isPaymentPage
+                                  ? 'Save payment settings'
+                                  : 'Save ticket settings'}
                         </Button>
                     </div>
+                        </>
+                    )}
                 </form>
 
-                <section className="space-y-4">
+                {isPaymentPage && (
+                    <section className="space-y-4">
                     <div>
                         <h2 className="text-2xl font-semibold">
                             Orders and transactions
@@ -1081,8 +1139,149 @@ export default function EventTickets({
                             No ticket orders yet.
                         </div>
                     ) : (
-                        <div className="grid gap-4">
-                            {orders.data.map((order) => {
+                        <>
+                        <div className="overflow-x-auto rounded-xl border">
+                            <table className="w-full min-w-[1120px] text-sm">
+                                <thead className="bg-muted/40 text-left">
+                                    <tr className="border-b">
+                                        <th className="px-4 py-3 font-medium">Attendee</th>
+                                        <th className="px-4 py-3 font-medium">Ticket</th>
+                                        <th className="px-4 py-3 font-medium">Total</th>
+                                        <th className="px-4 py-3 font-medium">Payment</th>
+                                        <th className="px-4 py-3 font-medium">Status</th>
+                                        <th className="px-4 py-3 font-medium">Submitted</th>
+                                        <th className="px-4 py-3 font-medium">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {orders.data.map((order) => {
+                                        const refund = refundDetails[order.id] ?? {
+                                            reference: '',
+                                            note: '',
+                                        };
+
+                                        return (
+                                            <tr
+                                                key={`table-${order.id}`}
+                                                className="border-b align-top last:border-b-0"
+                                            >
+                                                <td className="px-4 py-4">
+                                                    <p className="font-medium">{order.attendee.name}</p>
+                                                    <p className="text-muted-foreground">{order.attendee.email}</p>
+                                                    <p className="mt-1 text-xs text-muted-foreground">{order.order_number}</p>
+                                                </td>
+                                                <td className="px-4 py-4">
+                                                    <p className="font-medium">{order.ticket_name}</p>
+                                                    <p className="capitalize text-muted-foreground">{order.ticket_category.replaceAll('_', ' ')}</p>
+                                                    {order.discount_cents > 0 && (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            Discount: {formatPrice(order.discount_cents)}
+                                                        </p>
+                                                    )}
+                                                </td>
+                                                <td className="whitespace-nowrap px-4 py-4 font-semibold">
+                                                    {formatPrice(order.total_cents)}
+                                                </td>
+                                                <td className="px-4 py-4">
+                                                    {order.payment ? (
+                                                        <div className="space-y-1">
+                                                            <p className="font-medium capitalize">{order.payment.method}</p>
+                                                            <p className="capitalize text-muted-foreground">{order.payment.status}</p>
+                                                            {order.payment.reference_number && (
+                                                                <p className="text-xs text-muted-foreground">
+                                                                    Ref: {order.payment.reference_number}
+                                                                </p>
+                                                            )}
+                                                            <Button
+                                                                type="button"
+                                                                variant="link"
+                                                                className="h-auto p-0 text-xs underline underline-offset-4"
+                                                                onClick={() =>
+                                                                    setViewingProof({
+                                                                        orderId: order.id,
+                                                                        attendeeName: order.attendee.name,
+                                                                        orderNumber: order.order_number,
+                                                                        mimeType: order.payment?.proof_mime ?? 'application/octet-stream',
+                                                                        url: paymentProof.url({ event: event.id, ticketOrder: order.id }),
+                                                                    })
+                                                                }
+                                                            >
+                                                                View payment proof
+                                                            </Button>
+                                                            {order.payment.review_note && (
+                                                                <p className="max-w-[18rem] text-xs text-muted-foreground">
+                                                                    Note: {order.payment.review_note}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-muted-foreground">No payment</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-4 py-4">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className={
+                                                            order.status === 'paid'
+                                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                                : order.status === 'pending_payment'
+                                                                  ? 'border-amber-200 bg-amber-50 text-amber-700'
+                                                                  : order.status === 'refunded'
+                                                                    ? 'border-slate-200 bg-slate-100 text-slate-700'
+                                                                    : 'border-rose-200 bg-rose-50 text-rose-700'
+                                                        }
+                                                    >
+                                                        {order.status.replaceAll('_', ' ')}
+                                                    </Badge>
+                                                    <p className="mt-2 capitalize text-xs text-muted-foreground">
+                                                        Registration: {order.attendee.registration_status}
+                                                    </p>
+                                                </td>
+                                                <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">
+                                                    {formatDate(order.created_at)}
+                                                </td>
+                                                <td className="px-4 py-4 text-right">
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                aria-label={`Actions for ${order.order_number}`}
+                                                            >
+                                                                <MoreHorizontal className="size-4" />
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end">
+                                                            <DropdownMenuItem
+                                                                onSelect={() =>
+                                                                    setTransactionOrderId(order.id)
+                                                                }
+                                                            >
+                                                                <ReceiptText className="size-4" />
+                                                                View transactions
+                                                            </DropdownMenuItem>
+                                                            {order.status === 'paid' && order.total_cents > 0 && (
+                                                                <DropdownMenuItem
+                                                                    onSelect={() =>
+                                                                        setRefundDialogOrderId(order.id)
+                                                                    }
+                                                                >
+                                                                    <ReceiptText className="size-4" />
+                                                                    Record refund
+                                                                </DropdownMenuItem>
+                                                            )}
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                        {false && (
+                            orders.data.map((order) => {
                                 const refund = refundDetails[order.id] ?? {
                                     reference: '',
                                     note: '',
@@ -1194,9 +1393,6 @@ export default function EventTickets({
                                                                         order.id,
                                                                 },
                                                             ),
-                                                            canReview:
-                                                                order.status ===
-                                                                'pending_payment',
                                                         })
                                                     }
                                                 >
@@ -1401,8 +1597,9 @@ export default function EventTickets({
                                         </details>
                                     </article>
                                 );
-                            })}
-                        </div>
+                            })
+                        )}
+                        </>
                     )}
                     {orders.links.length > 3 && (
                         <nav
@@ -1429,8 +1626,165 @@ export default function EventTickets({
                             ))}
                         </nav>
                     )}
-                </section>
+                    </section>
+                )}
             </main>
+            <Dialog
+                open={transactionOrder !== undefined}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setTransactionOrderId(null);
+                    }
+                }}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Transaction history</DialogTitle>
+                    </DialogHeader>
+                    {transactionOrder && (
+                        <div className="space-y-1">
+                            <p className="font-medium">
+                                {transactionOrder.order_number}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                                {transactionOrder.attendee.name}
+                            </p>
+                            <ol className="relative mt-5 space-y-5 border-l pl-6">
+                                {transactionOrder.transactions.map(
+                                    (transaction, index) => (
+                                        <li
+                                            key={`${transaction.kind}-${index}`}
+                                            className="relative"
+                                        >
+                                            <span className="absolute -left-[1.9rem] top-1 size-3 rounded-full border-2 border-background bg-primary ring-1 ring-primary/30" />
+                                            <p className="font-medium capitalize">
+                                                {transaction.kind.replaceAll('_', ' ')}{' '}
+                                                <span className="font-normal text-muted-foreground">
+                                                    · {transaction.status}
+                                                </span>
+                                            </p>
+                                            <p className="text-sm text-muted-foreground">
+                                                {formatDate(transaction.created_at)} ·{' '}
+                                                {transaction.actor_name} ·{' '}
+                                                {formatPrice(transaction.amount_cents)}
+                                            </p>
+                                            {transaction.note && (
+                                                <p className="text-sm text-muted-foreground">
+                                                    {transaction.note}
+                                                </p>
+                                            )}
+                                        </li>
+                                    ),
+                                )}
+                            </ol>
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
+            <Dialog
+                open={refundDialogOrder !== undefined}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setRefundDialogOrderId(null);
+                    }
+                }}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Record full refund</DialogTitle>
+                    </DialogHeader>
+                    {refundDialogOrder && (
+                        <div className="space-y-4">
+                            <p className="text-sm text-muted-foreground">
+                                Record the refund for {refundDialogOrder.order_number}.
+                            </p>
+                            <div className="grid gap-2">
+                                <Label htmlFor="refund-reference-dialog">
+                                    Refund reference
+                                </Label>
+                                <Input
+                                    id="refund-reference-dialog"
+                                    placeholder="Refund reference"
+                                    value={
+                                        refundDetails[refundDialogOrder.id]?.reference ?? ''
+                                    }
+                                    onChange={(change) =>
+                                        setRefundDetails((current) => ({
+                                            ...current,
+                                            [refundDialogOrder.id]: {
+                                                reference:
+                                                    change.target.value,
+                                                note:
+                                                    current[refundDialogOrder.id]
+                                                        ?.note ?? '',
+                                            },
+                                        }))
+                                    }
+                                />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="refund-note-dialog">
+                                    Refund note
+                                </Label>
+                                <Input
+                                    id="refund-note-dialog"
+                                    placeholder="Refund note"
+                                    value={
+                                        refundDetails[refundDialogOrder.id]?.note ?? ''
+                                    }
+                                    onChange={(change) =>
+                                        setRefundDetails((current) => ({
+                                            ...current,
+                                            [refundDialogOrder.id]: {
+                                                reference:
+                                                    current[refundDialogOrder.id]
+                                                        ?.reference ?? '',
+                                                note: change.target.value,
+                                            },
+                                        }))
+                                    }
+                                />
+                            </div>
+                            <DialogFooter>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setRefundDialogOrderId(null)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="button"
+                                    disabled={
+                                        !refundDetails[refundDialogOrder.id]?.reference.trim() ||
+                                        !refundDetails[refundDialogOrder.id]?.note.trim()
+                                    }
+                                    onClick={() => {
+                                        const refund = refundDetails[refundDialogOrder.id] ?? {
+                                            reference: '',
+                                            note: '',
+                                        };
+                                        router.post(
+                                            refundOrder.url({
+                                                event: event.id,
+                                                ticketOrder: refundDialogOrder.id,
+                                            }),
+                                            refund,
+                                            {
+                                                preserveScroll: true,
+                                                onSuccess: () =>
+                                                    setRefundDialogOrderId(null),
+                                            },
+                                        );
+                                    }}
+                                >
+                                    Record refund
+                                </Button>
+                            </DialogFooter>
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
             <Dialog
                 open={viewingProof !== null}
                 onOpenChange={(open) => {
@@ -1473,51 +1827,10 @@ export default function EventTickets({
                                 className="min-h-0 flex-1 rounded-md border bg-background"
                             />
                         )}
-                    {viewingProof?.canReview && (
-                        <DialogFooter className="shrink-0">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() =>
-                                    router.post(
-                                        rejectPayment.url({
-                                            event: event.id,
-                                            ticketOrder: viewingProof.orderId,
-                                        }),
-                                        {},
-                                        {
-                                            preserveScroll: true,
-                                            onSuccess: () =>
-                                                setViewingProof(null),
-                                        },
-                                    )
-                                }
-                            >
-                                Reject payment
-                            </Button>
-                            <Button
-                                type="button"
-                                onClick={() =>
-                                    router.post(
-                                        approvePayment.url({
-                                            event: event.id,
-                                            ticketOrder: viewingProof.orderId,
-                                        }),
-                                        {},
-                                        {
-                                            preserveScroll: true,
-                                            onSuccess: () =>
-                                                setViewingProof(null),
-                                        },
-                                    )
-                                }
-                            >
-                                Approve payment
-                            </Button>
-                        </DialogFooter>
-                    )}
                 </DialogContent>
             </Dialog>
         </>
     );
 }
+
+export default EventTickets;

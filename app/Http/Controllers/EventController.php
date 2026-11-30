@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateEventRequest;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\EventType;
+use App\Models\Registration;
 use App\Models\Speaker;
 use App\Models\User;
 use App\Models\Venue;
@@ -523,14 +524,14 @@ class EventController extends Controller
         ]);
     }
 
-    public function show(Event $event): Response
+    public function show(Request $request, Event $event): Response
     {
         abort_unless(
             $event->status === 'published' && $event->visibility === 'public',
             404,
         );
 
-        $event->load(['organization', 'type.category', 'venues']);
+        $event->load(['organization', 'organizer', 'type.category', 'venues']);
         $ticketTypes = $event->ticketTypes()
             ->where('is_active', true)
             ->withCount([
@@ -551,11 +552,56 @@ class EventController extends Controller
             ->orderBy('sort_order')
             ->get();
 
+        $submittedRegistration = null;
+        $registrationId = $request->integer('registration');
+        $registrationToken = $request->string('token')->toString();
+
+        if ($registrationId > 0 && $registrationToken !== '') {
+            $registration = Registration::query()
+                ->where('event_id', $event->id)
+                ->with('ticketOrders.payment')
+                ->find($registrationId);
+
+            if (
+                $registration !== null
+                && $registration->management_token_hash !== null
+                && hash_equals(
+                    $registration->management_token_hash,
+                    hash('sha256', $registrationToken),
+                )
+            ) {
+                $ticketOrder = $registration->ticketOrders->sortByDesc('id')->first();
+                $qrRenderer = new ImageRenderer(
+                    new RendererStyle(320, 4),
+                    new SvgImageBackEnd,
+                );
+                $qrSvg = (new Writer($qrRenderer))->writeString($registration->qr_token);
+
+                $submittedRegistration = [
+                    'id' => $registration->id,
+                    'name' => $registration->name,
+                    'status' => $registration->status,
+                    'registered_at' => $registration->registered_at?->toIso8601String(),
+                    'qr_code_url' => 'data:image/svg+xml;base64,'.base64_encode($qrSvg),
+                    'ticket_order' => $ticketOrder === null ? null : [
+                        'ticket_name' => $ticketOrder->ticket_name,
+                        'order_number' => $ticketOrder->order_number,
+                        'total_cents' => $ticketOrder->total_cents,
+                        'currency' => $ticketOrder->currency,
+                        'status' => $ticketOrder->status,
+                        'payment_method' => $ticketOrder->payment?->method,
+                        'payment_status' => $ticketOrder->payment?->status,
+                    ],
+                ];
+            }
+        }
+
         return Inertia::render('events/show', [
             'event' => [
                 'slug' => $event->slug,
                 'title' => $event->title,
                 'organization_name' => $event->organization?->name,
+                'organizer_email' => $event->organizer?->email,
                 'description' => $event->description,
                 'venue' => $event->venue,
                 'location_latitude' => $event->location_latitude,
@@ -622,14 +668,17 @@ class EventController extends Controller
                         ),
                     ])
                     ->all(),
-                'payment_instructions' => $event->payment_instructions,
+                'payment_instructions' => [
+                    'gcash' => $event->gcash_payment_instructions ?? $event->payment_instructions,
+                    'maya' => $event->maya_payment_instructions ?? $event->payment_instructions,
+                ],
                 'payment_qr_urls' => [
                     'gcash' => $event->gcash_qr_path === null
                         ? null
-                        : Storage::disk('public')->url($event->gcash_qr_path),
+                        : '/storage/'.ltrim($event->gcash_qr_path, '/'),
                     'maya' => $event->maya_qr_path === null
                         ? null
-                        : Storage::disk('public')->url($event->maya_qr_path),
+                        : '/storage/'.ltrim($event->maya_qr_path, '/'),
                 ],
                 'event_type' => $event->custom_type ?? $event->type?->name,
                 'category' => $event->type?->category?->name,
@@ -637,6 +686,7 @@ class EventController extends Controller
                     ? Storage::disk('public')->url($event->banner_path)
                     : $event->type?->category?->image,
             ],
+            'submittedRegistration' => $submittedRegistration,
         ]);
     }
 

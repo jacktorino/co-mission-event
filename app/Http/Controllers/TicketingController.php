@@ -32,6 +32,23 @@ class TicketingController extends Controller
         Event $event,
         EventAvailabilityService $availability,
     ): Response {
+        return $this->renderIndex($request, $event, $availability, 'tickets');
+    }
+
+    public function payments(
+        Request $request,
+        Event $event,
+        EventAvailabilityService $availability,
+    ): Response {
+        return $this->renderIndex($request, $event, $availability, 'payments');
+    }
+
+    private function renderIndex(
+        Request $request,
+        Event $event,
+        EventAvailabilityService $availability,
+        string $section,
+    ): Response {
         $this->ensureEventIsManageable($request, $event);
         $event->loadMissing('venues:id,name');
         $orders = $event->ticketOrders()
@@ -88,81 +105,87 @@ class TicketingController extends Controller
                     ->all(),
             ]);
 
-        return Inertia::render('events/tickets/index', [
-            'eventNavigation' => $this->eventManagementNavigation($request, $event),
-            'event' => [
-                'id' => $event->id,
-                'title' => $event->title,
-                'timezone' => $event->timezone,
-                'venue_ids' => $event->venues->pluck('id')->all(),
-                'venue_names' => $event->venues->isEmpty()
-                    ? array_values(array_filter([$event->venue]))
-                    : $event->venues->pluck('name')->all(),
-                'payment_instructions' => $event->payment_instructions,
-                'gcash_qr_url' => $event->gcash_qr_path === null
-                    ? null
-                    : Storage::disk('public')->url($event->gcash_qr_path),
-                'maya_qr_url' => $event->maya_qr_path === null
-                    ? null
-                    : Storage::disk('public')->url($event->maya_qr_path),
+        return Inertia::render(
+            $section === 'payments' ? 'events/payments/index' : 'events/tickets/create',
+            [
+                'section' => $section,
+                'eventNavigation' => $this->eventManagementNavigation($request, $event),
+                'event' => [
+                    'id' => $event->id,
+                    'title' => $event->title,
+                    'timezone' => $event->timezone,
+                    'venue_ids' => $event->venues->pluck('id')->all(),
+                    'venue_names' => $event->venues->isEmpty()
+                        ? array_values(array_filter([$event->venue]))
+                        : $event->venues->pluck('name')->all(),
+                    'payment_instructions' => $event->payment_instructions,
+                    'gcash_payment_instructions' => $event->gcash_payment_instructions,
+                    'maya_payment_instructions' => $event->maya_payment_instructions,
+                    'gcash_qr_url' => $event->gcash_qr_path === null
+                        ? null
+                        : '/storage/'.ltrim($event->gcash_qr_path, '/'),
+                    'maya_qr_url' => $event->maya_qr_path === null
+                        ? null
+                        : '/storage/'.ltrim($event->maya_qr_path, '/'),
+                ],
+                'availabilityBookings' => $availability->bookingsForOrganization(
+                    (int) $event->organization_id,
+                    $event->id,
+                ),
+                'ticketTypes' => $event->ticketTypes()
+                    ->withCount([
+                        'orders as reserved_count' => fn (Builder $query) => $query
+                            ->whereIn('status', ['pending_payment', 'paid']),
+                        'orders',
+                    ])
+                    ->orderBy('id')
+                    ->get()
+                    ->map(fn (TicketType $ticket): array => [
+                        'id' => $ticket->id,
+                        'name' => $ticket->name,
+                        'category' => $ticket->category,
+                        'description' => $ticket->description,
+                        'price' => $this->centsToDecimal($ticket->price_cents),
+                        'price_cents' => $ticket->price_cents,
+                        'quantity_limit' => $ticket->quantity_limit,
+                        'reserved_count' => $ticket->reserved_count,
+                        'orders_count' => $ticket->orders_count,
+                        'sales_starts_at' => $ticket->sales_starts_at?->copy()
+                            ->setTimezone($event->timezone)
+                            ->format('Y-m-d\TH:i'),
+                        'sales_ends_at' => $ticket->sales_ends_at?->copy()
+                            ->setTimezone($event->timezone)
+                            ->format('Y-m-d\TH:i'),
+                        'is_active' => $ticket->is_active,
+                    ])
+                    ->all(),
+                'promotions' => $event->ticketPromotions()
+                    ->orderBy('id')
+                    ->get()
+                    ->map(fn (TicketPromotion $promotion): array => [
+                        'id' => $promotion->id,
+                        'code' => $promotion->code,
+                        'discount_type' => $promotion->discount_type,
+                        'discount_value' => $promotion->discount_type === 'fixed'
+                            ? $this->centsToDecimal($promotion->discount_value)
+                            : (string) $promotion->discount_value,
+                        'usage_limit' => $promotion->usage_limit,
+                        'starts_at' => $promotion->starts_at?->copy()
+                            ->setTimezone($event->timezone)
+                            ->format('Y-m-d\TH:i'),
+                        'ends_at' => $promotion->ends_at?->copy()
+                            ->setTimezone($event->timezone)
+                            ->format('Y-m-d\TH:i'),
+                        'is_active' => $promotion->is_active,
+                    ])
+                    ->all(),
+                'orders' => $orders,
+                'orderCounts' => $event->ticketOrders()
+                    ->selectRaw('status, count(*) as aggregate')
+                    ->groupBy('status')
+                    ->pluck('aggregate', 'status'),
             ],
-            'availabilityBookings' => $availability->bookingsForOrganization(
-                (int) $event->organization_id,
-                $event->id,
-            ),
-            'ticketTypes' => $event->ticketTypes()
-                ->withCount([
-                    'orders as reserved_count' => fn (Builder $query) => $query
-                        ->whereIn('status', ['pending_payment', 'paid']),
-                    'orders',
-                ])
-                ->orderBy('id')
-                ->get()
-                ->map(fn (TicketType $ticket): array => [
-                    'id' => $ticket->id,
-                    'name' => $ticket->name,
-                    'category' => $ticket->category,
-                    'description' => $ticket->description,
-                    'price' => $this->centsToDecimal($ticket->price_cents),
-                    'price_cents' => $ticket->price_cents,
-                    'quantity_limit' => $ticket->quantity_limit,
-                    'reserved_count' => $ticket->reserved_count,
-                    'orders_count' => $ticket->orders_count,
-                    'sales_starts_at' => $ticket->sales_starts_at?->copy()
-                        ->setTimezone($event->timezone)
-                        ->format('Y-m-d\TH:i'),
-                    'sales_ends_at' => $ticket->sales_ends_at?->copy()
-                        ->setTimezone($event->timezone)
-                        ->format('Y-m-d\TH:i'),
-                    'is_active' => $ticket->is_active,
-                ])
-                ->all(),
-            'promotions' => $event->ticketPromotions()
-                ->orderBy('id')
-                ->get()
-                ->map(fn (TicketPromotion $promotion): array => [
-                    'id' => $promotion->id,
-                    'code' => $promotion->code,
-                    'discount_type' => $promotion->discount_type,
-                    'discount_value' => $promotion->discount_type === 'fixed'
-                        ? $this->centsToDecimal($promotion->discount_value)
-                        : (string) $promotion->discount_value,
-                    'usage_limit' => $promotion->usage_limit,
-                    'starts_at' => $promotion->starts_at?->copy()
-                        ->setTimezone($event->timezone)
-                        ->format('Y-m-d\TH:i'),
-                    'ends_at' => $promotion->ends_at?->copy()
-                        ->setTimezone($event->timezone)
-                        ->format('Y-m-d\TH:i'),
-                    'is_active' => $promotion->is_active,
-                ])
-                ->all(),
-            'orders' => $orders,
-            'orderCounts' => $event->ticketOrders()
-                ->selectRaw('status, count(*) as aggregate')
-                ->groupBy('status')
-                ->pluck('aggregate', 'status'),
-        ]);
+        );
     }
 
     public function update(
@@ -297,6 +320,15 @@ class TicketingController extends Controller
 
                 if (array_key_exists('payment_instructions', $data)) {
                     $eventPayload['payment_instructions'] = $data['payment_instructions'];
+                }
+
+                foreach ([
+                    'gcash_payment_instructions',
+                    'maya_payment_instructions',
+                ] as $attribute) {
+                    if (array_key_exists($attribute, $data)) {
+                        $eventPayload[$attribute] = $data[$attribute];
+                    }
                 }
 
                 foreach ([

@@ -60,7 +60,8 @@ class RegistrationController extends Controller
             throw $exception;
         }
 
-        return redirect()->route('registrations.show', [
+        return redirect()->route('events.show', [
+            'event' => $event->slug,
             'registration' => $result['registration']->id,
             'token' => $result['token'],
         ])->with('success', 'Your registration has been received.');
@@ -123,7 +124,9 @@ class RegistrationController extends Controller
                     'status' => $ticketOrder->status,
                     'payment_method' => $ticketOrder->payment?->method,
                     'payment_status' => $ticketOrder->payment?->status,
-                    'payment_instructions' => $registration->event->payment_instructions,
+                    'payment_instructions' => $ticketOrder->payment?->method === 'maya'
+                        ? ($registration->event->maya_payment_instructions ?? $registration->event->payment_instructions)
+                        : ($registration->event->gcash_payment_instructions ?? $registration->event->payment_instructions),
                     'payment_qr_url' => ($ticketOrder->payment?->method === 'maya'
                         ? $registration->event->maya_qr_path
                         : $registration->event->gcash_qr_path) === null

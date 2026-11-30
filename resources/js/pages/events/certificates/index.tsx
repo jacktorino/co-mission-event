@@ -5,6 +5,7 @@ import {
     update as updateCertificateDesign,
 } from "@/actions/App/Http/Controllers/EventCertificateController";
 import { Button } from "@/components/ui/button";
+import { FileDropzone } from "@/components/file-dropzone";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -347,21 +348,21 @@ export default function EventCertificates({
                                 <Label htmlFor="certificate-background">
                                     Background design
                                 </Label>
-                                <input
+                                <FileDropzone
                                     id="certificate-background"
-                                    type="file"
                                     accept="image/png,image/jpeg,image/webp"
-                                    onChange={(change) => {
+                                    fileName={form.data.background_image?.name}
+                                    onFileChange={(file) => {
                                         form.setData(
                                             "background_image",
-                                            change.target.files?.[0] ?? null,
+                                            file,
                                         );
                                         form.setData(
                                             "remove_background_image",
                                             false,
                                         );
                                     }}
-                                    className="w-full rounded-md border bg-background px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1"
+                                    description="PNG, JPG, or WebP certificate background"
                                 />
                                 <p className="text-xs text-muted-foreground">
                                     Upload a landscape PNG, JPG, or WebP image
@@ -405,21 +406,21 @@ export default function EventCertificates({
                                 <Label htmlFor="certificate-signature">
                                     Electronic signature image
                                 </Label>
-                                <input
+                                <FileDropzone
                                     id="certificate-signature"
-                                    type="file"
                                     accept="image/png,image/webp"
-                                    onChange={(change) => {
+                                    fileName={form.data.signature_image?.name}
+                                    onFileChange={(file) => {
                                         form.setData(
                                             "signature_image",
-                                            change.target.files?.[0] ?? null,
+                                            file,
                                         );
                                         form.setData(
                                             "remove_signature_image",
                                             false,
                                         );
                                     }}
-                                    className="w-full rounded-md border bg-background px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1"
+                                    description="PNG or WebP signature image"
                                 />
                                 <p className="text-xs text-muted-foreground">
                                     Transparent PNG or WebP works best, up to 2

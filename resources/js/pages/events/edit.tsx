@@ -664,17 +664,17 @@ export default function EditEvent({
                                 )}
                             </DropdownMenuContent>
                         </DropdownMenu>
-                        <Input
+                        <input
                             ref={bannerInputRef}
                             id="banner"
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
+                            disabled={isPreparingBanner}
                             className="sr-only"
-                            aria-label="Choose banner image"
-                            onChange={(change) => {
+                            onChange={(inputEvent) => {
                                 const selectedFile =
-                                    change.target.files?.[0] ?? null;
-                                change.target.value = '';
+                                    inputEvent.currentTarget.files?.[0] ?? null;
+                                inputEvent.currentTarget.value = '';
                                 void selectBanner(selectedFile);
                             }}
                         />

@@ -9,6 +9,7 @@ import {
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { FileDropzone } from '@/components/file-dropzone';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -300,16 +301,12 @@ function VenueForm({ venue }: { venue?: Venue }) {
             </div>
             <div className="grid gap-2">
                 <Label htmlFor={`${idPrefix}-map-image`}>Map image</Label>
-                <Input
+                <FileDropzone
                     id={`${idPrefix}-map-image`}
-                    type="file"
                     accept="image/jpeg,image/png,image/webp"
-                    onChange={(event) =>
-                        form.setData(
-                            'map_image',
-                            event.target.files?.[0] ?? null,
-                        )
-                    }
+                    fileName={form.data.map_image?.name}
+                    onFileChange={(file) => form.setData('map_image', file)}
+                    description="Upload a JPG, PNG, or WebP map image"
                 />
                 <InputError message={form.errors.map_image} />
                 {venue?.map_image_url && (

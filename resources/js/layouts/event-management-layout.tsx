@@ -23,7 +23,8 @@ const pageTitles: Record<string, string> = {
     'events/plan': 'Event Plan',
     'events/registrations': 'Registrations',
     'events/schedule': 'Schedule',
-    'events/tickets/index': 'Tickets & payments',
+    'events/tickets/create': 'Create a Ticket',
+    'events/payments/index': 'Verify Payments',
 };
 
 export default function EventManagementLayout({
@@ -39,9 +40,9 @@ export default function EventManagementLayout({
         'Event management';
 
     return (
-        <div className="flex min-h-full w-full min-w-0 flex-col lg:h-full lg:min-h-0 lg:flex-row lg:overflow-hidden">
+        <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col lg:flex-row lg:overflow-hidden">
             <EventManagementSidebar event={eventNavigation} />
-            <div className="min-w-0 flex-1 lg:flex lg:min-h-0 lg:flex-col">
+            <div className="min-h-0 min-w-0 flex-1 lg:flex lg:flex-col">
                 <div className="border-b px-4 py-4 sm:px-6 lg:px-10">
                     <Breadcrumbs
                         breadcrumbs={[

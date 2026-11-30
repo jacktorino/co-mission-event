@@ -1,12 +1,30 @@
 import { useState } from 'react';
-import { Form, Head } from '@inertiajs/react';
-import { CalendarDays, MapPin, UsersRound } from 'lucide-react';
+import { Form, Head, Link } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    CalendarDays,
+    CheckCircle2,
+    Download,
+    Mail,
+    MapPin,
+    UsersRound,
+} from 'lucide-react';
 import { store as registerForEvent } from '@/actions/App/Http/Controllers/RegistrationController';
 import { EventCountdown } from '@/components/event-countdown';
 import { EventBannerPlaceholder } from '@/components/event-banner-placeholder';
+import { FileDropzone } from '@/components/file-dropzone';
 import { GoogleLocationMap } from '@/components/google-location-picker';
 import type { RegistrationQuestion } from '@/components/registration-question-builder';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -33,6 +51,7 @@ type PublicEvent = {
     slug: string;
     title: string;
     organization_name: string | null;
+    organizer_email: string | null;
     description: string | null;
     venue: string | null;
     location_latitude: number | null;
@@ -79,12 +98,128 @@ type PublicEvent = {
         sales_ends_at: string | null;
         is_available: boolean;
     }>;
-    payment_instructions: string | null;
+    payment_instructions: { gcash: string | null; maya: string | null };
     payment_qr_urls: { gcash: string | null; maya: string | null };
     event_type: string | null;
     category: string | null;
     banner_url: string | null;
 };
+
+type SubmittedRegistration = {
+    id: number;
+    name: string;
+    status: string;
+    registered_at: string | null;
+    qr_code_url: string;
+    ticket_order: {
+        ticket_name: string;
+        order_number: string;
+        total_cents: number;
+        currency: string;
+        status: string;
+        payment_method: string | null;
+        payment_status: string | null;
+    } | null;
+};
+
+function RegistrationConfirmation({
+    registration,
+    onRegisterAnother,
+}: {
+    registration: SubmittedRegistration;
+    onRegisterAnother: () => void;
+}) {
+    const ticketOrder = registration.ticket_order;
+
+    return (
+        <div className="grid gap-4 sm:grid-cols-2">
+            <section className="rounded-lg border bg-background p-5 sm:col-span-2">
+                <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                        <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-emerald-600" />
+                        <div>
+                            <h3 className="font-semibold">Registration received</h3>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Thanks, {registration.name}. Your registration is now{' '}
+                                <span className="font-medium capitalize text-foreground">
+                                    {registration.status.replaceAll('_', ' ')}
+                                </span>
+                                .
+                            </p>
+                        </div>
+                    </div>
+                    <Button type="button" variant="outline" onClick={onRegisterAnother}>
+                        Register a new one
+                    </Button>
+                </div>
+            </section>
+
+            <section className="flex flex-col items-center justify-center rounded-lg border bg-background p-5 text-center">
+                <img
+                    src={registration.qr_code_url}
+                    alt="Your registration check-in QR code"
+                    className="size-48 rounded-lg border bg-white p-2"
+                />
+                <p className="mt-3 text-sm font-medium">Digital ticket</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                    Keep this QR code for event check-in.
+                </p>
+                <Button asChild variant="outline" size="sm" className="mt-4">
+                    <a
+                        href={registration.qr_code_url}
+                        download={`registration-${registration.id}-ticket.svg`}
+                    >
+                        <Download />
+                        Download QR code
+                    </a>
+                </Button>
+            </section>
+
+            <section className="space-y-4 rounded-lg border bg-background p-5">
+                <div className="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 className="font-semibold">Ticket order</h3>
+                        <p className="text-sm text-muted-foreground">
+                            {ticketOrder?.order_number ?? 'Registration'}
+                        </p>
+                    </div>
+                    {ticketOrder && (
+                        <span className="rounded-full border px-3 py-1 text-xs capitalize">
+                            {ticketOrder.status.replaceAll('_', ' ')}
+                        </span>
+                    )}
+                </div>
+                {ticketOrder ? (
+                    <dl className="grid gap-3 text-sm">
+                        <div>
+                            <dt className="text-muted-foreground">Ticket</dt>
+                            <dd className="font-medium">{ticketOrder.ticket_name}</dd>
+                        </div>
+                        <div>
+                            <dt className="text-muted-foreground">Total</dt>
+                            <dd className="font-medium">
+                                {formatPrice(ticketOrder.total_cents)}
+                            </dd>
+                        </div>
+                        {ticketOrder.payment_method && (
+                            <div>
+                                <dt className="text-muted-foreground">Payment</dt>
+                                <dd className="capitalize">
+                                    {ticketOrder.payment_method} · {ticketOrder.payment_status}
+                                </dd>
+                            </div>
+                        )}
+                    </dl>
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        Your free registration has been recorded.
+                    </p>
+                )}
+            </section>
+
+        </div>
+    );
+}
 
 function formatPrice(priceCents: number): string {
     return new Intl.NumberFormat('en-PH', {
@@ -151,7 +286,13 @@ function sessionsOverlap(
     );
 }
 
-export default function PublicEvent({ event }: { event: PublicEvent }) {
+export default function PublicEvent({
+    event,
+    submittedRegistration,
+}: {
+    event: PublicEvent;
+    submittedRegistration: SubmittedRegistration | null;
+}) {
     const firstAvailableTicket = event.ticket_types.find(
         (ticket) => ticket.is_available,
     );
@@ -161,6 +302,11 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
     const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
     const [selectedSessionIds, setSelectedSessionIds] = useState<number[]>([]);
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
+    const [showSubmittedRegistration, setShowSubmittedRegistration] = useState(
+        submittedRegistration !== null,
+    );
+    const [isRegisterAgainDialogOpen, setIsRegisterAgainDialogOpen] =
+        useState(false);
     const [sessionSelectionError, setSessionSelectionError] = useState<
         string | null
     >(null);
@@ -210,7 +356,17 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
     return (
         <>
             <Head title={event.title} />
-            <main className="mx-auto min-h-screen w-full max-w-screen-2xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
+            <main className="min-h-screen w-full bg-gradient-to-br from-primary via-sidebar-primary to-[#160b35] px-4 py-5 sm:px-6 sm:py-6">
+                <div className="mx-auto w-full max-w-screen-2xl space-y-5">
+                <nav aria-label="Public page navigation">
+                    <Link
+                        href="/"
+                        className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium text-white backdrop-blur-sm transition hover:bg-white/20"
+                    >
+                        <ArrowLeft className="size-4" />
+                        Back to Co-Mission
+                    </Link>
+                </nav>
                 <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/15 via-background to-chart-2/10 shadow-sm">
                     {event.banner_url ? (
                         <img
@@ -298,7 +454,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                             event.ends_at,
                                             event.timezone,
                                         )}
-                                        <span className="ml-1 text-muted-foreground">
+                                            <span className="ml-1 text-muted-foreground">
                                             {event.timezone}
                                         </span>
                                     </dd>
@@ -342,7 +498,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                     event.location_longitude !== null && (
                         <section
                             aria-label="Event location map"
-                            className="mt-4 rounded-xl border p-4"
+                        className="mt-4 rounded-xl border bg-card p-4"
                         >
                             <h2 className="mb-3 text-xl font-semibold">
                                 Event location
@@ -359,7 +515,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                     {event.venues.length > 0 && (
                         <section
                             aria-label="Event locations"
-                            className="order-4 space-y-4 rounded-xl border p-4 lg:col-span-2"
+                            className="order-4 space-y-4 rounded-xl border bg-card p-4 lg:col-span-2"
                         >
                             <h2 className="text-xl font-semibold">
                                 Event locations
@@ -368,7 +524,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                 {event.venues.map((venue) => (
                                     <article
                                         key={venue.id}
-                                        className="space-y-2 rounded-lg bg-muted/40 p-4"
+                                        className="space-y-2 rounded-xl border border-primary/10 bg-primary/[0.04] p-4"
                                     >
                                         <h3 className="font-medium">
                                             {venue.name}
@@ -422,7 +578,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                     {event.sessions.length > 0 && (
                         <section
                             aria-label="Event agenda"
-                            className="order-5 space-y-4 rounded-xl border p-4 lg:col-span-2"
+                            className="order-5 space-y-4 rounded-xl border bg-card p-4 lg:col-span-2"
                         >
                             <div>
                                 <h2 className="text-xl font-semibold">
@@ -442,7 +598,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                             {sessions.map((session) => (
                                                 <article
                                                     key={session.id}
-                                                    className="space-y-2 rounded-lg bg-muted/40 p-4"
+                                                    className="space-y-2 rounded-xl border border-primary/10 bg-primary/[0.04] p-4"
                                                 >
                                                     <div className="flex flex-wrap items-start justify-between gap-2">
                                                         <div>
@@ -506,7 +662,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                                 ) => (
                                                                     <li
                                                                         key={`${speaker.id ?? speaker.name}-${index}`}
-                                                                        className="flex items-start gap-3 rounded-lg bg-muted/40 p-3"
+                                                                        className="flex items-start gap-3 rounded-lg border border-primary/10 bg-primary/[0.04] p-3"
                                                                     >
                                                                         {speaker.photo_url && (
                                                                             <img
@@ -567,29 +723,40 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
 
                     <section
                         aria-label="Event registration"
-                        className="order-3 space-y-4 rounded-xl border border-emerald-200 bg-gradient-to-br from-card via-card to-emerald-50/70 p-4 shadow-md sm:p-5 lg:col-span-2 dark:border-emerald-950 dark:to-emerald-950/30"
+                        className="order-3 space-y-4 rounded-xl border bg-card p-4 sm:p-5"
                     >
-                        <div>
-                            <h2 className="text-xl font-semibold tracking-tight">
-                                Register for this event
-                            </h2>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {event.ticket_types.length > 0
-                                    ? `${event.ticket_types.length} ticket option${event.ticket_types.length === 1 ? '' : 's'} available. One ticket per registration.`
-                                    : event.capacity === null
-                                      ? 'Registration is free and open to everyone.'
-                                      : `${event.registration_count} of ${event.capacity} places are reserved.`}
-                            </p>
-                            {event.capacity !== null &&
-                                event.registration_count >= event.capacity && (
-                                    <p className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">
-                                        This event is full. You can still join
-                                        the waitlist.
-                                    </p>
-                                )}
-                        </div>
+                        {!showSubmittedRegistration && (
+                            <div className="flex items-center justify-between gap-6">
+                            <div className="min-w-0">
+                                <h2 className="text-xl font-semibold tracking-tight">
+                                    Register for this event
+                                </h2>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    {event.ticket_types.length > 0
+                                        ? `${event.ticket_types.length} ticket option${event.ticket_types.length === 1 ? '' : 's'} available. One ticket per registration.`
+                                        : event.capacity === null
+                                          ? 'Registration is free and open to everyone.'
+                                          : `${event.registration_count} of ${event.capacity} places are reserved.`}
+                                </p>
+                                {event.capacity !== null &&
+                                    event.registration_count >= event.capacity && (
+                                        <p className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">
+                                            This event is full. You can still join
+                                            the waitlist.
+                                        </p>
+                                    )}
+                            </div>
+                            </div>
+                        )}
 
-                        {event.registration_open ? (
+                        {submittedRegistration && showSubmittedRegistration ? (
+                            <RegistrationConfirmation
+                                registration={submittedRegistration}
+                                onRegisterAnother={() =>
+                                    setIsRegisterAgainDialogOpen(true)
+                                }
+                            />
+                        ) : event.registration_open ? (
                             <Form
                                 action={registerForEvent.url({
                                     event: { slug: event.slug },
@@ -665,7 +832,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
 
                                         {selectedTicket !== undefined &&
                                             selectedTicket.price_cents > 0 && (
-                                                <div className="grid gap-3 rounded-lg border border-emerald-200 bg-gradient-to-br from-emerald-50/80 via-card to-teal-50/60 p-4 shadow-sm sm:col-span-2 dark:border-emerald-900 dark:from-emerald-950/30 dark:via-card dark:to-teal-950/20">
+                                                <div className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:col-span-2">
                                                     <div>
                                                         <h3 className="font-semibold">
                                                             Pay before
@@ -686,13 +853,6 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                             is confirmed.
                                                         </p>
                                                     </div>
-                                                    {event.payment_instructions && (
-                                                        <p className="text-sm whitespace-pre-line">
-                                                            {
-                                                                event.payment_instructions
-                                                            }
-                                                        </p>
-                                                    )}
                                                 </div>
                                             )}
 
@@ -972,7 +1132,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
 
                                         {selectedTicket !== undefined &&
                                             selectedTicket.price_cents > 0 && (
-                                                <div className="grid gap-4 rounded-lg border border-teal-200 bg-gradient-to-br from-emerald-50/70 via-card to-cyan-50/60 p-4 shadow-sm sm:col-span-2 dark:border-teal-900 dark:from-emerald-950/20 dark:via-card dark:to-cyan-950/20">
+                                                <div className="grid gap-5 rounded-2xl border bg-card p-4 sm:col-span-2">
                                                     <div className="grid gap-2">
                                                         <Label htmlFor="payment-method">
                                                             Payment method
@@ -1011,47 +1171,46 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                         )}
                                                     </div>
                                                     {selectedPaymentMethod && (
-                                                        <div className="grid gap-2 sm:col-span-2">
-                                                            <h4 className="font-medium text-emerald-950 dark:text-emerald-100">
-                                                                {selectedPaymentMethod ===
-                                                                'gcash'
-                                                                    ? 'GCash'
-                                                                    : 'PayMaya'}{' '}
-                                                                QR code
-                                                            </h4>
-                                                            {event
-                                                                .payment_qr_urls[
-                                                                selectedPaymentMethod as
-                                                                    | 'gcash'
-                                                                    | 'maya'
-                                                            ] ? (
-                                                                <img
-                                                                    src={
-                                                                        event
-                                                                            .payment_qr_urls[
-                                                                            selectedPaymentMethod as
-                                                                                | 'gcash'
-                                                                                | 'maya'
-                                                                        ]!
-                                                                    }
-                                                                    alt={`${selectedPaymentMethod === 'gcash' ? 'GCash' : 'PayMaya'} payment QR code`}
-                                                                    className="max-h-64 w-fit rounded-xl border border-emerald-100 bg-white p-3 shadow-md ring-4 ring-emerald-100/70 dark:ring-emerald-950/60"
+                                                        <div className="grid gap-6 sm:col-span-2 lg:grid-cols-2 lg:items-start">
+                                                            <div className="grid gap-2">
+                                                                <h4 className="font-medium text-primary">
+                                                                    {selectedPaymentMethod === 'gcash' ? 'GCash' : 'PayMaya'} QR code
+                                                                </h4>
+                                                                {event.payment_instructions[selectedPaymentMethod as 'gcash' | 'maya'] && (
+                                                                    <p className="text-sm whitespace-pre-line text-muted-foreground">
+                                                                        {event.payment_instructions[selectedPaymentMethod as 'gcash' | 'maya']}
+                                                                    </p>
+                                                                )}
+                                                                <div className="flex min-h-48 items-center justify-center rounded-xl border bg-background p-4">
+                                                                    {event.payment_qr_urls[selectedPaymentMethod as 'gcash' | 'maya'] ? (
+                                                                        <img
+                                                                            src={event.payment_qr_urls[selectedPaymentMethod as 'gcash' | 'maya']!}
+                                                                            alt={`${selectedPaymentMethod === 'gcash' ? 'GCash' : 'PayMaya'} payment QR code`}
+                                                                            className="max-h-56 max-w-full rounded-lg object-contain"
+                                                                        />
+                                                                    ) : (
+                                                                        <p className="max-w-xs text-center text-sm text-muted-foreground">
+                                                                             The organizer has not added a QR code for this payment method. Follow the payment instructions shown here.
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                            <div className="grid gap-2">
+                                                                <Label htmlFor="payment-proof">
+                                                                    Payment proof (image or PDF, up to 5 MB)
+                                                                </Label>
+                                                                <FileDropzone
+                                                                    id="payment-proof"
+                                                                    name="payment_proof"
+                                                                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                                                                    description="JPG, PNG, WebP, or PDF up to 5 MB"
                                                                 />
-                                                            ) : (
-                                                                <p className="text-sm text-muted-foreground">
-                                                                    The
-                                                                    organizer
-                                                                    has not
-                                                                    added a QR
-                                                                    code for
-                                                                    this payment
-                                                                    method.
-                                                                    Follow the
-                                                                    payment
-                                                                    instructions
-                                                                    above.
-                                                                </p>
-                                                            )}
+                                                                {errors.payment_proof && (
+                                                                    <p className="text-sm text-destructive">
+                                                                        {errors.payment_proof}
+                                                                    </p>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     )}
                                                     <div className="grid gap-2">
@@ -1068,26 +1227,6 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                             <p className="text-sm text-destructive">
                                                                 {
                                                                     errors.reference_number
-                                                                }
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                    <div className="grid gap-2">
-                                                        <Label htmlFor="payment-proof">
-                                                            Payment proof (image
-                                                            or PDF, up to 5 MB)
-                                                        </Label>
-                                                        <Input
-                                                            id="payment-proof"
-                                                            name="payment_proof"
-                                                            type="file"
-                                                            accept="image/jpeg,image/png,image/webp,application/pdf"
-                                                            required
-                                                        />
-                                                        {errors.payment_proof && (
-                                                            <p className="text-sm text-destructive">
-                                                                {
-                                                                    errors.payment_proof
                                                                 }
                                                             </p>
                                                         )}
@@ -1147,7 +1286,7 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                         <Button
                                             type="submit"
                                             disabled={processing}
-                                            className="sm:col-span-2 sm:justify-self-start"
+                                            className="w-full sm:col-span-2"
                                         >
                                             {processing
                                                 ? 'Submitting…'
@@ -1160,12 +1299,12 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                                                           undefined &&
                                                       selectedTicket.price_cents >
                                                           0
-                                                    ? 'Submit payment & register'
+                                                    ? 'Register now'
                                                     : event.capacity !== null &&
                                                         event.registration_count >=
                                                             event.capacity
                                                       ? 'Join waitlist'
-                                                      : 'Register'}
+                                                      : 'Register now'}
                                         </Button>
                                     </>
                                 )}
@@ -1178,7 +1317,73 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
                         )}
                     </section>
 
+                    <aside
+                        aria-label="Registration illustration"
+                        className="order-3 hidden min-h-[28rem] flex-col items-center justify-center gap-8 rounded-xl border border-white/20 bg-white/10 p-8 lg:flex"
+                    >
+                        <svg
+                            viewBox="0 0 220 170"
+                            role="img"
+                            aria-label="Registration checklist illustration"
+                            className="h-auto w-full max-w-[30rem] text-violet-200"
+                        >
+                            <rect x="44" y="18" width="116" height="138" rx="16" fill="currentColor" opacity="0.18" />
+                            <rect x="57" y="31" width="116" height="138" rx="16" fill="white" stroke="currentColor" strokeWidth="3" />
+                            <path d="M91 31v-7c0-7 5-12 12-12h24c7 0 12 5 12 12v7" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" />
+                            <path d="M78 69h64M78 95h30M78 121h25" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" opacity="0.35" />
+                            <circle cx="139" cy="95" r="17" fill="currentColor" opacity="0.15" />
+                            <path d="m130 95 6 6 12-14" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+                            <circle cx="176" cy="49" r="22" fill="#f97316" />
+                            <path d="m166 49 7 7 13-16" fill="none" stroke="white" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <div className="w-full max-w-sm border-t border-white/20 pt-5 text-center text-white">
+                            <p className="font-semibold">Need help registering?</p>
+                            <p className="mt-1 text-sm text-white/70">
+                                Contact the event organizer for questions about tickets or attendance.
+                            </p>
+                            {event.organizer_email && (
+                                <a
+                                    href={`mailto:${event.organizer_email}`}
+                                    className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-primary transition hover:bg-white/90"
+                                >
+                                    <Mail className="size-4" />
+                                    Contact organizer
+                                </a>
+                            )}
+                        </div>
+                    </aside>
+
                 </article>
+                </div>
+                <Dialog
+                    open={isRegisterAgainDialogOpen}
+                    onOpenChange={setIsRegisterAgainDialogOpen}
+                >
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Register another attendee?</DialogTitle>
+                            <DialogDescription>
+                                Take a screenshot or download your current QR code first. Registering a new attendee will replace this confirmation view on the page.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">
+                                    Keep this registration
+                                </Button>
+                            </DialogClose>
+                            <Button
+                                type="button"
+                                onClick={() => {
+                                    setShowSubmittedRegistration(false);
+                                    setIsRegisterAgainDialogOpen(false);
+                                }}
+                            >
+                                Continue to registration
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             </main>
         </>
     );

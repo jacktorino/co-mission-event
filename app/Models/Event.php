@@ -38,6 +38,8 @@ use Illuminate\Support\Carbon;
  * @property bool $registration_requires_approval
  * @property array<int, array<string, mixed>>|null $registration_questions
  * @property string|null $payment_instructions
+ * @property string|null $gcash_payment_instructions
+ * @property string|null $maya_payment_instructions
  * @property string|null $payment_qr_path
  * @property string|null $gcash_qr_path
  * @property string|null $maya_qr_path
@@ -74,6 +76,8 @@ use Illuminate\Support\Carbon;
     'registration_requires_approval',
     'registration_questions',
     'payment_instructions',
+    'gcash_payment_instructions',
+    'maya_payment_instructions',
     'payment_qr_path',
     'gcash_qr_path',
     'maya_qr_path',

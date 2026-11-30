@@ -1,6 +1,7 @@
 import { Form, Head } from '@inertiajs/react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
+import GoogleIcon from '@/components/google-icon';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { login } from '@/routes';
 import { store } from '@/routes/register';
+import auth from '@/routes/auth';
 
 type Props = {
     passwordRules: string;
@@ -100,6 +102,25 @@ export default function Register({ passwordRules }: Props) {
                                 Create account
                             </Button>
                         </div>
+
+                        <div className="relative py-1">
+                            <div className="absolute inset-0 flex items-center">
+                                <span className="w-full border-t" />
+                            </div>
+                            <div className="relative flex justify-center text-xs uppercase">
+                                <span className="bg-background px-2 text-muted-foreground">
+                                    Or continue with
+                                </span>
+                            </div>
+                        </div>
+
+                        <a
+                            href={auth.google.redirect.url()}
+                            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border bg-background px-4 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"
+                        >
+                            <GoogleIcon className="size-4" />
+                            Continue with Google
+                        </a>
 
                         <div className="text-center text-sm text-muted-foreground">
                             Already have an account?{' '}

@@ -3,6 +3,7 @@ import OrganizationSpeakerController from '@/actions/App/Http/Controllers/Organi
 import { OrganizationShell } from '@/components/organization-shell';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -105,11 +106,11 @@ export default function OrganizationSpeakers({
                                     <Label htmlFor="speaker-photo">
                                         Profile photograph
                                     </Label>
-                                    <Input
+                                    <FileDropzone
                                         id="speaker-photo"
                                         name="photo"
-                                        type="file"
                                         accept="image/jpeg,image/png,image/webp"
+                                        description="JPG, PNG, or WebP profile photo"
                                     />
                                     <InputError message={errors.photo} />
                                 </div>
@@ -248,11 +249,11 @@ export default function OrganizationSpeakers({
                                                         Replace profile
                                                         photograph
                                                     </Label>
-                                                    <Input
+                                                    <FileDropzone
                                                         id={`speaker-${speaker.id}-photo`}
                                                         name="photo"
-                                                        type="file"
                                                         accept="image/jpeg,image/png,image/webp"
+                                                        description="JPG, PNG, or WebP profile photo"
                                                     />
                                                     <InputError
                                                         message={errors.photo}

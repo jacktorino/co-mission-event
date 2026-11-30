@@ -8,6 +8,7 @@ import {
 } from '@/actions/App/Http/Controllers/EventAttendeeController';
 import { index as registrationsIndex } from '@/actions/App/Http/Controllers/EventRegistrationController';
 import { index as certificatesIndex } from '@/actions/App/Http/Controllers/EventCertificateController';
+import { FileDropzone } from '@/components/file-dropzone';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -178,16 +179,14 @@ export default function EventAttendees({
                         className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
                     >
                         <div className="grid gap-2">
-                            <Input
-                                type="file"
+                            <FileDropzone
+                                id="attendee-import-file"
                                 accept=".csv,text/csv"
-                                onChange={(submission) =>
-                                    importForm.setData(
-                                        'file',
-                                        submission.target.files?.[0] ?? null,
-                                    )
+                                fileName={importForm.data.file?.name}
+                                onFileChange={(file) =>
+                                    importForm.setData('file', file)
                                 }
-                                aria-label="CSV file"
+                                description="CSV file up to 5 MB"
                             />
                             <p className="text-xs text-muted-foreground">
                                 Include <code>name</code> and <code>email</code>{' '}

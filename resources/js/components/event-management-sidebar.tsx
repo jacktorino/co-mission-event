@@ -5,6 +5,7 @@ import {
     Blocks,
     CalendarDays,
     CreditCard,
+    Ticket,
     ListChecks,
     UsersRound,
     ClipboardList,
@@ -17,6 +18,7 @@ import { index as eventModulesIndex } from '@/actions/App/Http/Controllers/Event
 import EventPlanController from '@/actions/App/Http/Controllers/EventPlanController';
 import { edit as editSchedule } from '@/actions/App/Http/Controllers/EventScheduleController';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
+import { index as paymentsIndex } from '@/routes/events/tickets/payments';
 import { index as checkinIndex } from '@/routes/events/attendees/check-in';
 import { index as certificatesIndex } from '@/actions/App/Http/Controllers/EventCertificateController';
 import { Button } from '@/components/ui/button';
@@ -43,11 +45,21 @@ export default function EventManagementSidebar({
 
     function isActive(href: string): boolean {
         const checkinPath = checkinIndex.url(event.id);
+        const ticketsPath = ticketsIndex.url(event.id);
+        const paymentsPath = paymentsIndex.url(event.id);
 
         if (
             href === attendeesIndex.url(event.id) &&
             (currentPath === checkinPath ||
                 currentPath.startsWith(`${checkinPath}/`))
+        ) {
+            return false;
+        }
+
+        if (
+            href === ticketsPath &&
+            (currentPath === paymentsPath ||
+                currentPath.startsWith(`${paymentsPath}/`))
         ) {
             return false;
         }
@@ -80,8 +92,14 @@ export default function EventManagementSidebar({
             visible: event.can_manage_schedule,
         },
         {
-            title: 'Tickets & payments',
+            title: 'Create a Ticket',
             href: ticketsIndex.url(event.id),
+            icon: <Ticket className="size-4" />,
+            visible: event.can_manage_tickets,
+        },
+        {
+            title: 'Verify Payments',
+            href: paymentsIndex.url(event.id),
             icon: <CreditCard className="size-4" />,
             visible: event.can_manage_tickets,
         },
