@@ -249,7 +249,7 @@ class DashboardController extends Controller
                 'category_color' => $selectedEvent->type?->category?->color,
                 'banner_url' => $selectedEvent->banner_path
                     ? Storage::disk('public')->url($selectedEvent->banner_path)
-                    : null,
+                    : $selectedEvent->type?->category?->image,
                 'public_url' => $publicShareDetails['public_url'],
                 'public_qr_code_url' => $publicShareDetails['public_qr_code_url'],
             ];

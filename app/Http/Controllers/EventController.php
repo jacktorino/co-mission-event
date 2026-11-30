@@ -143,7 +143,7 @@ class EventController extends Controller
         $event->load(['type.category', 'venues']);
         $publicShareDetails = $this->eventPublicShareDetails($event);
         $eventStaff = $event->users()
-            ->select('users.id', 'users.name', 'users.email', 'event_user.role as assigned_role')
+            ->select('users.id', 'users.name', 'users.email', 'event_user.role as assigned_role', 'event_user.permissions')
             ->get()
             ->map(function (User $user): array {
                 $permissions = $user->pivot->permissions;
@@ -195,7 +195,7 @@ class EventController extends Controller
                 'event_type' => $event->custom_type ?? $event->type?->name,
                 'banner_url' => $event->banner_path
                     ? Storage::disk('public')->url($event->banner_path)
-                    : null,
+                    : $event->type?->category?->image,
             ],
             'availabilityBookings' => $availability->bookingsForOrganization(
                 (int) $event->organization_id,
@@ -635,7 +635,7 @@ class EventController extends Controller
                 'category' => $event->type?->category?->name,
                 'banner_url' => $event->banner_path
                     ? Storage::disk('public')->url($event->banner_path)
-                    : null,
+                    : $event->type?->category?->image,
             ],
         ]);
     }

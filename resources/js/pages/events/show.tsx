@@ -3,6 +3,7 @@ import { Form, Head } from '@inertiajs/react';
 import { CalendarDays, MapPin, UsersRound } from 'lucide-react';
 import { store as registerForEvent } from '@/actions/App/Http/Controllers/RegistrationController';
 import { EventCountdown } from '@/components/event-countdown';
+import { EventBannerPlaceholder } from '@/components/event-banner-placeholder';
 import { GoogleLocationMap } from '@/components/google-location-picker';
 import type { RegistrationQuestion } from '@/components/registration-question-builder';
 import { Button } from '@/components/ui/button';
@@ -211,13 +212,15 @@ export default function PublicEvent({ event }: { event: PublicEvent }) {
             <Head title={event.title} />
             <main className="mx-auto min-h-screen w-full max-w-screen-2xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
                 <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/15 via-background to-chart-2/10 shadow-sm">
-                    {event.banner_url && (
+                    {event.banner_url ? (
                         <img
                             src={event.banner_url}
                             alt=""
                             aria-hidden="true"
                             className="absolute inset-0 size-full object-cover opacity-25"
                         />
+                    ) : (
+                        <EventBannerPlaceholder />
                     )}
                     <div
                         aria-hidden="true"

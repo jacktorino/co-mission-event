@@ -108,6 +108,9 @@ class OrganizationStaffController extends Controller
             'event_role' => $event
                 ? $request->validated('event_role', 'staff')
                 : null,
+            'event_permissions' => $event
+                ? array_values(array_unique($request->validated('event_permissions', ['manage_checkins'])))
+                : null,
             'permissions' => $request->user()->hasOrganizationPermission('manage_permissions')
                 ? array_values(array_unique($request->validated('permissions', [])))
                 : ['view_events'],
@@ -225,6 +228,7 @@ class OrganizationStaffController extends Controller
                 $lockedInvitation->event()->firstOrFail()->users()->syncWithoutDetaching([
                     $lockedUser->id => [
                         'role' => $lockedInvitation->event_role ?? 'staff',
+                        'permissions' => $lockedInvitation->event_permissions,
                     ],
                 ]);
             }

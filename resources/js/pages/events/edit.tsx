@@ -34,9 +34,11 @@ import {
 } from '@/components/google-location-picker';
 import EventManagementSidebar from '@/components/event-management-sidebar';
 import { EventCountdown } from '@/components/event-countdown';
+import { EventBannerPlaceholder } from '@/components/event-banner-placeholder';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
@@ -210,15 +212,21 @@ export default function EditEvent({
         email: string;
         role: 'member';
         permissions: string[];
+        event_permissions: string[];
         event_id: number;
         event_role: 'organizer' | 'staff';
     }>({
         email: '',
         role: 'member',
         permissions: ['view_events'],
+        event_permissions: [],
         event_id: event.id,
         event_role: 'staff',
     });
+    const [permissionDrafts, setPermissionDrafts] = useState<
+        Record<number, string[]>
+    >({});
+    const [savingMemberId, setSavingMemberId] = useState<number | null>(null);
     const selectedVenueNames = venues
         .filter((venue) => form.data.venue_ids.includes(venue.id))
         .map((venue) => venue.name);
@@ -234,11 +242,15 @@ export default function EditEvent({
         );
     }
 
+    function draftPermissionsForMember(member: EventStaffMember): string[] {
+        return permissionDrafts[member.id] ?? Array.from(permissionsForMember(member));
+    }
+
     function updateMemberPermission(
         member: EventStaffMember,
         permission: string,
     ): void {
-        const permissions = permissionsForMember(member);
+        const permissions = new Set(draftPermissionsForMember(member));
 
         if (permissions.has(permission)) {
             permissions.delete(permission);
@@ -246,13 +258,32 @@ export default function EditEvent({
             permissions.add(permission);
         }
 
+        setPermissionDrafts((drafts) => ({
+            ...drafts,
+            [member.id]: Array.from(permissions),
+        }));
+    }
+
+    function saveMemberPermissions(member: EventStaffMember): void {
+        const permissions = draftPermissionsForMember(member);
+        setSavingMemberId(member.id);
+
         router.patch(
             updateEventStaffPermissions.url({
                 event: event.id,
                 user: member.id,
             }),
-            { permissions: Array.from(permissions) },
-            { preserveScroll: true },
+            { permissions },
+            {
+                preserveScroll: true,
+                onSuccess: () =>
+                    setPermissionDrafts((drafts) => {
+                        const nextDrafts = { ...drafts };
+                        delete nextDrafts[member.id];
+                        return nextDrafts;
+                    }),
+                onFinish: () => setSavingMemberId(null),
+            },
         );
     }
 
@@ -429,18 +460,20 @@ export default function EditEvent({
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
-                    <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-emerald-500/10 via-background to-sky-500/10 shadow-sm">
-                        {heroBannerUrl && (
+                    <section className="relative isolate overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/15 via-background to-chart-2/10 shadow-sm">
+                        {heroBannerUrl ? (
                             <img
                                 src={heroBannerUrl}
                                 alt=""
                                 aria-hidden="true"
-                                className="absolute inset-0 size-full object-cover opacity-25"
+                                className="absolute inset-0 size-full object-cover opacity-20"
                             />
+                        ) : (
+                            <EventBannerPlaceholder />
                         )}
                         <div
                             aria-hidden="true"
-                            className="absolute inset-0 bg-gradient-to-r from-background/90 via-background/75 to-emerald-500/15"
+                            className="absolute inset-0 bg-gradient-to-r from-background/90 via-background/75 to-primary/25"
                         />
                         <div className="relative space-y-7 p-5 sm:p-8">
                             <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-start">
@@ -515,7 +548,7 @@ export default function EditEvent({
                             </div>
                             <div className="grid gap-3 border-t border-border/70 pt-5 sm:grid-cols-2 xl:grid-cols-3">
                                 <div className="flex items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
-                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                                         <CalendarDays className="size-5" />
                                     </span>
                                     <div className="min-w-0">
@@ -531,7 +564,7 @@ export default function EditEvent({
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
-                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                                         <MapPin className="size-5" />
                                     </span>
                                     <div className="min-w-0">
@@ -544,7 +577,7 @@ export default function EditEvent({
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
-                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-500/10 text-green-700 dark:text-green-400">
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                                         <UsersRound className="size-5" />
                                     </span>
                                     <div className="min-w-0">
@@ -1193,6 +1226,60 @@ export default function EditEvent({
                                         : 'Send invitation'}
                                 </Button>
                             </div>
+                            <div className="space-y-2 border-t pt-4">
+                                <div>
+                                    <Label>Event permissions</Label>
+                                    <p className="text-sm text-muted-foreground">
+                                        Choose the event areas this person can access.
+                                    </p>
+                                </div>
+                                <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                                    {eventPermissionItems.map(({ key, label, icon: Icon }) => {
+                                        const selected = inviteForm.data.event_permissions.includes(key);
+
+                                        return (
+                                            <Button
+                                                key={key}
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-9 justify-between px-2 font-normal"
+                                                aria-pressed={selected}
+                                                onClick={() =>
+                                                    inviteForm.setData(
+                                                        'event_permissions',
+                                                        selected
+                                                            ? inviteForm.data.event_permissions.filter(
+                                                                  (permission) => permission !== key,
+                                                              )
+                                                            : [...inviteForm.data.event_permissions, key],
+                                                    )
+                                                }
+                                            >
+                                                <span className="flex items-center gap-2">
+                                                    <Icon className="size-4" />
+                                                    {label}
+                                                </span>
+                                                <span
+                                                    aria-hidden="true"
+                                                    className={`flex size-4 shrink-0 items-center justify-center rounded border ${
+                                                        selected
+                                                            ? 'border-primary bg-primary text-primary-foreground'
+                                                            : 'border-input bg-background'
+                                                    }`}
+                                                >
+                                                    {selected && <Check className="size-3" />}
+                                                </span>
+                                            </Button>
+                                        );
+                                    })}
+                                </div>
+                                {inviteForm.errors.event_permissions && (
+                                    <p className="text-sm text-destructive">
+                                        {inviteForm.errors.event_permissions}
+                                    </p>
+                                )}
+                            </div>
                             <p className="text-sm text-muted-foreground">
                                 They will receive an organization invitation and
                                 be added to this event after accepting it.
@@ -1204,13 +1291,23 @@ export default function EditEvent({
                                 </p>
                             )}
                             {eventStaff.length > 0 && (
-                                <ul className="grid gap-3 sm:grid-cols-2">
+                                <div className="overflow-x-auto rounded-xl border">
+                                    <table className="w-full min-w-[720px] text-sm">
+                                        <thead className="border-b bg-muted/40 text-left">
+                                            <tr>
+                                                <th className="px-4 py-3 font-medium">Person</th>
+                                                <th className="px-4 py-3 font-medium">Role</th>
+                                                <th className="px-4 py-3 font-medium">Account permissions</th>
+                                                <th className="px-4 py-3 text-right font-medium">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y">
                                     {eventStaff.map((member) => (
-                                        <li
+                                        <tr
                                             key={member.id}
-                                            className="grid min-w-0 gap-3 rounded-xl border bg-background p-3"
+                                            className="bg-background"
                                         >
-                                            <div className="flex min-w-0 items-center justify-between gap-3">
+                                            <td className="px-4 py-3">
                                                 <div className="flex min-w-0 items-center gap-3">
                                                     <Avatar className="size-10">
                                                         <AvatarFallback className="bg-primary/10 text-primary">
@@ -1228,69 +1325,83 @@ export default function EditEvent({
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <div className="flex shrink-0 items-center gap-2">
-                                                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize">
-                                                        {member.role}
-                                                    </span>
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() =>
-                                                            router.delete(
-                                                                removeEventStaff.url(
-                                                                    {
-                                                                        event: event.id,
-                                                                        user: member.id,
-                                                                    },
-                                                                ),
-                                                                {
-                                                                    preserveScroll: true,
-                                                                },
-                                                            )
-                                                        }
-                                                    >
-                                                        Remove access
-                                                    </Button>
-                                                </div>
-                                            </div>
-                                            <div className="grid gap-1 border-t pt-3 sm:grid-cols-2 lg:grid-cols-3">
-                                                {eventPermissionItems.map(
-                                                    ({ key, label, icon: Icon }) => {
-                                                        const enabled = permissionsForMember(
-                                                            member,
-                                                        ).has(key);
+                                            </td>
+                                            <td className="px-4 py-3 align-middle">
+                                                <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize">
+                                                    {member.role}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3 align-middle">
+                                                {(() => {
+                                                    const draftPermissions = draftPermissionsForMember(member);
 
-                                                        return (
-                                                            <Button
+                                                    return (
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button type="button" variant="ghost" size="sm" className="gap-2">
+                                                            Account permissions ({draftPermissions.length})
+                                                            <ChevronDown className="size-4" />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="start" className="w-64">
+                                                        <DropdownMenuLabel>Event access</DropdownMenuLabel>
+                                                        <DropdownMenuSeparator />
+                                                        {eventPermissionItems.map(({ key, label, icon: Icon }) => (
+                                                            <DropdownMenuCheckboxItem
                                                                 key={key}
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="h-9 justify-between px-2 font-normal"
-                                                                aria-pressed={enabled}
-                                                                onClick={() =>
-                                                                    updateMemberPermission(
-                                                                        member,
-                                                                        key,
-                                                                    )
+                                                                checked={draftPermissions.includes(key)}
+                                                                onSelect={(selection) =>
+                                                                    selection.preventDefault()
                                                                 }
+                                                                onCheckedChange={() => updateMemberPermission(member, key)}
                                                             >
-                                                                <span className="flex items-center gap-2">
-                                                                    <Icon className="size-4" />
-                                                                    {label}
-                                                                </span>
-                                                                <Check
-                                                                    className={`size-4 ${enabled ? 'text-primary opacity-100' : 'opacity-0'}`}
-                                                                />
-                                                            </Button>
-                                                        );
-                                                    },
-                                                )}
-                                            </div>
-                                        </li>
+                                                                <Icon className="size-4" />
+                                                                {label}
+                                                            </DropdownMenuCheckboxItem>
+                                                        ))}
+                                                        <DropdownMenuSeparator />
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            className="mt-1 w-full"
+                                                            disabled={
+                                                                !permissionDrafts[member.id] ||
+                                                                savingMemberId !== null
+                                                            }
+                                                            onClick={() => saveMemberPermissions(member)}
+                                                        >
+                                                            {savingMemberId === member.id
+                                                                ? 'Saving...'
+                                                                : 'Save permissions'}
+                                                        </Button>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                                    );
+                                                })()}
+                                            </td>
+                                            <td className="px-4 py-3 text-right align-middle">
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        router.delete(
+                                                            removeEventStaff.url({
+                                                                event: event.id,
+                                                                user: member.id,
+                                                            }),
+                                                            { preserveScroll: true },
+                                                        )
+                                                    }
+                                                >
+                                                    Remove access
+                                                </Button>
+                                            </td>
+                                        </tr>
                                     ))}
-                                </ul>
+                                        </tbody>
+                                    </table>
+                                </div>
                             )}
                         </section>
                     )}

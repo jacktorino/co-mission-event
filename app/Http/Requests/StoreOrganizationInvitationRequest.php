@@ -34,6 +34,11 @@ class StoreOrganizationInvitationRequest extends FormRequest
             ],
             'event_id' => ['sometimes', 'nullable', 'integer', Rule::exists('events', 'id')],
             'event_role' => ['sometimes', 'nullable', Rule::in(['organizer', 'staff'])],
+            'event_permissions' => ['sometimes', 'nullable', 'array'],
+            'event_permissions.*' => [
+                'string',
+                Rule::in(Organization::EVENT_PERMISSIONS),
+            ],
         ];
     }
 }

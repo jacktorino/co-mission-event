@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $role
  * @property string|null $event_role
  * @property array<int, string> $permissions
+ * @property array<int, string>|null $event_permissions
  * @property string $token_hash
  * @property Carbon $expires_at
  * @property Carbon|null $accepted_at
@@ -31,6 +32,7 @@ use Illuminate\Support\Carbon;
     'email',
     'role',
     'event_role',
+    'event_permissions',
     'permissions',
     'token_hash',
     'expires_at',
@@ -45,6 +47,7 @@ class OrganizationInvitation extends Model
     {
         return [
             'permissions' => 'array',
+            'event_permissions' => 'array',
             'expires_at' => 'datetime',
             'accepted_at' => 'datetime',
         ];
