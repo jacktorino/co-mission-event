@@ -27,9 +27,10 @@ use App\Http\Controllers\PlatformUserController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\SessionRegistrationController;
 use App\Http\Controllers\TicketingController;
+use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'welcome')->name('home');
+Route::get('/', WelcomeController::class)->name('home');
 
 Route::get('/events/{eventId}', [EventController::class, 'manage'])
     ->whereNumber('eventId')

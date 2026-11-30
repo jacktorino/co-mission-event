@@ -124,7 +124,6 @@ class Event extends Model
     public function assignableStaff(): Builder
     {
         return User::query()
-            ->where('organization_id', $this->organization_id)
             ->where(function (Builder $query): void {
                 $query->whereIn('id', $this->users()->select('users.id'))
                     ->orWhere('id', $this->organizer_id);

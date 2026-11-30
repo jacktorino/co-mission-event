@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, usePage } from "@inertiajs/react";
 import {
     BarChart3,
     Building2,
@@ -6,12 +6,12 @@ import {
     CalendarRange,
     House,
     Users,
-} from 'lucide-react';
+} from "lucide-react";
 
-import AppLogoIcon from '@/components/app-logo-icon';
-import { NavMain } from '@/components/nav-main';
-import { NavUser } from '@/components/nav-user';
-import { useCurrentUrl } from '@/hooks/use-current-url';
+import AppLogoIcon from "@/components/app-logo-icon";
+import { NavMain } from "@/components/nav-main";
+import { NavUser } from "@/components/nav-user";
+import { useCurrentUrl } from "@/hooks/use-current-url";
 
 import {
     Sidebar,
@@ -21,39 +21,39 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from '@/components/ui/sidebar';
+} from "@/components/ui/sidebar";
 
-import { dashboard, eventCalendar } from '@/routes';
+import { dashboard, eventCalendar } from "@/routes";
 import {
     analytics as organizationAnalytics,
     index as organizationIndex,
-} from '@/routes/organization';
-import { index as platformUsersIndex } from '@/routes/platform/users';
-import type { NavItem } from '@/types';
+} from "@/routes/organization";
+import { index as platformUsersIndex } from "@/routes/platform/users";
+import type { NavItem } from "@/types";
 
 const organizationNavItems: NavItem[] = [
     {
-        title: 'Home',
+        title: "Home",
         href: dashboard(),
         icon: House,
     },
     {
-        title: 'Events',
-        href: '/my-events',
+        title: "Events",
+        href: "/my-events",
         icon: CalendarDays,
     },
     {
-        title: 'Calendar',
+        title: "Calendar",
         href: eventCalendar(),
         icon: CalendarRange,
     },
     {
-        title: 'Organization',
+        title: "Organization",
         href: organizationIndex(),
         icon: Building2,
     },
     {
-        title: 'Analytics',
+        title: "Analytics",
         href: organizationAnalytics(),
         icon: BarChart3,
     },
@@ -64,15 +64,20 @@ export function AppSidebar() {
     const { currentUrl } = useCurrentUrl();
     const hasOrganization = auth.user.organization_id !== null;
     const isPlatformAdmin = auth.user.is_platform_admin;
-    const isAnalyticsRoute = currentUrl.startsWith('/organization/analytics');
+    const isAnalyticsRoute = currentUrl.startsWith("/organization/analytics");
     const mainNavItems: NavItem[] = [
         ...(hasOrganization
             ? organizationNavItems.map((item) =>
-                  item.title === 'Events' && currentUrl.startsWith('/events/')
+                  item.title === "Events" && currentUrl.startsWith("/events/")
                       ? { ...item, isActive: true }
-                      : item.title === 'Organization'
-                        ? { ...item, isActive: currentUrl.startsWith('/organization') && !isAnalyticsRoute }
-                        : item.title === 'Analytics'
+                      : item.title === "Organization"
+                        ? {
+                              ...item,
+                              isActive:
+                                  currentUrl.startsWith("/organization") &&
+                                  !isAnalyticsRoute,
+                          }
+                        : item.title === "Analytics"
                           ? { ...item, isActive: isAnalyticsRoute }
                           : item,
               )
@@ -80,7 +85,7 @@ export function AppSidebar() {
         ...(isPlatformAdmin
             ? [
                   {
-                      title: 'Users',
+                      title: "Users",
                       href: platformUsersIndex(),
                       icon: Users,
                   },
@@ -98,27 +103,18 @@ export function AppSidebar() {
             className="h-svh shrink-0 bg-gradient-to-b from-[#4b2391] via-[#32165f] to-[#21143f] text-white md:w-[88px] [&>[data-sidebar=sidebar]]:bg-transparent"
         >
             <SidebarHeader className="items-center px-2 py-5">
-                <SidebarMenu>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton
-                            size="default"
-                            asChild
-                            className="mx-auto h-16 w-16 flex-none justify-center rounded-xl text-white hover:bg-white/10 hover:text-white"
-                        >
-                            <Link
-                                href={homeHref}
-                                prefetch
-                                aria-label={
-                                    isPlatformAdmin && !hasOrganization
-                                        ? 'Platform users'
-                                        : 'Home'
-                                }
-                            >
-                                <AppLogoIcon className="size-10" />
-                            </Link>
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                </SidebarMenu>
+                <Link
+                    href={homeHref}
+                    prefetch
+                    aria-label={
+                        isPlatformAdmin && !hasOrganization
+                            ? "Platform users"
+                            : "Home"
+                    }
+                    className="flex h-13 w-16 items-center justify-center rounded-xl p-1.5 text-white transition-colors hover:bg-white/10"
+                >
+                    <AppLogoIcon className="h-full w-full object-contain" />
+                </Link>
             </SidebarHeader>
 
             {/* Main Navigation */}
