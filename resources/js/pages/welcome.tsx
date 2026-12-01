@@ -180,7 +180,7 @@ export default function Welcome() {
                     <section className="mx-auto w-full max-w-7xl space-y-12 px-6 pt-14 pb-20 lg:px-10 lg:pt-20">
                         <div className="mx-auto max-w-4xl text-center">
                             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary">
-                                <Sparkles className="size-3.5" />
+                         
                                 Everything starts with a shared mission
                             </div>
                             <h1 className="text-4xl font-bold tracking-tight sm:text-6xl lg:text-7xl">

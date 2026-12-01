@@ -1,5 +1,5 @@
 // Components
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, usePoll } from '@inertiajs/react';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -7,6 +7,8 @@ import { logout } from '@/routes';
 import { send } from '@/routes/verification';
 
 export default function VerifyEmail({ status }: { status?: string }) {
+    usePoll(5000);
+
     return (
         <>
             <Head title="Email verification" />
@@ -35,6 +37,10 @@ export default function VerifyEmail({ status }: { status?: string }) {
                     </>
                 )}
             </Form>
+
+            <p className="mt-4 text-center text-sm text-muted-foreground">
+                This page will continue checking until your email is verified.
+            </p>
         </>
     );
 }
