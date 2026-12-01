@@ -285,7 +285,7 @@ Use values similar to:
     DB_CONNECTION=mysql
     DB_HOST=YOUR_HOSTINGER_DB_HOST
     DB_PORT=3306
-    DB_DATABASE=YOUR_DATABASE
+    DB_DATABASE=u724192156_comission
     DB_USERNAME=YOUR_DATABASE_USER
     DB_PASSWORD=YOUR_DATABASE_PASSWORD
 
@@ -323,6 +323,33 @@ Connect using Hostinger SSH or the built-in File Manager terminal, move into the
     php artisan migrate --force
     php artisan storage:link
     php artisan optimize
+
+### MySQL error: SQLSTATE[HY000] [1045] Access denied
+
+If `php artisan migrate --force` reports `Access denied for user`, MySQL rejected the credentials before Laravel could run the migration. In Hostinger hPanel, open Databases > MySQL databases and copy the exact database name, database username, database host, and password. Confirm that the user is assigned to that database with full privileges.
+
+Update the production `.env` in `public_html` using the new password. Keep the password quoted if it contains special characters:
+
+    DB_CONNECTION=mysql
+    DB_HOST=THE_HOSTINGER_DATABASE_HOST
+    DB_PORT=3306
+    DB_DATABASE=THE_EXACT_DATABASE_NAME
+    DB_USERNAME=THE_EXACT_DATABASE_USER
+    DB_PASSWORD="THE_NEW_DATABASE_PASSWORD"
+
+Then clear cached configuration and retry:
+
+    cd ~/domains/comission.uvbeams.com/public_html
+    php artisan optimize:clear
+    php artisan migrate --force
+
+If the error remains, test the credentials directly without placing the password in shell history:
+
+Replace every `THE_...` placeholder below with the exact value from Hostinger. Do not type the placeholder text literally.
+
+    mysql -h THE_HOSTINGER_DATABASE_HOST -P 3306 -u THE_EXACT_DATABASE_USER -p THE_EXACT_DATABASE_NAME
+
+Enter the same password when prompted. If this direct test fails, reset the database user's password in hPanel and verify its database assignment. The IPv6 address shown after `@` in the error is the server's connecting address and is not the password or database host to enter in `.env`.
 
 Ensure these directories are writable by the application:
 

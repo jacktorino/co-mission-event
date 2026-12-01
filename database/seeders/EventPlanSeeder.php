@@ -13,6 +13,10 @@ class EventPlanSeeder extends Seeder
      */
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            return;
+        }
+
         $event = Event::query()->where('slug', 'demo-event-roles')->firstOrFail();
         $organizer = User::query()
             ->where('email', 'event-organizer@example.test')
