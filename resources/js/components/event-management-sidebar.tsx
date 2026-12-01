@@ -6,6 +6,7 @@ import {
     Blocks,
     CalendarDays,
     CreditCard,
+    LayoutDashboard,
     Ticket,
     ListChecks,
     UsersRound,
@@ -22,6 +23,7 @@ import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingC
 import { index as paymentsIndex } from '@/routes/events/payments';
 import { index as checkinIndex } from '@/routes/events/attendees/check-in';
 import { index as certificatesIndex } from '@/actions/App/Http/Controllers/EventCertificateController';
+import { manage as manageEvent } from '@/routes/events';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 
@@ -107,6 +109,11 @@ export default function EventManagementSidebar({
     }
 
     const eventToolItems = [
+        {
+            title: 'Overview',
+            href: manageEvent.url(event.id),
+            icon: <LayoutDashboard className="size-4" />,
+        },
         {
             title: 'Event Plan',
             href: EventPlanController.index.url(event.id),
