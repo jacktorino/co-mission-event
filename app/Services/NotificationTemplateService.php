@@ -47,7 +47,13 @@ class NotificationTemplateService
             'label' => 'Ticket confirmation',
             'description' => 'Sent when a ticket order is confirmed.',
             'subject' => 'Ticket confirmed: {event_title}',
-            'body' => 'Your {ticket_name} ticket is confirmed. Order: {order_number}.'."\n".'{manage_url}',
+            'body' => 'Your payment has been verified and your {ticket_name} ticket is confirmed. Order: {order_number}.'."\n".'{manage_url}',
+        ],
+        'payment_verified' => [
+            'label' => 'Payment verified',
+            'description' => 'Sent when a manual ticket payment is approved while registration approval is still pending.',
+            'subject' => 'Payment approved: {event_title}',
+            'body' => 'Your payment for the {ticket_name} ticket has been approved. Order: {order_number}.',
         ],
         'event_reminder' => [
             'label' => 'Event reminder',

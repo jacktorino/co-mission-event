@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateEventRequest;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\EventType;
+use App\Models\Organization;
 use App\Models\Registration;
 use App\Models\Speaker;
 use App\Models\User;
@@ -148,15 +149,18 @@ class EventController extends Controller
             ->get()
             ->map(function (User $user): array {
                 $permissions = $user->pivot->permissions;
+                $permissions = is_string($permissions)
+                    ? json_decode($permissions, true)
+                    : $permissions;
 
                 return [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => (string) $user->getAttribute('assigned_role'),
-                    'permissions' => is_string($permissions)
-                        ? json_decode($permissions, true)
-                        : $permissions,
+                    'permissions' => is_array($permissions)
+                        ? array_values(array_intersect($permissions, Organization::EVENT_PERMISSIONS))
+                        : null,
                 ];
             })
             ->all();
@@ -580,6 +584,7 @@ class EventController extends Controller
                 $submittedRegistration = [
                     'id' => $registration->id,
                     'name' => $registration->name,
+                    'email' => $registration->email,
                     'status' => $registration->status,
                     'registered_at' => $registration->registered_at?->toIso8601String(),
                     'qr_code_url' => 'data:image/svg+xml;base64,'.base64_encode($qrSvg),

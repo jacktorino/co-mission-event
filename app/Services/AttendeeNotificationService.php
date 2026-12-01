@@ -6,6 +6,7 @@ use App\Models\AttendeeCommunication;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\Registration;
+use App\Models\TicketOrder;
 use App\Notifications\EventNoticeNotification;
 use App\Notifications\RegistrationStatusNotification;
 use Illuminate\Database\Eloquent\Collection;
@@ -194,6 +195,17 @@ class AttendeeNotificationService
                 'registration' => $registration->id,
                 'token' => $token,
             ]),
+        ]);
+    }
+
+    public function sendPaymentVerified(
+        Event $event,
+        Registration $registration,
+        TicketOrder $order,
+    ): void {
+        $this->sendToRegistration($event, $registration, 'payment_verified', [
+            'ticket_name' => $order->ticket_name,
+            'order_number' => $order->order_number,
         ]);
     }
 

@@ -1,5 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
-import { Download } from 'lucide-react';
+import {
+    ChartNoAxesCombined,
+    Download,
+    PhilippinePeso,
+    UserRoundCheck,
+    UsersRound,
+} from 'lucide-react';
 
 import Heading from '@/components/heading';
 import { OrganizationShell } from '@/components/organization-shell';
@@ -196,13 +202,31 @@ export default function OrganizationAnalytics({
         {
             label: 'Total registrations',
             value: summary.registrations.toLocaleString(),
+            icon: UsersRound,
+            color: 'text-violet-600',
+            iconBackground: 'bg-violet-100',
         },
-        { label: 'Total attendees', value: summary.attendees.toLocaleString() },
+        {
+            label: 'Total attendees',
+            value: summary.attendees.toLocaleString(),
+            icon: UserRoundCheck,
+            color: 'text-sky-600',
+            iconBackground: 'bg-sky-100',
+        },
         {
             label: 'Ticket revenue',
             value: formatCurrency(summary.ticketRevenueCents),
+            icon: PhilippinePeso,
+            color: 'text-emerald-600',
+            iconBackground: 'bg-emerald-100',
         },
-        { label: 'Attendance rate', value: `${summary.attendanceRate}%` },
+        {
+            label: 'Attendance rate',
+            value: `${summary.attendanceRate}%`,
+            icon: ChartNoAxesCombined,
+            color: 'text-orange-600',
+            iconBackground: 'bg-orange-100',
+        },
     ];
 
     return (
@@ -233,19 +257,32 @@ export default function OrganizationAnalytics({
 
                 <section
                     aria-label="Organization report summary"
-                    className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
+                    className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
                 >
                     {metrics.map((metric) => (
                         <article
                             key={metric.label}
-                            className="min-w-0 rounded-xl border p-5"
+                            className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
                         >
-                            <p className="text-sm text-muted-foreground">
-                                {metric.label}
-                            </p>
-                            <p className="mt-2 truncate text-2xl font-semibold tracking-tight sm:text-3xl">
-                                {metric.value}
-                            </p>
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="truncate text-sm text-muted-foreground">
+                                        {metric.label}
+                                    </p>
+                                    <p className="mt-2 truncate text-2xl font-semibold tracking-tight sm:text-3xl">
+                                        {metric.value}
+                                    </p>
+                                </div>
+                                <div
+                                    className={cn(
+                                        'flex size-10 shrink-0 items-center justify-center rounded-lg',
+                                        metric.iconBackground,
+                                        metric.color,
+                                    )}
+                                >
+                                    <metric.icon className="size-5" aria-hidden="true" />
+                                </div>
+                            </div>
                         </article>
                     ))}
                 </section>

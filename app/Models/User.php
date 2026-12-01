@@ -6,6 +6,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -24,6 +26,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property string $password
+ * @property string|null $avatar_path
  * @property int|null $organization_id
  * @property bool $is_platform_admin
  * @property int|null $department_id
@@ -39,12 +42,21 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  */
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'avatar_path'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
+
+    protected $appends = ['avatar'];
+
+    protected function avatar(): Attribute
+    {
+        return Attribute::get(fn (): ?string => $this->avatar_path === null
+            ? null
+            : Storage::disk('public')->url($this->avatar_path));
+    }
 
     /** @return BelongsTo<Organization, $this> */
     public function organization(): BelongsTo
@@ -101,12 +113,6 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             return true;
         }
 
-        if ($event->organization_id !== null
-            && $event->organization_id === $this->organization_id) {
-            return $this->hasOrganizationPermission('manage_events')
-                || $this->hasOrganizationPermission($permission);
-        }
-
         if ($event->organizer_id === $this->id) {
             return in_array($permission, Organization::EVENT_PERMISSIONS, true);
         }
@@ -125,6 +131,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         if ($assignment !== null && $permissions !== null) {
             return $permission === 'access_event'
                 || in_array($permission, $permissions, true);
+        }
+
+        if ($event->organization_id !== null
+            && $event->organization_id === $this->organization_id) {
+            return $this->hasOrganizationPermission('manage_events')
+                || $this->hasOrganizationPermission($permission);
         }
 
         return match ($role) {

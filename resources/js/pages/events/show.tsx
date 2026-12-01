@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Form, Head, Link } from '@inertiajs/react';
 import {
     ArrowLeft,
@@ -108,6 +108,7 @@ type PublicEvent = {
 type SubmittedRegistration = {
     id: number;
     name: string;
+    email: string;
     status: string;
     registered_at: string | null;
     qr_code_url: string;
@@ -146,6 +147,24 @@ function RegistrationConfirmation({
                                 </span>
                                 .
                             </p>
+                            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+                                <div>
+                                    <dt className="text-muted-foreground">
+                                        Registration no.
+                                    </dt>
+                                    <dd className="font-medium">#{registration.id}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-muted-foreground">Name</dt>
+                                    <dd className="font-medium">{registration.name}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-muted-foreground">Email</dt>
+                                    <dd className="break-all font-medium">
+                                        {registration.email}
+                                    </dd>
+                                </div>
+                            </dl>
                         </div>
                     </div>
                     <Button type="button" variant="outline" onClick={onRegisterAnother}>
@@ -310,6 +329,12 @@ export default function PublicEvent({
     const [sessionSelectionError, setSessionSelectionError] = useState<
         string | null
     >(null);
+
+    useEffect(() => {
+        if (submittedRegistration !== null) {
+            setShowSubmittedRegistration(true);
+        }
+    }, [submittedRegistration]);
     const selectedTicket = event.ticket_types.find(
         (ticket) => ticket.id.toString() === selectedTicketId,
     );

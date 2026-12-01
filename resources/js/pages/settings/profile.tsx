@@ -1,12 +1,15 @@
-import { Form, Head, usePage } from '@inertiajs/react';
-import { Link } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+import { Camera } from 'lucide-react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useInitials } from '@/hooks/use-initials';
 import { edit } from '@/routes/profile';
 import type { Auth } from '@/types';
 import { send } from '@/routes/verification';
@@ -23,6 +26,19 @@ export default function Profile({
     status?: string;
 }) {
     const { auth } = usePage<PageProps>().props;
+    const getInitials = useInitials();
+    const [avatarPreview, setAvatarPreview] = useState<string | undefined>(
+        auth.user.avatar,
+    );
+
+    useEffect(
+        () => () => {
+            if (avatarPreview?.startsWith('blob:')) {
+                URL.revokeObjectURL(avatarPreview);
+            }
+        },
+        [avatarPreview],
+    );
 
     return (
         <>
@@ -34,8 +50,38 @@ export default function Profile({
                 <Heading
                     variant="small"
                     title="Profile"
-                    description="Update your name and email address"
+                    description="Update your avatar, name, and email address"
                 />
+
+                <div className="flex items-center gap-4 rounded-xl border bg-card p-4">
+                    <div className="relative">
+                        <Avatar className="size-20 border-2 border-primary/20">
+                            <AvatarImage
+                                src={avatarPreview}
+                                alt={auth.user.name}
+                            />
+                            <AvatarFallback className="bg-primary/10 text-lg text-primary">
+                                {getInitials(auth.user.name)}
+                            </AvatarFallback>
+                        </Avatar>
+                        <label
+                            htmlFor="avatar-upload"
+                            className="absolute right-0 bottom-0 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90"
+                            title="Change profile photo"
+                        >
+                            <Camera className="size-4" aria-hidden="true" />
+                            <span className="sr-only">
+                                Change profile photo
+                            </span>
+                        </label>
+                    </div>
+                    <div>
+                        <p className="font-medium">Profile photo</p>
+                        <p className="text-sm text-muted-foreground">
+                            Upload a JPG, PNG, or WebP image up to 5 MB.
+                        </p>
+                    </div>
+                </div>
 
                 <Form
                     {...ProfileController.update.form()}
@@ -46,6 +92,24 @@ export default function Profile({
                 >
                     {({ processing, errors }) => (
                         <>
+                            <input
+                                id="avatar-upload"
+                                type="file"
+                                name="avatar"
+                                accept="image/jpeg,image/png,image/webp"
+                                className="sr-only"
+                                onChange={(event) => {
+                                    const file = event.target.files?.[0];
+
+                                    if (file) {
+                                        setAvatarPreview(
+                                            URL.createObjectURL(file),
+                                        );
+                                    }
+                                }}
+                            />
+                            <InputError message={errors.avatar} />
+
                             <div className="grid gap-2">
                                 <Label htmlFor="name">Name</Label>
 

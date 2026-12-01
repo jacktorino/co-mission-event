@@ -40,14 +40,20 @@ class EventStaffController extends Controller
         );
 
         $data = $request->validate([
-            'permissions' => ['required', 'array'],
+            'permissions' => ['present', 'array'],
             'permissions.*' => ['string', Rule::in(Organization::EVENT_PERMISSIONS)],
         ]);
 
         abort_unless($event->users()->whereKey($user->id)->exists(), 404);
 
         $event->users()->updateExistingPivot($user->id, [
-            'permissions' => array_values(array_unique($data['permissions'])),
+            'permissions' => json_encode(
+                array_values(array_unique(array_intersect(
+                    $data['permissions'],
+                    Organization::EVENT_PERMISSIONS,
+                ))),
+                JSON_THROW_ON_ERROR,
+            ),
         ]);
 
         return back()->with('success', 'Event permissions updated.');

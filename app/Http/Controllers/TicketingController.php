@@ -9,6 +9,7 @@ use App\Models\TicketPayment;
 use App\Models\TicketPromotion;
 use App\Models\TicketType;
 use App\Models\User;
+use App\Services\AttendeeNotificationService;
 use App\Services\EventAvailabilityService;
 use App\Services\EventRegistrationService;
 use App\Services\TicketOrderService;
@@ -369,6 +370,7 @@ class TicketingController extends Controller
         TicketOrder $ticketOrder,
         TicketOrderService $ticketOrders,
         EventRegistrationService $registrations,
+        AttendeeNotificationService $notifications,
     ): RedirectResponse {
         $this->ensureEventIsManageable($request, $event);
         $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
@@ -384,6 +386,12 @@ class TicketingController extends Controller
             && ! $event->registration_requires_approval
         ) {
             $registrations->approve($event, $registration, $actor);
+        }
+
+        $registration->refresh();
+
+        if ($registration->status !== 'confirmed') {
+            $notifications->sendPaymentVerified($event, $registration, $order);
         }
 
         return back()->with('success', 'Payment verified.');

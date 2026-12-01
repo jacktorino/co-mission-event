@@ -225,10 +225,20 @@ class OrganizationStaffController extends Controller
             $lockedInvitation->update(['accepted_at' => now()]);
 
             if ($lockedInvitation->event_id !== null) {
+                $eventPermissions = $lockedInvitation->event_permissions;
+
                 $lockedInvitation->event()->firstOrFail()->users()->syncWithoutDetaching([
                     $lockedUser->id => [
                         'role' => $lockedInvitation->event_role ?? 'staff',
-                        'permissions' => $lockedInvitation->event_permissions,
+                        'permissions' => $eventPermissions === null
+                            ? null
+                            : json_encode(
+                                array_values(array_intersect(
+                                    $eventPermissions,
+                                    Organization::EVENT_PERMISSIONS,
+                                )),
+                                JSON_THROW_ON_ERROR,
+                            ),
                     ],
                 ]);
             }

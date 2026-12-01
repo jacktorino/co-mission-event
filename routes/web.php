@@ -143,8 +143,6 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         ->group(function () {
             Route::get('/', [TicketingController::class, 'index'])
                 ->name('index');
-            Route::get('/payments', [TicketingController::class, 'payments'])
-                ->name('payments.index');
             Route::put('/', [TicketingController::class, 'update'])
                 ->name('update');
             Route::get('/orders/{ticketOrder}/proof', [TicketingController::class, 'proof'])
@@ -155,6 +153,14 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
                 ->name('payments.reject');
             Route::post('/orders/{ticketOrder}/refund', [TicketingController::class, 'refund'])
                 ->name('refund');
+        });
+    Route::prefix('events/{event}/payments')
+        ->name('events.payments.')
+        ->middleware('event.permission:manage_tickets')
+        ->scopeBindings()
+        ->group(function () {
+            Route::get('/', [TicketingController::class, 'payments'])
+                ->name('index');
         });
     Route::prefix('events/{event}/notifications')
         ->name('events.notifications.')

@@ -18,7 +18,7 @@ import { index as eventModulesIndex } from '@/actions/App/Http/Controllers/Event
 import EventPlanController from '@/actions/App/Http/Controllers/EventPlanController';
 import { edit as editSchedule } from '@/actions/App/Http/Controllers/EventScheduleController';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
-import { index as paymentsIndex } from '@/routes/events/tickets/payments';
+import { index as paymentsIndex } from '@/routes/events/payments';
 import { index as checkinIndex } from '@/routes/events/attendees/check-in';
 import { index as certificatesIndex } from '@/actions/App/Http/Controllers/EventCertificateController';
 import { Button } from '@/components/ui/button';

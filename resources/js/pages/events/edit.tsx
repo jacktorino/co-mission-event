@@ -145,7 +145,7 @@ type EventStaffMember = {
 const eventPermissionItems = [
     { key: 'manage_event_features', label: 'Event tools', icon: ListChecks },
     { key: 'manage_schedule', label: 'Schedule', icon: CalendarDays },
-    { key: 'manage_tickets', label: 'Tickets & payments', icon: CreditCard },
+    { key: 'manage_tickets', label: 'Ticketing & payments', icon: CreditCard },
     { key: 'manage_registrations', label: 'Registrations', icon: ClipboardList },
     { key: 'manage_attendees', label: 'Attendees', icon: UsersRound },
     { key: 'manage_checkins', label: 'Check-in', icon: ScanLine },
@@ -234,11 +234,21 @@ export default function EditEvent({
         form.data.venue_ids.length > 0 ? selectedVenueNames : [form.data.venue];
 
     function permissionsForMember(member: EventStaffMember): Set<string> {
-        return new Set(
+        const currentPermissionKeys = new Set(
+            eventPermissionItems.map((item) => item.key),
+        );
+        const assignedPermissions =
             member.permissions ??
-                (member.role === 'organizer'
-                    ? eventPermissionItems.map((item) => item.key)
-                    : ['manage_checkins']),
+            (member.role === 'organizer'
+                ? eventPermissionItems.map((item) => item.key)
+                : ['manage_checkins']);
+
+        return new Set(
+            assignedPermissions.filter((permission) =>
+                currentPermissionKeys.has(
+                    permission as (typeof eventPermissionItems)[number]['key'],
+                ),
+            ),
         );
     }
 
