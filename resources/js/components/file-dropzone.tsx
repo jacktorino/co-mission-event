@@ -67,7 +67,7 @@ export function FileDropzone({
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
             className={cn(
-                'group relative flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-muted-foreground/30 bg-muted/20 px-6 py-5 text-center transition-all',
+                'group relative flex min-h-32 w-full min-w-0 max-w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-muted-foreground/30 bg-muted/20 px-3 py-5 text-center transition-all sm:px-6',
                 'hover:border-primary/60 hover:bg-primary/5',
                 isDragging && 'border-primary bg-primary/10 ring-4 ring-primary/10',
                 disabled && 'cursor-not-allowed opacity-60',
@@ -102,7 +102,7 @@ export function FileDropzone({
                     ? 'Replace selected file'
                     : 'Add a file'}
             </span>
-            <span className="mt-1 max-w-sm truncate text-xs text-muted-foreground">
+            <span className="mt-1 block w-full min-w-0 max-w-full break-all text-xs text-muted-foreground">
                 {fileName || selectedFileName || description}
             </span>
         </label>

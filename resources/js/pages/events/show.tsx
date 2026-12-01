@@ -387,7 +387,7 @@ export default function PublicEvent({
     return (
         <>
             <Head title={event.title} />
-            <main className="min-h-screen w-full bg-gradient-to-br from-primary via-sidebar-primary to-[#160b35] px-4 py-5 sm:px-6 sm:py-6">
+            <main className="min-h-screen w-full min-w-0 overflow-x-hidden bg-gradient-to-br from-primary via-sidebar-primary to-[#160b35] px-4 py-5 sm:px-6 sm:py-6">
                 <div className="mx-auto w-full max-w-screen-2xl space-y-5">
                 <nav aria-label="Public page navigation">
                     <Link
@@ -754,7 +754,7 @@ export default function PublicEvent({
 
                     <section
                         aria-label="Event registration"
-                        className="order-3 space-y-4 rounded-xl border bg-card p-4 sm:p-5"
+                        className="order-3 min-w-0 space-y-4 overflow-hidden rounded-xl border bg-card p-4 sm:p-5"
                     >
                         {!showSubmittedRegistration && (
                             <div className="flex items-center justify-between gap-6">
@@ -794,7 +794,7 @@ export default function PublicEvent({
                                 })}
                                 method="post"
                                 disableWhileProcessing
-                                className="grid gap-4 sm:grid-cols-2"
+                                className="grid min-w-0 gap-4 sm:grid-cols-2"
                             >
                                 {({ errors, processing }) => (
                                     <>
