@@ -86,7 +86,9 @@ const statusClass = (status: string) =>
             : 'border-rose-200 bg-rose-50 text-rose-700';
 
 export default function VerifyPayments({ event, orders, orderCounts }: Props) {
-    usePoll(5000, { only: ['orders', 'orderCounts'] });
+    usePoll(5000, {
+        only: ['orders', 'orderCounts', 'eventNavigation'],
+    });
     const [search, setSearch] = useState('');
     const [proof, setProof] = useState<{
         orderId: number;

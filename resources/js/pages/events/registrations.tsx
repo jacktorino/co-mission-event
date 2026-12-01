@@ -84,7 +84,9 @@ export default function EventRegistrations({ event, registrations, statusCounts,
     statusCounts: Record<string, number>;
     activeStatus: Filter;
 }) {
-    usePoll(5000, { only: ['registrations', 'statusCounts'] });
+    usePoll(5000, {
+        only: ['registrations', 'statusCounts', 'eventNavigation'],
+    });
     return (
         <>
             <Head title={`Registrations - ${event.title}`} />

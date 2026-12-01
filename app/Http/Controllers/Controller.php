@@ -18,7 +18,9 @@ abstract class Controller
      *     can_manage_attendees: bool,
      *     can_manage_schedule: bool,
      *     can_manage_tickets: bool,
-     *     can_check_in: bool
+     *     can_check_in: bool,
+     *     pending_payments: int,
+     *     pending_registrations: int
      * }
      */
     protected function eventManagementNavigation(Request $request, Event $event): array
@@ -26,16 +28,25 @@ abstract class Controller
         $user = $request->user();
         abort_unless($user instanceof User, 403);
 
+        $canManageRegistrations = $user->canManageEvent($event, 'manage_registrations');
+        $canManageTickets = $user->canManageEvent($event, 'manage_tickets');
+
         return [
             'id' => $event->id,
             'title' => $event->title,
             'status' => $event->status,
             'can_edit' => $user->canManageEvent($event, 'manage_event_features'),
-            'can_manage_registrations' => $user->canManageEvent($event, 'manage_registrations'),
+            'can_manage_registrations' => $canManageRegistrations,
             'can_manage_attendees' => $user->canManageEvent($event, 'manage_attendees'),
             'can_manage_schedule' => $user->canManageEvent($event, 'manage_schedule'),
-            'can_manage_tickets' => $user->canManageEvent($event, 'manage_tickets'),
+            'can_manage_tickets' => $canManageTickets,
             'can_check_in' => $user->canManageEvent($event, 'manage_checkins'),
+            'pending_payments' => $canManageTickets
+                ? $event->ticketOrders()->where('status', 'pending_payment')->count()
+                : 0,
+            'pending_registrations' => $canManageRegistrations
+                ? $event->registrations()->where('status', 'pending')->count()
+                : 0,
         ];
     }
 

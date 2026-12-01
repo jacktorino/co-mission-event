@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { useEffect, useRef } from 'react';
 import {
     Award,
     BellRing,
@@ -22,6 +23,7 @@ import { index as paymentsIndex } from '@/routes/events/payments';
 import { index as checkinIndex } from '@/routes/events/attendees/check-in';
 import { index as certificatesIndex } from '@/actions/App/Http/Controllers/EventCertificateController';
 import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
 
 export type EventManagementNavigation = {
     id: number;
@@ -33,6 +35,8 @@ export type EventManagementNavigation = {
     can_manage_schedule: boolean;
     can_manage_tickets: boolean;
     can_check_in: boolean;
+    pending_payments?: number;
+    pending_registrations?: number;
 };
 
 export default function EventManagementSidebar({
@@ -42,6 +46,41 @@ export default function EventManagementSidebar({
 }) {
     const { url } = usePage();
     const currentPath = url.split('?')[0];
+    const pendingPayments = event.pending_payments ?? 0;
+    const pendingRegistrations = event.pending_registrations ?? 0;
+    const previousCounts = useRef({
+        pendingPayments,
+        pendingRegistrations,
+    });
+
+    useEffect(() => {
+        const previous = previousCounts.current;
+
+        if (pendingPayments > previous.pendingPayments) {
+            const count = pendingPayments - previous.pendingPayments;
+            toast.info(
+                count +
+                    ' new payment' +
+                    (count === 1 ? '' : 's') +
+                    ' need verification.',
+            );
+        }
+
+        if (pendingRegistrations > previous.pendingRegistrations) {
+            const count = pendingRegistrations - previous.pendingRegistrations;
+            toast.info(
+                count +
+                    ' new registration' +
+                    (count === 1 ? '' : 's') +
+                    ' need review.',
+            );
+        }
+
+        previousCounts.current = {
+            pendingPayments,
+            pendingRegistrations,
+        };
+    }, [pendingPayments, pendingRegistrations]);
 
     function isActive(href: string): boolean {
         const checkinPath = checkinIndex.url(event.id);
@@ -102,12 +141,14 @@ export default function EventManagementSidebar({
             href: paymentsIndex.url(event.id),
             icon: <CreditCard className="size-4" />,
             visible: event.can_manage_tickets,
+            count: pendingPayments,
         },
         {
             title: 'Registrations',
             href: registrationsIndex.url(event.id),
             icon: <ClipboardList className="size-4" />,
             visible: event.can_manage_registrations,
+            count: pendingRegistrations,
         },
         {
             title: 'Attendees',
@@ -133,6 +174,7 @@ export default function EventManagementSidebar({
         title: string;
         href: string;
         icon: React.ReactNode;
+        count?: number;
     }) {
         const active = isActive(item.href);
 
@@ -152,6 +194,11 @@ export default function EventManagementSidebar({
                 >
                     <span className="shrink-0">{item.icon}</span>
                     <span className="hidden lg:inline">{item.title}</span>
+                    {item.count !== undefined && item.count > 0 && (
+                        <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5 text-[10px] leading-none font-semibold text-destructive-foreground">
+                            {item.count > 99 ? '99+' : item.count}
+                        </span>
+                    )}
                 </Link>
             </Button>
         );
