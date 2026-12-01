@@ -255,10 +255,14 @@ function PaymentQrUploader({
                     onUploadedRef.current(provider, response.url);
                     upload.setData('qr', null);
                 },
-                onError: () => {
+                onError: (errors) => {
                     if (!cancelled) {
+                        const firstError = Object.values(errors)[0];
+
                         setUploadError(
-                            `The ${label} QR code could not be uploaded.`,
+                            typeof firstError === 'string'
+                                ? firstError
+                                : `The ${label} QR code could not be uploaded.`,
                         );
                     }
                 },

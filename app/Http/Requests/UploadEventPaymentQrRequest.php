@@ -32,7 +32,7 @@ class UploadEventPaymentQrRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'qr' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'qr' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ];
     }
 }
