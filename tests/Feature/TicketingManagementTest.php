@@ -132,6 +132,23 @@ it('saves ticket categories, promo codes, and per-event payment instructions', f
     expect($event->fresh()->payment_instructions)->toBe('Pay through GCash or Maya.');
 });
 
+it('allows an event organizer with no explicit restrictions to manage tickets', function () {
+    $event = Event::factory()->create();
+    $organizer = User::factory()->create([
+        'organization_id' => $event->organization_id,
+        'organization_role' => 'member',
+        'organization_permissions' => ['view_events'],
+    ]);
+    $event->users()->attach($organizer, [
+        'role' => 'organizer',
+        'permissions' => json_encode([]),
+    ]);
+
+    $this->actingAs($organizer)
+        ->get(route('events.tickets.index', $event))
+        ->assertOk();
+});
+
 it('creates a paid order with a discount and lets organizers verify and refund it', function () {
     Notification::fake();
     Storage::fake('local');

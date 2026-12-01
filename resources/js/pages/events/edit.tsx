@@ -238,10 +238,12 @@ export default function EditEvent({
             eventPermissionItems.map((item) => item.key),
         );
         const assignedPermissions =
-            member.permissions ??
-            (member.role === 'organizer'
-                ? eventPermissionItems.map((item) => item.key)
-                : ['manage_checkins']);
+            member.permissions === null ||
+            (member.role === 'organizer' && member.permissions.length === 0)
+                ? member.role === 'organizer'
+                    ? eventPermissionItems.map((item) => item.key)
+                    : ['manage_checkins']
+                : member.permissions;
 
         return new Set(
             assignedPermissions.filter((permission) =>

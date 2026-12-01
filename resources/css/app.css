@@ -131,7 +131,7 @@
 
 .dark {
     /* GitHub dark canvas and surface colors with the app's purple accent. */
-    --background: #0d1117;
+    --background: #202830;
     --foreground: #f0f6fc;
     --card: #161b22;
     --card-foreground: #f0f6fc;
@@ -160,7 +160,7 @@
         oklch(0.5 0.134 242.749);
     --chart-5:
         oklch(0.443 0.11 240.79);
-    --sidebar: #010409;
+    --sidebar: #1b222a;
     --sidebar-foreground: #f0f6fc;
     --sidebar-primary: #a371f7;
     --sidebar-primary-foreground: #ffffff;

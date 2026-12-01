@@ -128,6 +128,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             $permissions = json_decode($permissions, true);
         }
 
+        if ($role === 'organizer' && $permissions === []) {
+            return in_array($permission, Organization::EVENT_PERMISSIONS, true);
+        }
+
         if ($assignment !== null && $permissions !== null) {
             return $permission === 'access_event'
                 || in_array($permission, $permissions, true);
