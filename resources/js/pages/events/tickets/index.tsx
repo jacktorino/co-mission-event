@@ -1,47 +1,61 @@
-import { type FormEvent, useEffect, useState } from "react";
-import { Head, Link, router, useForm, usePoll } from "@inertiajs/react";
-import { Eye, Loader2, MoreHorizontal, ReceiptText } from "lucide-react";
+import {
+    type FormEvent,
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+} from 'react';
+import {
+    Head,
+    Link,
+    router,
+    useForm,
+    useHttp,
+    usePoll,
+} from '@inertiajs/react';
+import { Eye, Loader2, MoreHorizontal, ReceiptText } from 'lucide-react';
 import {
     Dialog,
     DialogContent,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-} from "@/components/ui/dialog";
+} from '@/components/ui/dialog';
 import {
     approvePayment,
     proof as paymentProof,
     refund as refundOrder,
     rejectPayment,
     update as updateTicketing,
-} from "@/actions/App/Http/Controllers/TicketingController";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { FileDropzone } from "@/components/file-dropzone";
+    uploadPaymentQr,
+} from '@/actions/App/Http/Controllers/TicketingController';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { FileDropzone } from '@/components/file-dropzone';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from '@/components/ui/dropdown-menu';
 import {
     DateTimePicker,
     type AvailabilityBooking,
-} from "@/components/date-time-picker";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from '@/components/date-time-picker';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@/components/ui/select";
+} from '@/components/ui/select';
 
 type TicketDraft = {
     id?: number;
     name: string;
-    category: "standard" | "early_bird" | "vip";
+    category: 'standard' | 'early_bird' | 'vip';
     description: string;
     price: string;
     quantity_limit: string;
@@ -53,7 +67,7 @@ type TicketDraft = {
 type PromotionDraft = {
     id?: number;
     code: string;
-    discount_type: "percentage" | "fixed";
+    discount_type: 'percentage' | 'fixed';
     discount_value: string;
     usage_limit: string;
     starts_at: string;
@@ -69,10 +83,20 @@ type TicketingFormData = {
     payment_instructions: string;
     gcash_payment_instructions: string;
     maya_payment_instructions: string;
-    gcash_payment_qr: File | null;
-    maya_payment_qr: File | null;
     remove_gcash_payment_qr: boolean;
     remove_maya_payment_qr: boolean;
+};
+
+type PaymentQrProvider = 'gcash' | 'maya';
+
+type PaymentQrUploadForm = {
+    qr: File | null;
+};
+
+type PaymentQrUploadResponse = {
+    provider: PaymentQrProvider;
+    path: string;
+    url: string;
 };
 
 type TicketOrderRecord = {
@@ -121,7 +145,7 @@ type Pagination = {
 
 type TicketTypeRecord = Omit<
     TicketDraft,
-    "sales_starts_at" | "sales_ends_at" | "quantity_limit"
+    'sales_starts_at' | 'sales_ends_at' | 'quantity_limit'
 > & {
     id: number;
     price_cents: number;
@@ -134,7 +158,7 @@ type TicketTypeRecord = Omit<
 
 type PromotionRecord = Omit<
     PromotionDraft,
-    "starts_at" | "ends_at" | "usage_limit"
+    'starts_at' | 'ends_at' | 'usage_limit'
 > & {
     id: number;
     usage_limit: number | null;
@@ -143,50 +167,134 @@ type PromotionRecord = Omit<
 };
 
 function formatPrice(amountCents: number): string {
-    return new Intl.NumberFormat("en-PH", {
-        style: "currency",
-        currency: "PHP",
+    return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
     }).format(amountCents / 100);
 }
 
 function formatDate(value: string | null): string {
     if (value === null) {
-        return "—";
+        return '—';
     }
 
     return new Intl.DateTimeFormat(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
+        dateStyle: 'medium',
+        timeStyle: 'short',
         hour12: true,
     }).format(new Date(value));
 }
 
 function emptyTicket(): TicketDraft {
     return {
-        name: "",
-        category: "standard",
-        description: "",
-        price: "0.00",
-        quantity_limit: "",
-        sales_starts_at: "",
-        sales_ends_at: "",
+        name: '',
+        category: 'standard',
+        description: '',
+        price: '0.00',
+        quantity_limit: '',
+        sales_starts_at: '',
+        sales_ends_at: '',
         is_active: true,
     };
 }
 
 function emptyPromotion(): PromotionDraft {
     return {
-        code: "",
-        discount_type: "percentage",
-        discount_value: "10",
-        usage_limit: "",
-        starts_at: "",
-        ends_at: "",
+        code: '',
+        discount_type: 'percentage',
+        discount_value: '10',
+        usage_limit: '',
+        starts_at: '',
+        ends_at: '',
         is_active: true,
     };
 }
 
-export type TicketingSection = "tickets" | "payments";
+function PaymentQrUploader({
+    eventId,
+    provider,
+    label,
+    onUploaded,
+}: {
+    eventId: number;
+    provider: PaymentQrProvider;
+    label: string;
+    onUploaded: (provider: PaymentQrProvider, url: string) => void;
+}) {
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [uploadError, setUploadError] = useState<string | null>(null);
+    const onUploadedRef = useRef(onUploaded);
+    const upload = useHttp<PaymentQrUploadForm, PaymentQrUploadResponse>(
+        () => ({
+            qr: selectedFile,
+        }),
+    );
+    const uploadPostRef = useRef(upload.post);
+
+    useEffect(() => {
+        onUploadedRef.current = onUploaded;
+    }, [onUploaded]);
+
+    useEffect(() => {
+        uploadPostRef.current = upload.post;
+    }, [upload.post]);
+
+    useEffect(() => {
+        if (selectedFile === null) {
+            return;
+        }
+
+        let cancelled = false;
+        setUploadError(null);
+
+        void uploadPostRef.current(
+            uploadPaymentQr.url({ event: eventId, provider }),
+            {
+                onSuccess: (response) => {
+                    if (cancelled) {
+                        return;
+                    }
+
+                    onUploadedRef.current(provider, response.url);
+                    setSelectedFile(null);
+                },
+                onError: () => {
+                    if (!cancelled) {
+                        setUploadError(
+                            `The ${label} QR code could not be uploaded.`,
+                        );
+                    }
+                },
+            },
+        );
+
+        return () => {
+            cancelled = true;
+        };
+    }, [eventId, label, provider, selectedFile]);
+
+    return (
+        <>
+            <FileDropzone
+                id={`${provider}-payment-qr`}
+                accept="image/jpeg,image/png,image/webp"
+                fileName={selectedFile?.name}
+                onFileChange={setSelectedFile}
+                description="JPG, PNG, or WebP up to 3 MB"
+            />
+            {upload.processing && (
+                <p className="text-sm text-muted-foreground">
+                    Uploading {label} QR code...
+                </p>
+            )}
+            {uploadError && (
+                <p className="text-sm text-destructive">{uploadError}</p>
+            )}
+        </>
+    );
+}
+
+export type TicketingSection = 'tickets' | 'payments';
 
 export function EventTickets({
     event,
@@ -195,7 +303,7 @@ export function EventTickets({
     availabilityBookings,
     orders,
     orderCounts,
-    section = "tickets",
+    section = 'tickets',
 }: {
     event: {
         id: number;
@@ -216,9 +324,9 @@ export function EventTickets({
     orderCounts: Record<string, number>;
     section?: TicketingSection;
 }) {
-    const isPaymentPage = section === "payments";
+    const isPaymentPage = section === 'payments';
     usePoll(5000, {
-        only: ["orders", "orderCounts", "ticketTypes", "availabilityBookings"],
+        only: ['orders', 'orderCounts', 'ticketTypes', 'availabilityBookings'],
     });
 
     const form = useForm<TicketingFormData>({
@@ -230,34 +338,42 @@ export function EventTickets({
                 ...ticket
             }) => ({
                 ...ticket,
-                description: ticket.description ?? "",
+                description: ticket.description ?? '',
                 price: ticket.price,
-                quantity_limit: ticket.quantity_limit?.toString() ?? "",
-                sales_starts_at: ticket.sales_starts_at ?? "",
-                sales_ends_at: ticket.sales_ends_at ?? "",
+                quantity_limit: ticket.quantity_limit?.toString() ?? '',
+                sales_starts_at: ticket.sales_starts_at ?? '',
+                sales_ends_at: ticket.sales_ends_at ?? '',
             }),
         ),
         deleted_ticket_type_ids: [],
         promotions: promotions.map((promotion) => ({
             ...promotion,
             discount_value: promotion.discount_value,
-            usage_limit: promotion.usage_limit?.toString() ?? "",
-            starts_at: promotion.starts_at ?? "",
-            ends_at: promotion.ends_at ?? "",
+            usage_limit: promotion.usage_limit?.toString() ?? '',
+            starts_at: promotion.starts_at ?? '',
+            ends_at: promotion.ends_at ?? '',
         })),
         deleted_promotion_ids: [],
-        payment_instructions: event.payment_instructions ?? "",
+        payment_instructions: event.payment_instructions ?? '',
         gcash_payment_instructions:
             event.gcash_payment_instructions ??
             event.payment_instructions ??
-            "",
+            '',
         maya_payment_instructions:
-            event.maya_payment_instructions ?? event.payment_instructions ?? "",
-        gcash_payment_qr: null,
-        maya_payment_qr: null,
+            event.maya_payment_instructions ?? event.payment_instructions ?? '',
         remove_gcash_payment_qr: false,
         remove_maya_payment_qr: false,
     });
+    const [paymentQrUrls, setPaymentQrUrls] = useState({
+        gcash: event.gcash_qr_url,
+        maya: event.maya_qr_url,
+    });
+    const updatePaymentQrUrl = useCallback(
+        (provider: PaymentQrProvider, url: string): void => {
+            setPaymentQrUrls((current) => ({ ...current, [provider]: url }));
+        },
+        [],
+    );
     const [refundDetails, setRefundDetails] = useState<
         Record<number, { reference: string; note: string }>
     >({});
@@ -268,7 +384,7 @@ export function EventTickets({
         number | null
     >(null);
     const [processingPaymentAction, setProcessingPaymentAction] = useState<
-        "approve" | "reject" | null
+        'approve' | 'reject' | null
     >(null);
     const [viewingProof, setViewingProof] = useState<{
         orderId: number;
@@ -298,8 +414,8 @@ export function EventTickets({
         async function loadProof(): Promise<void> {
             try {
                 const response = await fetch(proofUrl, {
-                    credentials: "same-origin",
-                    headers: { Accept: "application/json" },
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
                     signal: controller.signal,
                 });
 
@@ -310,11 +426,11 @@ export function EventTickets({
                 const payload: { mime_type: string; contents: string } =
                     await response.json();
                 if (
-                    !payload.mime_type.startsWith("image/") &&
-                    payload.mime_type !== "application/pdf"
+                    !payload.mime_type.startsWith('image/') &&
+                    payload.mime_type !== 'application/pdf'
                 ) {
                     throw new Error(
-                        "The uploaded file type cannot be previewed.",
+                        'The uploaded file type cannot be previewed.',
                     );
                 }
 
@@ -333,7 +449,7 @@ export function EventTickets({
                     setProofPreviewError(
                         error instanceof Error
                             ? error.message
-                            : "The payment proof could not be loaded.",
+                            : 'The payment proof could not be loaded.',
                     );
                 }
             }
@@ -351,11 +467,7 @@ export function EventTickets({
 
     const submit = (submission: FormEvent) => {
         submission.preventDefault();
-        form.post(updateTicketing.url(event.id), {
-            forceFormData:
-                form.data.gcash_payment_qr !== null ||
-                form.data.maya_payment_qr !== null,
-        });
+        form.post(updateTicketing.url(event.id));
     };
 
     function updateTicket<K extends keyof TicketDraft>(
@@ -430,18 +542,18 @@ export function EventTickets({
     return (
         <>
             <Head
-                title={`${isPaymentPage ? "Verify Payments" : "Create a Ticket"} - ${event.title}`}
+                title={`${isPaymentPage ? 'Verify Payments' : 'Create a Ticket'} - ${event.title}`}
             />
             <main
-                className={`mx-auto w-full ${isPaymentPage ? "max-w-[1500px]" : "max-w-6xl"} space-y-8 px-4 py-8 sm:px-6 lg:px-10`}
+                className={`mx-auto w-full ${isPaymentPage ? 'max-w-[1500px]' : 'max-w-6xl'} space-y-8 px-4 py-8 sm:px-6 lg:px-10`}
             >
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-2">
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">
                                 {isPaymentPage
-                                    ? "Verify Payments"
-                                    : "Create a Ticket"}
+                                    ? 'Verify Payments'
+                                    : 'Create a Ticket'}
                             </h1>
                             {isPaymentPage && (
                                 <p className="mt-1 text-muted-foreground">
@@ -454,7 +566,7 @@ export function EventTickets({
                     {isPaymentPage && (
                         <div className="flex flex-wrap gap-2 text-sm">
                             <span className="rounded-full border px-3 py-1">
-                                Awaiting payment:{" "}
+                                Awaiting payment:{' '}
                                 {orderCounts.pending_payment ?? 0}
                             </span>
                             <span className="rounded-full border px-3 py-1">
@@ -489,7 +601,7 @@ export function EventTickets({
                                         type="button"
                                         variant="outline"
                                         onClick={() =>
-                                            form.setData("tickets", [
+                                            form.setData('tickets', [
                                                 ...form.data.tickets,
                                                 emptyTicket(),
                                             ])
@@ -527,7 +639,7 @@ export function EventTickets({
                                                 onChange={(change) =>
                                                     updateTicket(
                                                         index,
-                                                        "name",
+                                                        'name',
                                                         change.target.value,
                                                     )
                                                 }
@@ -556,14 +668,14 @@ export function EventTickets({
                                                 value={ticket.category}
                                                 onValueChange={(value) => {
                                                     if (
-                                                        value === "standard" ||
+                                                        value === 'standard' ||
                                                         value ===
-                                                            "early_bird" ||
-                                                        value === "vip"
+                                                            'early_bird' ||
+                                                        value === 'vip'
                                                     ) {
                                                         updateTicket(
                                                             index,
-                                                            "category",
+                                                            'category',
                                                             value,
                                                         );
                                                     }
@@ -604,7 +716,7 @@ export function EventTickets({
                                                 onChange={(change) =>
                                                     updateTicket(
                                                         index,
-                                                        "price",
+                                                        'price',
                                                         change.target.value,
                                                     )
                                                 }
@@ -636,7 +748,7 @@ export function EventTickets({
                                                 onChange={(change) =>
                                                     updateTicket(
                                                         index,
-                                                        "quantity_limit",
+                                                        'quantity_limit',
                                                         change.target.value,
                                                     )
                                                 }
@@ -648,7 +760,7 @@ export function EventTickets({
                                                         (record) =>
                                                             record.id ===
                                                             ticket.id,
-                                                    )?.reserved_count ?? 0}{" "}
+                                                    )?.reserved_count ?? 0}{' '}
                                                     pending or paid
                                                 </p>
                                             )}
@@ -665,7 +777,7 @@ export function EventTickets({
                                                 onChange={(change) =>
                                                     updateTicket(
                                                         index,
-                                                        "description",
+                                                        'description',
                                                         change.target.value,
                                                     )
                                                 }
@@ -684,7 +796,7 @@ export function EventTickets({
                                                 onChange={(value) =>
                                                     updateTicket(
                                                         index,
-                                                        "sales_starts_at",
+                                                        'sales_starts_at',
                                                         value,
                                                     )
                                                 }
@@ -718,7 +830,7 @@ export function EventTickets({
                                                 onChange={(value) =>
                                                     updateTicket(
                                                         index,
-                                                        "sales_ends_at",
+                                                        'sales_ends_at',
                                                         value,
                                                     )
                                                 }
@@ -747,7 +859,7 @@ export function EventTickets({
                                                 onChange={(change) =>
                                                     updateTicket(
                                                         index,
-                                                        "is_active",
+                                                        'is_active',
                                                         change.target.checked,
                                                     )
                                                 }
@@ -793,7 +905,7 @@ export function EventTickets({
                                         type="button"
                                         variant="outline"
                                         onClick={() =>
-                                            form.setData("promotions", [
+                                            form.setData('promotions', [
                                                 ...form.data.promotions,
                                                 emptyPromotion(),
                                             ])
@@ -835,7 +947,7 @@ export function EventTickets({
                                                     onChange={(change) =>
                                                         updatePromotion(
                                                             index,
-                                                            "code",
+                                                            'code',
                                                             change.target.value.toUpperCase(),
                                                         )
                                                     }
@@ -868,12 +980,12 @@ export function EventTickets({
                                                     onValueChange={(value) => {
                                                         if (
                                                             value ===
-                                                                "percentage" ||
-                                                            value === "fixed"
+                                                                'percentage' ||
+                                                            value === 'fixed'
                                                         ) {
                                                             updatePromotion(
                                                                 index,
-                                                                "discount_type",
+                                                                'discount_type',
                                                                 value,
                                                             );
                                                         }
@@ -900,30 +1012,30 @@ export function EventTickets({
                                                     htmlFor={`promo-value-${index}`}
                                                 >
                                                     {promotion.discount_type ===
-                                                    "fixed"
-                                                        ? "Amount (PHP)"
-                                                        : "Percent off"}
+                                                    'fixed'
+                                                        ? 'Amount (PHP)'
+                                                        : 'Percent off'}
                                                 </Label>
                                                 <Input
                                                     id={`promo-value-${index}`}
                                                     type="number"
                                                     min={
                                                         promotion.discount_type ===
-                                                        "fixed"
-                                                            ? "0.01"
-                                                            : "1"
+                                                        'fixed'
+                                                            ? '0.01'
+                                                            : '1'
                                                     }
                                                     max={
                                                         promotion.discount_type ===
-                                                        "percentage"
-                                                            ? "100"
-                                                            : "999999.99"
+                                                        'percentage'
+                                                            ? '100'
+                                                            : '999999.99'
                                                     }
                                                     step={
                                                         promotion.discount_type ===
-                                                        "fixed"
-                                                            ? "0.01"
-                                                            : "1"
+                                                        'fixed'
+                                                            ? '0.01'
+                                                            : '1'
                                                     }
                                                     value={
                                                         promotion.discount_value
@@ -931,7 +1043,7 @@ export function EventTickets({
                                                     onChange={(change) =>
                                                         updatePromotion(
                                                             index,
-                                                            "discount_value",
+                                                            'discount_value',
                                                             change.target.value,
                                                         )
                                                     }
@@ -965,7 +1077,7 @@ export function EventTickets({
                                                     onChange={(change) =>
                                                         updatePromotion(
                                                             index,
-                                                            "usage_limit",
+                                                            'usage_limit',
                                                             change.target.value,
                                                         )
                                                     }
@@ -984,7 +1096,7 @@ export function EventTickets({
                                                     onChange={(value) =>
                                                         updatePromotion(
                                                             index,
-                                                            "starts_at",
+                                                            'starts_at',
                                                             value,
                                                         )
                                                     }
@@ -1022,7 +1134,7 @@ export function EventTickets({
                                                     onChange={(value) =>
                                                         updatePromotion(
                                                             index,
-                                                            "ends_at",
+                                                            'ends_at',
                                                             value,
                                                         )
                                                     }
@@ -1057,7 +1169,7 @@ export function EventTickets({
                                                     onChange={(change) =>
                                                         updatePromotion(
                                                             index,
-                                                            "is_active",
+                                                            'is_active',
                                                             change.target
                                                                 .checked,
                                                         )
@@ -1101,20 +1213,18 @@ export function EventTickets({
                                 {(
                                     [
                                         [
-                                            "gcash",
-                                            "GCash",
-                                            "gcash_payment_instructions",
-                                            "gcash_payment_qr",
-                                            "remove_gcash_payment_qr",
-                                            event.gcash_qr_url,
+                                            'gcash',
+                                            'GCash',
+                                            'gcash_payment_instructions',
+                                            'remove_gcash_payment_qr',
+                                            paymentQrUrls.gcash,
                                         ],
                                         [
-                                            "maya",
-                                            "PayMaya",
-                                            "maya_payment_instructions",
-                                            "maya_payment_qr",
-                                            "remove_maya_payment_qr",
-                                            event.maya_qr_url,
+                                            'maya',
+                                            'PayMaya',
+                                            'maya_payment_instructions',
+                                            'remove_maya_payment_qr',
+                                            paymentQrUrls.maya,
                                         ],
                                     ] as const
                                 ).map(
@@ -1122,7 +1232,6 @@ export function EventTickets({
                                         slug,
                                         label,
                                         instructionKey,
-                                        uploadKey,
                                         removeKey,
                                         qrUrl,
                                     ]) => (
@@ -1171,26 +1280,14 @@ export function EventTickets({
                                                     {label} QR code (JPG, PNG,
                                                     WebP; up to 3 MB)
                                                 </Label>
-                                                <FileDropzone
-                                                    id={`${slug}-payment-qr`}
-                                                    accept="image/jpeg,image/png,image/webp"
-                                                    fileName={
-                                                        form.data[uploadKey]
-                                                            ?.name
+                                                <PaymentQrUploader
+                                                    eventId={event.id}
+                                                    provider={slug}
+                                                    label={label}
+                                                    onUploaded={
+                                                        updatePaymentQrUrl
                                                     }
-                                                    onFileChange={(file) =>
-                                                        form.setData(
-                                                            uploadKey,
-                                                            file,
-                                                        )
-                                                    }
-                                                    description="JPG, PNG, or WebP up to 3 MB"
                                                 />
-                                                {form.errors[uploadKey] && (
-                                                    <p className="text-sm text-destructive">
-                                                        {form.errors[uploadKey]}
-                                                    </p>
-                                                )}
                                                 {qrUrl && (
                                                     <label className="flex items-center gap-2 text-sm">
                                                         <input
@@ -1233,10 +1330,10 @@ export function EventTickets({
                                     disabled={form.processing}
                                 >
                                     {form.processing
-                                        ? "Saving…"
+                                        ? 'Saving…'
                                         : isPaymentPage
-                                          ? "Save payment settings"
-                                          : "Save ticket settings"}
+                                          ? 'Save payment settings'
+                                          : 'Save ticket settings'}
                                 </Button>
                             </div>
                         </>
@@ -1283,8 +1380,8 @@ export function EventTickets({
                                                 const refund = refundDetails[
                                                     order.id
                                                 ] ?? {
-                                                    reference: "",
-                                                    note: "",
+                                                    reference: '',
+                                                    note: '',
                                                 };
 
                                                 return (
@@ -1319,23 +1416,23 @@ export function EventTickets({
                                                                     order.ticket_name
                                                                 }
                                                             </p>
-                                                            <p className="capitalize text-muted-foreground">
+                                                            <p className="text-muted-foreground capitalize">
                                                                 {order.ticket_category.replaceAll(
-                                                                    "_",
-                                                                    " ",
+                                                                    '_',
+                                                                    ' ',
                                                                 )}
                                                             </p>
                                                             {order.discount_cents >
                                                                 0 && (
                                                                 <p className="text-xs text-muted-foreground">
-                                                                    Discount:{" "}
+                                                                    Discount:{' '}
                                                                     {formatPrice(
                                                                         order.discount_cents,
                                                                     )}
                                                                 </p>
                                                             )}
                                                         </td>
-                                                        <td className="whitespace-nowrap px-4 py-4 font-semibold">
+                                                        <td className="px-4 py-4 font-semibold whitespace-nowrap">
                                                             {formatPrice(
                                                                 order.total_cents,
                                                             )}
@@ -1350,7 +1447,7 @@ export function EventTickets({
                                                                                 .method
                                                                         }
                                                                     </p>
-                                                                    <p className="capitalize text-muted-foreground">
+                                                                    <p className="text-muted-foreground capitalize">
                                                                         {
                                                                             order
                                                                                 .payment
@@ -1361,7 +1458,7 @@ export function EventTickets({
                                                                         .payment
                                                                         .reference_number && (
                                                                         <p className="text-xs text-muted-foreground">
-                                                                            Ref:{" "}
+                                                                            Ref:{' '}
                                                                             {
                                                                                 order
                                                                                     .payment
@@ -1373,7 +1470,7 @@ export function EventTickets({
                                                                         .payment
                                                                         .review_note && (
                                                                         <p className="max-w-[18rem] text-xs text-muted-foreground">
-                                                                            Note:{" "}
+                                                                            Note:{' '}
                                                                             {
                                                                                 order
                                                                                     .payment
@@ -1393,24 +1490,24 @@ export function EventTickets({
                                                                 variant="outline"
                                                                 className={
                                                                     order.status ===
-                                                                    "paid"
-                                                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                                    'paid'
+                                                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                                                                         : order.status ===
-                                                                            "pending_payment"
-                                                                          ? "border-amber-200 bg-amber-50 text-amber-700"
+                                                                            'pending_payment'
+                                                                          ? 'border-amber-200 bg-amber-50 text-amber-700'
                                                                           : order.status ===
-                                                                              "refunded"
-                                                                            ? "border-slate-200 bg-slate-100 text-slate-700"
-                                                                            : "border-rose-200 bg-rose-50 text-rose-700"
+                                                                              'refunded'
+                                                                            ? 'border-slate-200 bg-slate-100 text-slate-700'
+                                                                            : 'border-rose-200 bg-rose-50 text-rose-700'
                                                                 }
                                                             >
                                                                 {order.status.replaceAll(
-                                                                    "_",
-                                                                    " ",
+                                                                    '_',
+                                                                    ' ',
                                                                 )}
                                                             </Badge>
-                                                            <p className="mt-2 capitalize text-xs text-muted-foreground">
-                                                                Registration:{" "}
+                                                            <p className="mt-2 text-xs text-muted-foreground capitalize">
+                                                                Registration:{' '}
                                                                 {
                                                                     order
                                                                         .attendee
@@ -1418,7 +1515,7 @@ export function EventTickets({
                                                                 }
                                                             </p>
                                                         </td>
-                                                        <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">
+                                                        <td className="px-4 py-4 whitespace-nowrap text-muted-foreground">
                                                             {formatDate(
                                                                 order.created_at,
                                                             )}
@@ -1445,7 +1542,7 @@ export function EventTickets({
                                                                                     order
                                                                                         .payment
                                                                                         ?.proof_mime ??
-                                                                                    "application/octet-stream",
+                                                                                    'application/octet-stream',
                                                                                 url: paymentProof.url(
                                                                                     {
                                                                                         event: event.id,
@@ -1455,7 +1552,7 @@ export function EventTickets({
                                                                                 ),
                                                                                 canReview:
                                                                                     order.status ===
-                                                                                    "pending_payment",
+                                                                                    'pending_payment',
                                                                             },
                                                                         )
                                                                     }
@@ -1490,7 +1587,7 @@ export function EventTickets({
                                                                         transactions
                                                                     </DropdownMenuItem>
                                                                     {order.status ===
-                                                                        "paid" &&
+                                                                        'paid' &&
                                                                         order.total_cents >
                                                                             0 && (
                                                                             <DropdownMenuItem
@@ -1519,8 +1616,8 @@ export function EventTickets({
                                         const refund = refundDetails[
                                             order.id
                                         ] ?? {
-                                            reference: "",
-                                            note: "",
+                                            reference: '',
+                                            note: '',
                                         };
 
                                         return (
@@ -1534,18 +1631,18 @@ export function EventTickets({
                                                             {
                                                                 order.attendee
                                                                     .name
-                                                            }{" "}
-                                                            ·{" "}
+                                                            }{' '}
+                                                            ·{' '}
                                                             {order.ticket_name}
                                                         </h3>
                                                         <p className="text-sm text-muted-foreground">
                                                             {
                                                                 order.attendee
                                                                     .email
-                                                            }{" "}
-                                                            ·{" "}
-                                                            {order.order_number}{" "}
-                                                            ·{" "}
+                                                            }{' '}
+                                                            ·{' '}
+                                                            {order.order_number}{' '}
+                                                            ·{' '}
                                                             {formatDate(
                                                                 order.created_at,
                                                             )}
@@ -1553,8 +1650,8 @@ export function EventTickets({
                                                     </div>
                                                     <span className="rounded-full border px-3 py-1 text-sm capitalize">
                                                         {order.status.replaceAll(
-                                                            "_",
-                                                            " ",
+                                                            '_',
+                                                            ' ',
                                                         )}
                                                     </span>
                                                 </header>
@@ -1597,7 +1694,7 @@ export function EventTickets({
                                                 {order.payment && (
                                                     <div className="grid gap-2 rounded-lg bg-muted/40 p-4 text-sm">
                                                         <p>
-                                                            Method:{" "}
+                                                            Method:{' '}
                                                             <span className="font-medium capitalize">
                                                                 {
                                                                     order
@@ -1605,7 +1702,7 @@ export function EventTickets({
                                                                         .method
                                                                 }
                                                             </span>
-                                                            {" · "}
+                                                            {' · '}
                                                             <span className="capitalize">
                                                                 {
                                                                     order
@@ -1618,7 +1715,7 @@ export function EventTickets({
                                                             .reference_number && (
                                                             <p>
                                                                 Payment
-                                                                reference:{" "}
+                                                                reference:{' '}
                                                                 {
                                                                     order
                                                                         .payment
@@ -1645,7 +1742,7 @@ export function EventTickets({
                                                                             order
                                                                                 .payment
                                                                                 ?.proof_mime ??
-                                                                            "application/octet-stream",
+                                                                            'application/octet-stream',
                                                                         url: paymentProof.url(
                                                                             {
                                                                                 event: event.id,
@@ -1655,7 +1752,7 @@ export function EventTickets({
                                                                         ),
                                                                         canReview:
                                                                             order.status ===
-                                                                            "pending_payment",
+                                                                            'pending_payment',
                                                                     },
                                                                 )
                                                             }
@@ -1666,7 +1763,7 @@ export function EventTickets({
                                                         {order.payment
                                                             .review_note && (
                                                             <p className="text-muted-foreground">
-                                                                Review note:{" "}
+                                                                Review note:{' '}
                                                                 {
                                                                     order
                                                                         .payment
@@ -1678,7 +1775,7 @@ export function EventTickets({
                                                             .refund_reference && (
                                                             <p>
                                                                 Refund
-                                                                reference:{" "}
+                                                                reference:{' '}
                                                                 {
                                                                     order
                                                                         .payment
@@ -1689,7 +1786,7 @@ export function EventTickets({
                                                     </div>
                                                 )}
                                                 {order.status ===
-                                                    "pending_payment" && (
+                                                    'pending_payment' && (
                                                     <div className="flex flex-wrap gap-2 border-t pt-4">
                                                         <Button
                                                             type="button"
@@ -1728,7 +1825,7 @@ export function EventTickets({
                                                         </Button>
                                                     </div>
                                                 )}
-                                                {order.status === "paid" &&
+                                                {order.status === 'paid' &&
                                                     order.total_cents > 0 && (
                                                         <div className="grid gap-3 border-t pt-4 sm:grid-cols-[1fr_1fr_auto]">
                                                             <div className="grid gap-1">
@@ -1801,9 +1898,9 @@ export function EventTickets({
                                                                 className="self-end"
                                                                 disabled={
                                                                     refund.reference.trim() ===
-                                                                        "" ||
+                                                                        '' ||
                                                                     refund.note.trim() ===
-                                                                        ""
+                                                                        ''
                                                                 }
                                                                 onClick={() =>
                                                                     router.post(
@@ -1847,10 +1944,10 @@ export function EventTickets({
                                                                 >
                                                                     <p className="font-medium capitalize">
                                                                         {transaction.kind.replaceAll(
-                                                                            "_",
-                                                                            " ",
-                                                                        )}{" "}
-                                                                        ·{" "}
+                                                                            '_',
+                                                                            ' ',
+                                                                        )}{' '}
+                                                                        ·{' '}
                                                                         {
                                                                             transaction.status
                                                                         }
@@ -1858,12 +1955,12 @@ export function EventTickets({
                                                                     <p className="text-muted-foreground">
                                                                         {formatDate(
                                                                             transaction.created_at,
-                                                                        )}{" "}
-                                                                        ·{" "}
+                                                                        )}{' '}
+                                                                        ·{' '}
                                                                         {
                                                                             transaction.actor_name
                                                                         }
-                                                                        {" · "}
+                                                                        {' · '}
                                                                         {formatPrice(
                                                                             transaction.amount_cents,
                                                                         )}
@@ -1896,15 +1993,15 @@ export function EventTickets({
                                         asChild
                                         size="sm"
                                         variant={
-                                            link.active ? "default" : "outline"
+                                            link.active ? 'default' : 'outline'
                                         }
                                         disabled={!link.url}
                                     >
-                                        <Link href={link.url ?? "#"}>
+                                        <Link href={link.url ?? '#'}>
                                             {link.label
-                                                .replace(/<[^>]*>/g, "")
-                                                .replace("&laquo;", "«")
-                                                .replace("&raquo;", "»")}
+                                                .replace(/<[^>]*>/g, '')
+                                                .replace('&laquo;', '«')
+                                                .replace('&raquo;', '»')}
                                         </Link>
                                     </Button>
                                 ))}
@@ -1940,12 +2037,12 @@ export function EventTickets({
                                             key={`${transaction.kind}-${index}`}
                                             className="relative"
                                         >
-                                            <span className="absolute -left-[1.9rem] top-1 size-3 rounded-full border-2 border-background bg-primary ring-1 ring-primary/30" />
+                                            <span className="absolute top-1 -left-[1.9rem] size-3 rounded-full border-2 border-background bg-primary ring-1 ring-primary/30" />
                                             <p className="font-medium capitalize">
                                                 {transaction.kind.replaceAll(
-                                                    "_",
-                                                    " ",
-                                                )}{" "}
+                                                    '_',
+                                                    ' ',
+                                                )}{' '}
                                                 <span className="font-normal text-muted-foreground">
                                                     · {transaction.status}
                                                 </span>
@@ -1953,8 +2050,8 @@ export function EventTickets({
                                             <p className="text-sm text-muted-foreground">
                                                 {formatDate(
                                                     transaction.created_at,
-                                                )}{" "}
-                                                · {transaction.actor_name} ·{" "}
+                                                )}{' '}
+                                                · {transaction.actor_name} ·{' '}
                                                 {formatPrice(
                                                     transaction.amount_cents,
                                                 )}
@@ -1987,7 +2084,7 @@ export function EventTickets({
                     {refundDialogOrder && (
                         <div className="space-y-4">
                             <p className="text-sm text-muted-foreground">
-                                Record the refund for{" "}
+                                Record the refund for{' '}
                                 {refundDialogOrder.order_number}.
                             </p>
                             <div className="grid gap-2">
@@ -1999,7 +2096,7 @@ export function EventTickets({
                                     placeholder="Refund reference"
                                     value={
                                         refundDetails[refundDialogOrder.id]
-                                            ?.reference ?? ""
+                                            ?.reference ?? ''
                                     }
                                     onChange={(change) =>
                                         setRefundDetails((current) => ({
@@ -2009,7 +2106,7 @@ export function EventTickets({
                                                 note:
                                                     current[
                                                         refundDialogOrder.id
-                                                    ]?.note ?? "",
+                                                    ]?.note ?? '',
                                             },
                                         }))
                                     }
@@ -2024,7 +2121,7 @@ export function EventTickets({
                                     placeholder="Refund note"
                                     value={
                                         refundDetails[refundDialogOrder.id]
-                                            ?.note ?? ""
+                                            ?.note ?? ''
                                     }
                                     onChange={(change) =>
                                         setRefundDetails((current) => ({
@@ -2033,7 +2130,7 @@ export function EventTickets({
                                                 reference:
                                                     current[
                                                         refundDialogOrder.id
-                                                    ]?.reference ?? "",
+                                                    ]?.reference ?? '',
                                                 note: change.target.value,
                                             },
                                         }))
@@ -2062,8 +2159,8 @@ export function EventTickets({
                                         const refund = refundDetails[
                                             refundDialogOrder.id
                                         ] ?? {
-                                            reference: "",
-                                            note: "",
+                                            reference: '',
+                                            note: '',
                                         };
                                         router.post(
                                             refundOrder.url({
@@ -2106,7 +2203,7 @@ export function EventTickets({
                     </DialogHeader>
                     {proofPreviewError && (
                         <div className="flex min-h-0 flex-1 items-center justify-center rounded-md border bg-muted p-6 text-center text-sm text-destructive">
-                            Unable to display this payment proof.{" "}
+                            Unable to display this payment proof.{' '}
                             {proofPreviewError}
                         </div>
                     )}
@@ -2116,7 +2213,7 @@ export function EventTickets({
                         </div>
                     )}
                     {proofPreviewUrl &&
-                        viewingProof?.mimeType.startsWith("image/") && (
+                        viewingProof?.mimeType.startsWith('image/') && (
                             <img
                                 src={proofPreviewUrl}
                                 alt={`Payment proof for ${viewingProof.attendeeName}`}
@@ -2124,7 +2221,7 @@ export function EventTickets({
                             />
                         )}
                     {proofPreviewUrl &&
-                        viewingProof?.mimeType === "application/pdf" && (
+                        viewingProof?.mimeType === 'application/pdf' && (
                             <iframe
                                 src={proofPreviewUrl}
                                 title={`Payment proof ${viewingProof.orderNumber}`}
@@ -2139,7 +2236,7 @@ export function EventTickets({
                                 disabled={processingPaymentAction !== null}
                                 onClick={() =>
                                     (() => {
-                                        setProcessingPaymentAction("reject");
+                                        setProcessingPaymentAction('reject');
                                         router.post(
                                             rejectPayment.url({
                                                 event: event.id,
@@ -2160,7 +2257,7 @@ export function EventTickets({
                                     })()
                                 }
                             >
-                                {processingPaymentAction === "reject" && (
+                                {processingPaymentAction === 'reject' && (
                                     <Loader2 className="size-4 animate-spin" />
                                 )}
                                 Reject payment
@@ -2170,7 +2267,7 @@ export function EventTickets({
                                 disabled={processingPaymentAction !== null}
                                 onClick={() =>
                                     (() => {
-                                        setProcessingPaymentAction("approve");
+                                        setProcessingPaymentAction('approve');
                                         router.post(
                                             approvePayment.url({
                                                 event: event.id,
@@ -2191,7 +2288,7 @@ export function EventTickets({
                                     })()
                                 }
                             >
-                                {processingPaymentAction === "approve" && (
+                                {processingPaymentAction === 'approve' && (
                                     <Loader2 className="size-4 animate-spin" />
                                 )}
                                 Approve payment

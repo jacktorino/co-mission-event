@@ -80,8 +80,6 @@ class UpdateEventTicketingRequest extends FormRequest
             'payment_instructions' => ['nullable', 'string', 'max:2000'],
             'gcash_payment_instructions' => ['nullable', 'string', 'max:2000'],
             'maya_payment_instructions' => ['nullable', 'string', 'max:2000'],
-            'gcash_payment_qr' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
-            'maya_payment_qr' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
             'remove_gcash_payment_qr' => ['sometimes', 'boolean'],
             'remove_maya_payment_qr' => ['sometimes', 'boolean'],
         ];
@@ -142,8 +140,6 @@ class UpdateEventTicketingRequest extends FormRequest
                     && trim((string) $this->input('payment_instructions', '')) === ''
                     && trim((string) $this->input('gcash_payment_instructions', '')) === ''
                     && trim((string) $this->input('maya_payment_instructions', '')) === ''
-                    && ! $this->hasFile('gcash_payment_qr')
-                    && ! $this->hasFile('maya_payment_qr')
                     && $event->gcash_qr_path === null
                     && $event->maya_qr_path === null
                 ) {

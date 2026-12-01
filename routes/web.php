@@ -148,6 +148,9 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         ->group(function () {
             Route::get('/', [TicketingController::class, 'index'])
                 ->name('index');
+            Route::post('/payment-qr/{provider}', [TicketingController::class, 'uploadPaymentQr'])
+                ->whereIn('provider', ['gcash', 'maya'])
+                ->name('payment-qr.store');
             Route::match(['post', 'put'], '/', [TicketingController::class, 'update'])
                 ->name('update');
             Route::get('/orders/{ticketOrder}/proof', [TicketingController::class, 'proof'])

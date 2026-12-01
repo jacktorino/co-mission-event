@@ -132,6 +132,32 @@ it('saves ticket categories, promo codes, and per-event payment instructions', f
     expect($event->fresh()->payment_instructions)->toBe('Pay through GCash or Maya.');
 });
 
+it('uploads payment QR codes through the dedicated endpoint', function () {
+    Storage::fake('public');
+    $event = Event::factory()->create();
+    $owner = $event->organizer()->firstOrFail();
+    $file = UploadedFile::fake()->image('gcash.png');
+
+    $response = $this->actingAs($owner)
+        ->post(
+            route('events.tickets.payment-qr.store', [
+                'event' => $event,
+                'provider' => 'gcash',
+            ]),
+            ['qr' => $file],
+            ['Accept' => 'application/json'],
+        )
+        ->assertOk()
+        ->assertJsonPath('provider', 'gcash')
+        ->assertJsonStructure(['provider', 'path', 'url']);
+
+    $path = $event->fresh()->gcash_qr_path;
+
+    expect($path)->not->toBeNull();
+    expect($response->json('url'))->toBe('/storage/'.ltrim((string) $path, '/'));
+    Storage::disk('public')->assertExists($path);
+});
+
 it('allows an event organizer with no explicit restrictions to manage tickets', function () {
     $event = Event::factory()->create();
     $organizer = User::factory()->create([

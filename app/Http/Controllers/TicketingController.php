@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateEventTicketingRequest;
+use App\Http\Requests\UploadEventPaymentQrRequest;
 use App\Models\Event;
 use App\Models\TicketOrder;
 use App\Models\TicketPayment;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -42,6 +44,44 @@ class TicketingController extends Controller
         EventAvailabilityService $availability,
     ): Response {
         return $this->renderIndex($request, $event, $availability, 'payments');
+    }
+
+    public function uploadPaymentQr(
+        UploadEventPaymentQrRequest $request,
+        Event $event,
+        string $provider,
+    ): JsonResponse {
+        $qrUpload = $request->file('qr');
+
+        if (! $qrUpload instanceof UploadedFile) {
+            throw new RuntimeException('Unable to read the event payment QR code.');
+        }
+
+        $attribute = $provider === 'gcash' ? 'gcash_qr_path' : 'maya_qr_path';
+        $oldQrPath = $event->{$attribute};
+        $path = $qrUpload->storePublicly('events/payment-qr', 'public');
+
+        if (! is_string($path)) {
+            throw new RuntimeException('Unable to store the event payment QR code.');
+        }
+
+        try {
+            $event->update([$attribute => $path]);
+        } catch (Throwable $exception) {
+            Storage::disk('public')->delete($path);
+
+            throw $exception;
+        }
+
+        if ($oldQrPath !== null && $oldQrPath !== $path) {
+            Storage::disk('public')->delete($oldQrPath);
+        }
+
+        return response()->json([
+            'provider' => $provider,
+            'path' => $path,
+            'url' => '/storage/'.ltrim($path, '/'),
+        ]);
     }
 
     private function renderIndex(
@@ -200,27 +240,7 @@ class TicketingController extends Controller
             'gcash_qr_path' => $event->gcash_qr_path,
             'maya_qr_path' => $event->maya_qr_path,
         ];
-        $newQrPaths = [];
-
-        foreach ([
-            'gcash_payment_qr' => 'gcash_qr_path',
-            'maya_payment_qr' => 'maya_qr_path',
-        ] as $input => $attribute) {
-            $qrUpload = $request->file($input);
-
-            if ($qrUpload !== null) {
-                $path = $qrUpload->storePublicly('events/payment-qr', 'public');
-
-                if (! is_string($path)) {
-                    throw new RuntimeException('Unable to store the event payment QR code.');
-                }
-
-                $newQrPaths[$attribute] = $path;
-            }
-        }
-
-        try {
-            DB::transaction(function () use ($data, $event, $newQrPaths): void {
+        DB::transaction(function () use ($data, $event): void {
                 $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
 
                 foreach ($data['deleted_ticket_type_ids'] ?? [] as $ticketId) {
@@ -336,22 +356,13 @@ class TicketingController extends Controller
                     'gcash_qr_path' => 'remove_gcash_payment_qr',
                     'maya_qr_path' => 'remove_maya_payment_qr',
                 ] as $attribute => $removeInput) {
-                    if (isset($newQrPaths[$attribute])) {
-                        $eventPayload[$attribute] = $newQrPaths[$attribute];
-                    } elseif ($this->toBoolean($data[$removeInput] ?? false)) {
+                    if ($this->toBoolean($data[$removeInput] ?? false)) {
                         $eventPayload[$attribute] = null;
                     }
                 }
 
                 $lockedEvent->update($eventPayload);
-            });
-        } catch (Throwable $exception) {
-            foreach ($newQrPaths as $newQrPath) {
-                Storage::disk('public')->delete($newQrPath);
-            }
-
-            throw $exception;
-        }
+        });
 
         $event->refresh();
 
