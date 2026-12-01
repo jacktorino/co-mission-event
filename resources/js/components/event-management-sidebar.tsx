@@ -85,9 +85,14 @@ export default function EventManagementSidebar({
     }, [pendingPayments, pendingRegistrations]);
 
     function isActive(href: string): boolean {
+        const overviewPath = manageEvent.url(event.id);
         const checkinPath = checkinIndex.url(event.id);
         const ticketsPath = ticketsIndex.url(event.id);
         const paymentsPath = paymentsIndex.url(event.id);
+
+        if (href === overviewPath) {
+            return currentPath === overviewPath;
+        }
 
         if (
             href === attendeesIndex.url(event.id) &&
