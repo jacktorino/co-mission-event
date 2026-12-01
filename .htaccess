@@ -1,12 +1,11 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Keep application source, dependencies, and environment files private.
-    RewriteRule ^(?:app|bootstrap|config|database|resources|routes|storage|tests|vendor)(?:/|$) - [F,L,NC]
+    RewriteRule ^storage/(.*)$ public/storage/$1 [END]
+
+    RewriteRule ^(?:app|bootstrap|config|database|resources|routes|tests|vendor)(?:/|$) - [F,L,NC]
     RewriteRule ^(?:\.env|artisan|composer\.(?:json|lock)|package(?:-lock)?\.json|phpunit\.xml|pint\.json|tsconfig\.json|vite\.config\.ts)(?:$|/) - [F,L,NC]
 
-    # Hostinger Web hosting serves public_html directly. Route it to Laravel's
-    # public directory without exposing /public in the browser URL.
     RewriteCond %{REQUEST_URI} !^/public(?:/|$)
     RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>
