@@ -221,14 +221,11 @@ function PaymentQrUploader({
     label: string;
     onUploaded: (provider: PaymentQrProvider, url: string) => void;
 }) {
-    const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [uploadError, setUploadError] = useState<string | null>(null);
     const onUploadedRef = useRef(onUploaded);
-    const upload = useHttp<PaymentQrUploadForm, PaymentQrUploadResponse>(
-        () => ({
-            qr: selectedFile,
-        }),
-    );
+    const upload = useHttp<PaymentQrUploadForm, PaymentQrUploadResponse>({
+        qr: null,
+    });
     const uploadPostRef = useRef(upload.post);
 
     useEffect(() => {
@@ -240,7 +237,7 @@ function PaymentQrUploader({
     }, [upload.post]);
 
     useEffect(() => {
-        if (selectedFile === null) {
+        if (upload.data.qr === null) {
             return;
         }
 
@@ -256,7 +253,7 @@ function PaymentQrUploader({
                     }
 
                     onUploadedRef.current(provider, response.url);
-                    setSelectedFile(null);
+                    upload.setData('qr', null);
                 },
                 onError: () => {
                     if (!cancelled) {
@@ -271,15 +268,18 @@ function PaymentQrUploader({
         return () => {
             cancelled = true;
         };
-    }, [eventId, label, provider, selectedFile]);
+    }, [eventId, label, provider, upload.data.qr]);
 
     return (
         <>
             <FileDropzone
                 id={`${provider}-payment-qr`}
                 accept="image/jpeg,image/png,image/webp"
-                fileName={selectedFile?.name}
-                onFileChange={setSelectedFile}
+                fileName={upload.data.qr?.name}
+                onFileChange={(file) => {
+                    setUploadError(null);
+                    upload.setData('qr', file);
+                }}
                 description="JPG, PNG, or WebP up to 3 MB"
             />
             {upload.processing && (
