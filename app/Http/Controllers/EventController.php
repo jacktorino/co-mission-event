@@ -144,6 +144,8 @@ class EventController extends Controller
         $this->ensureEventBelongsToOrganization($request->user(), $event);
         $event->load(['type.category', 'venues']);
         $publicShareDetails = $this->eventPublicShareDetails($event);
+        $canManageRegistrations = $request->user()->canManageEvent($event, 'manage_registrations');
+        $canManageTickets = $request->user()->canManageEvent($event, 'manage_tickets');
         $eventStaff = $event->users()
             ->select('users.id', 'users.name', 'users.email', 'event_user.role as assigned_role', 'event_user.permissions')
             ->get()
@@ -169,11 +171,17 @@ class EventController extends Controller
             'event' => [
                 'id' => $event->id,
                 'can_edit' => $request->user()->canManageEvent($event, 'manage_event_features'),
-                'can_manage_registrations' => $request->user()->canManageEvent($event, 'manage_registrations'),
+                'can_manage_registrations' => $canManageRegistrations,
                 'can_manage_attendees' => $request->user()->canManageEvent($event, 'manage_attendees'),
                 'can_manage_schedule' => $request->user()->canManageEvent($event, 'manage_schedule'),
-                'can_manage_tickets' => $request->user()->canManageEvent($event, 'manage_tickets'),
+                'can_manage_tickets' => $canManageTickets,
                 'can_check_in' => $request->user()->canManageEvent($event, 'manage_checkins'),
+                'pending_payments' => $canManageTickets
+                    ? $event->ticketOrders()->where('status', 'pending_payment')->count()
+                    : 0,
+                'pending_registrations' => $canManageRegistrations
+                    ? $event->registrations()->where('status', 'pending')->count()
+                    : 0,
                 'slug' => $event->slug,
                 'title' => $event->title,
                 'description' => $event->description,
