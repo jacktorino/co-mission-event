@@ -90,7 +90,7 @@ type TicketingFormData = {
 type PaymentQrProvider = 'gcash' | 'maya';
 
 type PaymentQrUploadForm = {
-    qr: File | null;
+    qr: string | null;
 };
 
 type PaymentQrUploadResponse = {
@@ -221,6 +221,7 @@ function PaymentQrUploader({
     label: string;
     onUploaded: (provider: PaymentQrProvider, url: string) => void;
 }) {
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [uploadError, setUploadError] = useState<string | null>(null);
     const onUploadedRef = useRef(onUploaded);
     const upload = useHttp<PaymentQrUploadForm, PaymentQrUploadResponse>({
@@ -253,6 +254,7 @@ function PaymentQrUploader({
                     }
 
                     onUploadedRef.current(provider, response.url);
+                    setSelectedFile(null);
                     upload.setData('qr', null);
                 },
                 onError: (errors) => {
@@ -279,10 +281,33 @@ function PaymentQrUploader({
             <FileDropzone
                 id={`${provider}-payment-qr`}
                 accept="image/jpeg,image/png,image/webp"
-                fileName={upload.data.qr?.name}
+                fileName={selectedFile?.name}
                 onFileChange={(file) => {
                     setUploadError(null);
-                    upload.setData('qr', file);
+                    setSelectedFile(file);
+
+                    if (file === null) {
+                        upload.setData('qr', null);
+
+                        return;
+                    }
+
+                    const reader = new FileReader();
+
+                    reader.onload = () => {
+                        if (typeof reader.result === 'string') {
+                            upload.setData('qr', reader.result);
+                        }
+                    };
+
+                    reader.onerror = () => {
+                        setUploadError(
+                            'The ' + label + ' QR code could not be read.',
+                        );
+                        upload.setData('qr', null);
+                    };
+
+                    reader.readAsDataURL(file);
                 }}
                 description="JPG, PNG, or WebP up to 3 MB"
             />

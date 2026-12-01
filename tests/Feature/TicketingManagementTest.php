@@ -136,16 +136,15 @@ it('uploads payment QR codes through the dedicated endpoint', function () {
     Storage::fake('public');
     $event = Event::factory()->create();
     $owner = $event->organizer()->firstOrFail();
-    $file = UploadedFile::fake()->image('gcash.png');
+    $file = paymentProofImage();
 
     $response = $this->actingAs($owner)
-        ->post(
+        ->postJson(
             route('events.tickets.payment-qr.store', [
                 'event' => $event,
                 'provider' => 'gcash',
             ]),
-            ['qr' => $file],
-            ['Accept' => 'application/json'],
+            ['qr' => 'data:image/png;base64,' . base64_encode((string) $file->getContent())],
         )
         ->assertOk()
         ->assertJsonPath('provider', 'gcash')

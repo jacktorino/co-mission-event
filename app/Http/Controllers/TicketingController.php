@@ -18,10 +18,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -51,17 +51,12 @@ class TicketingController extends Controller
         Event $event,
         string $provider,
     ): JsonResponse {
-        $qrUpload = $request->file('qr');
-
-        if (! $qrUpload instanceof UploadedFile) {
-            throw new RuntimeException('Unable to read the event payment QR code.');
-        }
-
         $attribute = $provider === 'gcash' ? 'gcash_qr_path' : 'maya_qr_path';
         $oldQrPath = $event->{$attribute};
-        $path = $qrUpload->storePublicly('events/payment-qr', 'public');
+        ['contents' => $contents, 'extension' => $extension] = $request->decodedQr();
+        $path = 'events/payment-qr/'.Str::random(40).'.'.$extension;
 
-        if (! is_string($path)) {
+        if (! Storage::disk('public')->put($path, $contents)) {
             throw new RuntimeException('Unable to store the event payment QR code.');
         }
 
