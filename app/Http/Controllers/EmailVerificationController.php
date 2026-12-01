@@ -19,6 +19,6 @@ class EmailVerificationController extends Controller
             event(new Verified($user));
         }
 
-        return redirect()->route('home')->with('status', 'email-verified');
+        return redirect()->route('login')->with('status', 'email-verified');
     }
 }
