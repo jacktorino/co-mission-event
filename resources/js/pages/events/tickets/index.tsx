@@ -73,7 +73,6 @@ type TicketingFormData = {
     maya_payment_qr: File | null;
     remove_gcash_payment_qr: boolean;
     remove_maya_payment_qr: boolean;
-    _method: "put";
 };
 
 type TicketOrderRecord = {
@@ -258,7 +257,6 @@ export function EventTickets({
         maya_payment_qr: null,
         remove_gcash_payment_qr: false,
         remove_maya_payment_qr: false,
-        _method: "put",
     });
     const [refundDetails, setRefundDetails] = useState<
         Record<number, { reference: string; note: string }>
@@ -353,7 +351,11 @@ export function EventTickets({
 
     const submit = (submission: FormEvent) => {
         submission.preventDefault();
-        form.post(updateTicketing.url(event.id), { forceFormData: true });
+        form.post(updateTicketing.url(event.id), {
+            forceFormData:
+                form.data.gcash_payment_qr !== null ||
+                form.data.maya_payment_qr !== null,
+        });
     };
 
     function updateTicket<K extends keyof TicketDraft>(

@@ -148,7 +148,7 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         ->group(function () {
             Route::get('/', [TicketingController::class, 'index'])
                 ->name('index');
-            Route::put('/', [TicketingController::class, 'update'])
+            Route::match(['post', 'put'], '/', [TicketingController::class, 'update'])
                 ->name('update');
             Route::get('/orders/{ticketOrder}/proof', [TicketingController::class, 'proof'])
                 ->name('proof');

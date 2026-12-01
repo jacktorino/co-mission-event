@@ -76,7 +76,7 @@ it('saves ticket categories, promo codes, and per-event payment instructions', f
     $owner = $event->organizer()->firstOrFail();
 
     $this->actingAs($owner)
-        ->put(route('events.tickets.update', $event), [
+        ->post(route('events.tickets.update', $event), [
             'tickets' => [
                 [
                     'name' => 'VIP',
