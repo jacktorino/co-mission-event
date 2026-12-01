@@ -195,7 +195,7 @@ export default function EventManagementSidebar({
                     <span className="shrink-0">{item.icon}</span>
                     <span className="hidden lg:inline">{item.title}</span>
                     {item.count !== undefined && item.count > 0 && (
-                        <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5 text-[10px] leading-none font-semibold text-destructive-foreground">
+                        <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5 text-[10px] leading-none font-semibold text-white">
                             {item.count > 99 ? '99+' : item.count}
                         </span>
                     )}
