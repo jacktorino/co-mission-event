@@ -4,9 +4,13 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -29,6 +33,17 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        VerifyEmail::createUrlUsing(function (User $user): string {
+            return URL::temporarySignedRoute(
+                'verification.public',
+                CarbonImmutable::now()->addMinutes(config('auth.verification.expire', 60)),
+                [
+                    'user' => $user,
+                    'hash' => sha1($user->getEmailForVerification()),
+                ],
+            );
+        });
+
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();

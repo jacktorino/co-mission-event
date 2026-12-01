@@ -3,6 +3,7 @@
 
 use App\Http\Controllers\AttendeeCommunicationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\EventAttendeeController;
 use App\Http\Controllers\EventCertificateController;
 use App\Http\Controllers\EventCheckinController;
@@ -32,6 +33,10 @@ use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', WelcomeController::class)->name('home');
+
+Route::get('/email/verify-account/{user}/{hash}', EmailVerificationController::class)
+    ->middleware(['signed', 'throttle:6,1'])
+    ->name('verification.public');
 
 Route::get('/auth/google/redirect', [GoogleAuthenticationController::class, 'redirect'])
     ->middleware('guest')
