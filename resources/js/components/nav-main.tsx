@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 
 import {
     SidebarGroup,
+    SidebarMenuBadge,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
@@ -48,6 +49,11 @@ export function NavMain({ items }: { items: NavItem[] }) {
                                     </span>
                                 </Link>
                             </SidebarMenuButton>
+                            {item.badge !== undefined && item.badge > 0 && (
+                                <SidebarMenuBadge className="bg-destructive text-white">
+                                    {item.badge > 99 ? '99+' : item.badge}
+                                </SidebarMenuBadge>
+                            )}
                         </SidebarMenuItem>
                     );
                 })}

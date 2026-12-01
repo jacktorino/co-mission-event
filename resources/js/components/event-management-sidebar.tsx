@@ -1,5 +1,4 @@
 import { Link, usePage } from '@inertiajs/react';
-import { useEffect, useRef } from 'react';
 import {
     Award,
     BellRing,
@@ -25,7 +24,6 @@ import { index as checkinIndex } from '@/routes/events/attendees/check-in';
 import { index as certificatesIndex } from '@/actions/App/Http/Controllers/EventCertificateController';
 import { manage as manageEvent } from '@/routes/events';
 import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
 
 export type EventManagementNavigation = {
     id: number;
@@ -50,39 +48,6 @@ export default function EventManagementSidebar({
     const currentPath = url.split('?')[0];
     const pendingPayments = event.pending_payments ?? 0;
     const pendingRegistrations = event.pending_registrations ?? 0;
-    const previousCounts = useRef({
-        pendingPayments,
-        pendingRegistrations,
-    });
-
-    useEffect(() => {
-        const previous = previousCounts.current;
-
-        if (pendingPayments > previous.pendingPayments) {
-            const count = pendingPayments - previous.pendingPayments;
-            toast.info(
-                count +
-                    ' new payment' +
-                    (count === 1 ? '' : 's') +
-                    ' need verification.',
-            );
-        }
-
-        if (pendingRegistrations > previous.pendingRegistrations) {
-            const count = pendingRegistrations - previous.pendingRegistrations;
-            toast.info(
-                count +
-                    ' new registration' +
-                    (count === 1 ? '' : 's') +
-                    ' need review.',
-            );
-        }
-
-        previousCounts.current = {
-            pendingPayments,
-            pendingRegistrations,
-        };
-    }, [pendingPayments, pendingRegistrations]);
 
     function isActive(href: string): boolean {
         const overviewPath = manageEvent.url(event.id);

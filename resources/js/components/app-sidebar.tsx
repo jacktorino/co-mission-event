@@ -31,6 +31,19 @@ import {
 import { index as platformUsersIndex } from "@/routes/platform/users";
 import type { NavItem } from "@/types";
 
+type AppSidebarPageProps = {
+    auth: {
+        user: {
+            organization_id: number | null;
+            is_platform_admin: boolean;
+        };
+    };
+    notificationCounts?: {
+        pending_payments: number;
+        pending_registrations: number;
+    };
+};
+
 const organizationNavItems: NavItem[] = [
     {
         title: "Home",
@@ -60,16 +73,25 @@ const organizationNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
-    const { auth } = usePage().props;
+    const { auth, notificationCounts } = usePage<AppSidebarPageProps>().props;
     const { currentUrl } = useCurrentUrl();
     const hasOrganization = auth.user.organization_id !== null;
     const isPlatformAdmin = auth.user.is_platform_admin;
+    const pendingNotificationCount =
+        (notificationCounts?.pending_payments ?? 0) +
+        (notificationCounts?.pending_registrations ?? 0);
     const isAnalyticsRoute = currentUrl.startsWith("/organization/analytics");
     const mainNavItems: NavItem[] = [
         ...(hasOrganization
             ? organizationNavItems.map((item) =>
-                  item.title === "Events" && currentUrl.startsWith("/events/")
-                      ? { ...item, isActive: true }
+                  item.title === "Events"
+                      ? {
+                            ...item,
+                            badge: pendingNotificationCount,
+                            ...(currentUrl.startsWith("/events/")
+                                ? { isActive: true }
+                                : {}),
+                        }
                       : item.title === "Organization"
                         ? {
                               ...item,

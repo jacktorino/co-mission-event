@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     CalendarDays,
     Check,
@@ -178,8 +178,6 @@ export default function EditEvent({
     eventStaff: EventStaffMember[];
     canManageStaff: boolean;
 }) {
-    usePoll(5000, { only: ['event'] });
-
     const [copiedText, copyLink] = useClipboard();
     const [copyFailed, setCopyFailed] = useState(false);
     const [isEditFormVisible, setIsEditFormVisible] = useState(false);

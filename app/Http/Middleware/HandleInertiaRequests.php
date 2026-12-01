@@ -2,6 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Event;
+use App\Models\Registration;
+use App\Models\TicketOrder;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -41,8 +46,57 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'notificationCounts' => fn (): array => $this->notificationCounts($request),
             'organizationName' => $request->user()?->organization?->name,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /**
+     * @return array{pending_payments: int, pending_registrations: int}
+     */
+    private function notificationCounts(Request $request): array
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return [
+                'pending_payments' => 0,
+                'pending_registrations' => 0,
+            ];
+        }
+
+        $eventsQuery = Event::query()->select('id');
+
+        if (! $user->isPlatformAdmin()) {
+            $eventsQuery->where(function (Builder $query) use ($user): void {
+                $query
+                    ->where('organizer_id', $user->id)
+                    ->orWhereHas('users', fn (Builder $users): Builder => $users->whereKey($user->id));
+
+                if ($user->organization_id !== null) {
+                    $query->orWhere('organization_id', $user->organization_id);
+                }
+            });
+        }
+
+        $events = $eventsQuery->get();
+        $ticketEventIds = $events
+            ->filter(fn (Event $event): bool => $user->canManageEvent($event, 'manage_tickets'))
+            ->modelKeys();
+        $registrationEventIds = $events
+            ->filter(fn (Event $event): bool => $user->canManageEvent($event, 'manage_registrations'))
+            ->modelKeys();
+
+        return [
+            'pending_payments' => TicketOrder::query()
+                ->whereIn('event_id', $ticketEventIds)
+                ->where('status', 'pending_payment')
+                ->count(),
+            'pending_registrations' => Registration::query()
+                ->whereIn('event_id', $registrationEventIds)
+                ->where('status', 'pending')
+                ->count(),
         ];
     }
 }
