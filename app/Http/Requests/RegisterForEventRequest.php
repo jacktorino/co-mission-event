@@ -7,6 +7,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 use LogicException;
 
 class RegisterForEventRequest extends FormRequest
@@ -148,8 +149,8 @@ class RegisterForEventRequest extends FormRequest
                 : ['prohibited'],
             'reference_number' => ['nullable', 'string', 'max:100'],
             'payment_proof' => $requiresPayment
-                ? ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'extensions:jpg,jpeg,png,webp,pdf', 'max:5120']
-                : ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'extensions:jpg,jpeg,png,webp,pdf', 'max:5120'],
+                ? ['required', 'string', 'max:7000000']
+                : ['nullable', 'string', 'max:7000000'],
         ];
 
         foreach ($questions as $question) {
@@ -178,6 +179,83 @@ class RegisterForEventRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $proof = $this->input('payment_proof');
+
+            if (! is_string($proof) || $proof === '') {
+                return;
+            }
+
+            if (! preg_match(
+                '/^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+\/=\r\n]+)$/',
+                $proof,
+                $matches,
+            )) {
+                $validator->errors()->add(
+                    'payment_proof',
+                    'The payment proof must be a JPEG, PNG, WebP, or PDF file.',
+                );
+
+                return;
+            }
+
+            $contents = base64_decode($matches[2], true);
+
+            if ($contents === false || strlen($contents) > 5 * 1024 * 1024) {
+                $validator->errors()->add(
+                    'payment_proof',
+                    'The payment proof may not be larger than 5 MB.',
+                );
+
+                return;
+            }
+
+            if ($matches[1] === 'application/pdf') {
+                if (! str_starts_with($contents, '%PDF-')) {
+                    $validator->errors()->add('payment_proof', 'The PDF payment proof is invalid.');
+                }
+
+                return;
+            }
+
+            $image = @getimagesizefromstring($contents);
+
+            if ($image === false || ($image['mime'] ?? null) !== $matches[1]) {
+                $validator->errors()->add('payment_proof', 'The image payment proof is invalid.');
+            }
+        });
+    }
+
+    /**
+     * @return array{contents: string, extension: string}|null
+     */
+    public function decodedPaymentProof(): ?array
+    {
+        $proof = $this->validated('payment_proof');
+
+        if (! is_string($proof) || $proof === '') {
+            return null;
+        }
+
+        preg_match(
+            '/^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+\/=\r\n]+)$/',
+            $proof,
+            $matches,
+        );
+
+        return [
+            'contents' => base64_decode($matches[2], true),
+            'extension' => match ($matches[1]) {
+                'image/jpeg' => 'jpg',
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                'application/pdf' => 'pdf',
+            },
+        ];
     }
 
     /** @return array<int, int> */

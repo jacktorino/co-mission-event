@@ -13,8 +13,8 @@ use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,12 +30,12 @@ class RegistrationController extends Controller
         TicketOrderService $ticketOrders,
     ): RedirectResponse {
         $ticketPurchase = $request->ticketPurchaseData();
-        $paymentProof = $request->file('payment_proof');
+        $paymentProof = $request->decodedPaymentProof();
 
-        if ($ticketPurchase !== null && $paymentProof instanceof UploadedFile) {
-            $paymentProofPath = $paymentProof->store('ticket-payments', 'local');
+        if ($ticketPurchase !== null && $paymentProof !== null) {
+            $paymentProofPath = 'ticket-payments/'.Str::random(40).'.'.$paymentProof['extension'];
 
-            if (! is_string($paymentProofPath)) {
+            if (! Storage::disk('local')->put($paymentProofPath, $paymentProof['contents'])) {
                 throw new RuntimeException('Unable to store payment proof.');
             }
 

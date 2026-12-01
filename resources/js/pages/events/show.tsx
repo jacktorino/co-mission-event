@@ -321,6 +321,12 @@ export default function PublicEvent({
     const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
     const [selectedSessionIds, setSelectedSessionIds] = useState<number[]>([]);
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
+    const [paymentProofName, setPaymentProofName] = useState<string | null>(
+        null,
+    );
+    const [paymentProofData, setPaymentProofData] = useState<string | null>(
+        null,
+    );
     const [showSubmittedRegistration, setShowSubmittedRegistration] = useState(
         submittedRegistration !== null,
     );
@@ -1226,9 +1232,44 @@ export default function PublicEvent({
                                                                 </Label>
                                                                 <FileDropzone
                                                                     id="payment-proof"
-                                                                    name="payment_proof"
                                                                     accept="image/jpeg,image/png,image/webp,application/pdf"
+                                                                    fileName={paymentProofName}
+                                                                    onFileChange={(file) => {
+                                                                        setPaymentProofName(
+                                                                            file?.name ?? null,
+                                                                        );
+
+                                                                        if (file === null) {
+                                                                            setPaymentProofData(null);
+
+                                                                            return;
+                                                                        }
+
+                                                                        const reader =
+                                                                            new FileReader();
+
+                                                                        reader.onload = () => {
+                                                                            setPaymentProofData(
+                                                                                typeof reader.result ===
+                                                                                    'string'
+                                                                                    ? reader.result
+                                                                                    : null,
+                                                                            );
+                                                                        };
+                                                                        reader.onerror = () =>
+                                                                            setPaymentProofData(
+                                                                                null,
+                                                                            );
+                                                                        reader.readAsDataURL(
+                                                                            file,
+                                                                        );
+                                                                    }}
                                                                     description="JPG, PNG, WebP, or PDF up to 5 MB"
+                                                                />
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="payment_proof"
+                                                                    value={paymentProofData ?? ''}
                                                                 />
                                                                 {errors.payment_proof && (
                                                                     <p className="text-sm text-destructive">

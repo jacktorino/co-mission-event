@@ -53,7 +53,7 @@ function paidTicketRegistrationPayload(
         'promo_code' => $promoCode,
         'payment_method' => 'gcash',
         'reference_number' => 'GC-REFERENCE-123',
-        'payment_proof' => paymentProofImage(),
+        'payment_proof' => 'data:image/png;base64,'.base64_encode((string) paymentProofImage()->getContent()),
     ];
 }
 
