@@ -249,17 +249,15 @@ Pull or redeploy the latest `main` commit, then run:
 
 The `config.platform.php` setting in `composer.json` keeps local dependency resolution compatible with production even when local development uses a newer PHP version. Keep the lock file committed and use `composer update` locally when dependencies need to change.
 
-### 3. Set the Laravel document root
+### 3. Serve Laravel's public directory on Hostinger Web hosting
 
-Laravel must serve the public directory, not the repository root.
+Hostinger Web hosting serves the website from `public_html` and may not provide a document-root field for the main website. This repository includes a root `.htaccess` that internally routes requests from `public_html` to Laravel's `public` directory while blocking application source files and dependencies.
 
-Set the domain document root to the public folder inside the deployed project. The exact absolute path depends on the Hostinger account username, but it will look similar to:
+Keep the Git deployment root as:
 
-    /home/USERNAME/domains/comission.uvbeams.com/PROJECT/public
+    /home/USERNAME/domains/comission.uvbeams.com/public_html
 
-If the Git deployment root is already the domain's application directory, select:
-
-    PROJECT/public
+Do not move `public/index.php` or expose the repository folders directly. After deployment, confirm that `public/.htaccess` and `public/index.php` exist and that the root `.htaccess` is present.
 
 Do not expose the repository root, .env, storage, vendor, or database files as the web document root.
 
