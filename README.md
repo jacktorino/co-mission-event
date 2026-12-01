@@ -4,7 +4,7 @@ Co-Mission is a Laravel and Inertia React event-management platform for creating
 
 ## Technology
 
-- Laravel with PHP 8.5
+- Laravel with PHP 8.3 or newer
 - Inertia.js and React
 - TypeScript
 - Tailwind CSS
@@ -205,6 +205,49 @@ The script runs npm run build, stages the source and compiled assets, creates th
 9. Enable automatic deployment.
 
 Hostinger's Git integration supports GitHub or GitLab repositories and can redeploy the selected branch after pushes. Use Hostinger's deployment history to confirm the commit and deployment status.
+
+### After Hostinger shows Completed
+
+The Git screen showing State: Completed means the repository files were copied successfully. Laravel still needs the following one-time server configuration:
+
+1. Set the website PHP version to 8.3 or newer in Advanced, then PHP Configuration. Hostinger's current environment for this domain is PHP 8.3.37.
+2. Set the website document root to the deployed project's public folder:
+
+    /home/USERNAME/domains/comission.uvbeams.com/public_html/public
+
+   The Git deployment root can remain public_html. Only the public subdirectory should be exposed to the browser.
+3. Create the production .env file in the repository root, which is public_html, not inside public_html/public.
+4. Create the Hostinger MySQL database and put its credentials in .env.
+5. Open Hostinger SSH or the File Manager terminal and run:
+
+    cd ~/domains/comission.uvbeams.com/public_html
+    composer install --no-dev --prefer-dist --optimize-autoloader
+    php artisan key:generate
+    php artisan migrate --force
+    php artisan storage:link
+    php artisan optimize
+
+6. Make sure storage and bootstrap/cache are writable.
+7. Point the comission DNS record to Hostinger if the DNS is managed outside Hostinger.
+8. Issue the SSL certificate and confirm that https://comission.uvbeams.com uses HTTPS.
+9. Test login, event creation, public registration, QR-code display, payment approval email, and event-team permissions.
+
+Do not upload .env to GitHub. Git auto-deployment will not overwrite it because it is ignored by Git.
+
+### Composer deployment failure: incompatible lock file
+
+If Hostinger shows:
+
+    Your lock file does not contain a compatible set of packages. Please run composer update.
+
+Do not run composer update on the server. The lock file is resolved for PHP 8.3.37, and the production Symfony packages are kept on the Symfony 7.4 line, which is compatible with Hostinger's PHP version.
+
+Pull or redeploy the latest `main` commit, then run:
+
+    cd ~/domains/comission.uvbeams.com/public_html
+    composer install --no-dev --prefer-dist --optimize-autoloader
+
+The `config.platform.php` setting in `composer.json` keeps local dependency resolution compatible with production even when local development uses a newer PHP version. Keep the lock file committed and use `composer update` locally when dependencies need to change.
 
 ### 3. Set the Laravel document root
 
