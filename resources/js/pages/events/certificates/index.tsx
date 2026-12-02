@@ -9,6 +9,7 @@ import {
 import { Head, router, useForm } from "@inertiajs/react";
 import {
     generate as generateCertificates,
+    issueBulk as issueBulkCertificates,
     update as updateCertificateDesign,
 } from "@/actions/App/Http/Controllers/EventCertificateController";
 import { FileDropzone } from "@/components/file-dropzone";
@@ -138,9 +139,12 @@ type Recipient = {
     checked_in_at: string | null;
     attendance_status: "attended" | "not_attended";
     eligibility_status: "eligible" | "not_eligible";
-    certificate_status: "issued" | "pending";
+    certificate_status: "issued" | "pending" | "revoked" | "reissued";
     certificate_number: string | null;
-    preview_url: string | null;
+    preview_url: string;
+    issue_url: string | null;
+    reissue_url: string | null;
+    revoke_url: string | null;
 };
 type RecipientDirectory = {
     data: Recipient[];
@@ -958,6 +962,8 @@ export default function EventCertificates({
     const [clipboard, setClipboard] = useState<CanvasElement | null>(null);
     const [zoom, setZoom] = useState(78);
     const [showGrid, setShowGrid] = useState(false);
+    const [selectedRecipients, setSelectedRecipients] = useState<number[]>([]);
+    const [isIssuingRecipients, setIsIssuingRecipients] = useState(false);
     const [backgroundPreview, setBackgroundPreview] = useState<string | null>(
         design.background_image_url,
     );
@@ -984,6 +990,43 @@ export default function EventCertificates({
         [form.data.template],
     );
     const canIssueCertificates = design.enabled && form.data.enabled;
+
+    function toggleRecipient(id: number): void {
+        setSelectedRecipients((current) =>
+            current.includes(id)
+                ? current.filter((selected) => selected !== id)
+                : [...current, id],
+        );
+    }
+
+    function issueSelectedRecipients(): void {
+        if (selectedRecipients.length === 0) {
+            return;
+        }
+
+        router.post(
+            issueBulkCertificates.url(event.id),
+            { registration_ids: selectedRecipients },
+            {
+                preserveScroll: true,
+                onSuccess: () => setSelectedRecipients([]),
+                onStart: () => setIsIssuingRecipients(true),
+                onFinish: () => setIsIssuingRecipients(false),
+            },
+        );
+    }
+
+    function issueAllEligibleRecipients(): void {
+        if (!window.confirm("Issue certificates to all currently eligible attendees?")) {
+            return;
+        }
+
+        router.post(issueBulkCertificates.url(event.id), {}, {
+            preserveScroll: true,
+            onStart: () => setIsIssuingRecipients(true),
+            onFinish: () => setIsIssuingRecipients(false),
+        });
+    }
 
     useEffect(() => {
         if (form.data.background_image === null) {
@@ -2822,6 +2865,23 @@ export default function EventCertificates({
                                 </p>
                             </div>
                             <div className="flex flex-wrap gap-2">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={!canIssueCertificates || isIssuingRecipients}
+                                    onClick={issueAllEligibleRecipients}
+                                >
+                                    {isIssuingRecipients ? "Issuing certificates…" : "Issue all eligible"}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={!canIssueCertificates || selectedRecipients.length === 0 || isIssuingRecipients}
+                                    onClick={issueSelectedRecipients}
+                                >
+                                    Issue selected ({selectedRecipients.length})
+                                </Button>
                                 <Input
                                     defaultValue={recipientFilters.search}
                                     placeholder="Search name or email"
@@ -2873,16 +2933,27 @@ export default function EventCertificates({
                             <table className="w-full text-left text-sm">
                                 <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
                                     <tr>
+                                        <th className="w-10 px-3 py-2 font-medium" />
                                         <th className="px-3 py-2 font-medium">Attendee</th>
                                         <th className="px-3 py-2 font-medium">Registration</th>
                                         <th className="px-3 py-2 font-medium">Attendance</th>
                                         <th className="px-3 py-2 font-medium">Eligibility</th>
                                         <th className="px-3 py-2 font-medium">Certificate</th>
+                                        <th className="px-3 py-2 font-medium">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
                                     {recipientDirectory.data.map((recipient) => (
                                         <tr key={recipient.id}>
+                                            <td className="px-3 py-3">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedRecipients.includes(recipient.id)}
+                                                    disabled={!recipient.issue_url}
+                                                    onChange={() => toggleRecipient(recipient.id)}
+                                                    aria-label={`Select ${recipient.name}`}
+                                                />
+                                            </td>
                                             <td className="px-3 py-3">
                                                 <div className="font-medium">{recipient.name}</div>
                                                 <div className="text-xs text-muted-foreground">{recipient.email}</div>
@@ -2895,21 +2966,40 @@ export default function EventCertificates({
                                                 </span>
                                             </td>
                                             <td className="px-3 py-3">
-                                                    {recipient.preview_url ? (
-                                                    <Button type="button" size="sm" variant="outline" asChild>
+                                                <Button type="button" size="sm" variant="outline" asChild>
                                                         <a href={recipient.preview_url} target="_blank" rel="noreferrer">
-                                                                {recipient.certificate_number ?? "Preview"}
+                                                            {recipient.certificate_number ?? "Preview"}
                                                         </a>
+                                                </Button>
+                                                <div className="mt-1 text-xs capitalize text-muted-foreground">{recipient.certificate_status}</div>
+                                            </td>
+                                            <td className="space-x-1 px-3 py-3">
+                                                {recipient.issue_url && (
+                                                    <Button type="button" size="sm" onClick={() => router.post(recipient.issue_url!, {}, { preserveScroll: true })}>
+                                                        Issue
                                                     </Button>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">Pending</span>
+                                                )}
+                                                {recipient.reissue_url && (
+                                                    <Button type="button" size="sm" variant="outline" onClick={() => window.confirm("Reissue this certificate? The current certificate will be kept as history.") && router.post(recipient.reissue_url!, {}, { preserveScroll: true })}>
+                                                        Reissue
+                                                    </Button>
+                                                )}
+                                                {recipient.revoke_url && (
+                                                    <Button type="button" size="sm" variant="destructive" onClick={() => {
+                                                        const reason = window.prompt("Reason for revocation:");
+                                                        if (reason?.trim()) {
+                                                            router.post(recipient.revoke_url!, { reason }, { preserveScroll: true });
+                                                        }
+                                                    }}>
+                                                        Revoke
+                                                    </Button>
                                                 )}
                                             </td>
                                         </tr>
                                     ))}
                                     {recipientDirectory.data.length === 0 && (
                                         <tr>
-                                            <td colSpan={5} className="px-3 py-8 text-center text-sm text-muted-foreground">
+                                            <td colSpan={7} className="px-3 py-8 text-center text-sm text-muted-foreground">
                                                 No recipients match these filters.
                                             </td>
                                         </tr>

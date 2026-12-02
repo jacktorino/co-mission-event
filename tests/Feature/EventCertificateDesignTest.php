@@ -397,3 +397,55 @@ test('certificate recipients use configured eligibility and expose live director
         $design->fresh(),
     )->pluck('id')->all())->toContain($notCheckedIn->id);
 });
+
+test('organizers can issue, reissue, revoke, and bulk issue certificates safely', function () {
+    $design = $this->event->certificateDesign()->create([
+        ...certificateDesignPayload(),
+        'eligibility_mode' => 'checked_in',
+        'status' => 'active',
+        'created_by' => $this->owner->id,
+    ]);
+    $first = Registration::factory()->create(['event_id' => $this->event->id, 'checked_in_at' => now()]);
+    $second = Registration::factory()->create(['event_id' => $this->event->id, 'checked_in_at' => now()]);
+
+    $firstIssue = $this->actingAs($this->owner)
+        ->post(route('events.certificates.recipients.issue', [$this->event, $first]));
+    $firstIssue->assertRedirect();
+
+    $certificate = $first->fresh()->certificate;
+    expect($certificate)->not->toBeNull();
+
+    $this->actingAs($this->owner)
+        ->post(route('events.certificates.recipients.issue', [$this->event, $first]))
+        ->assertSessionHasErrors('certificate');
+
+    $this->actingAs($this->owner)
+        ->post(route('events.certificates.reissue', [$this->event, $certificate]))
+        ->assertRedirect();
+
+    $history = $first->fresh()->certificates()->orderBy('id')->get();
+    expect($history)->toHaveCount(2)
+        ->and($history[0]->status)->toBe('reissued')
+        ->and($history[1]->status)->toBe('issued')
+        ->and($history[1]->reissued_from_id)->toBe($history[0]->id);
+
+    $active = $history[1];
+    $this->actingAs($this->owner)
+        ->post(route('events.certificates.revoke', [$this->event, $active]), ['reason' => 'Attendance record corrected.'])
+        ->assertRedirect();
+
+    expect($active->fresh()->status)->toBe('revoked')
+        ->and($active->fresh()->revocation_reason)->toBe('Attendance record corrected.');
+
+    $this->get(route('certificates.show', $active->identifier))->assertNotFound();
+
+    $this->actingAs($this->owner)
+        ->post(route('events.certificates.issue', $this->event), [
+            'registration_ids' => [$first->id, $second->id],
+        ])
+        ->assertRedirect();
+
+    expect($second->fresh()->certificate)->not->toBeNull()
+        ->and($first->fresh()->certificates()->where('status', 'issued')->count())->toBe(1)
+        ->and($design->fresh()->versions()->count())->toBeGreaterThanOrEqual(1);
+});

@@ -71,7 +71,13 @@ class Registration extends Model
     /** @return HasOne<Certificate, $this> */
     public function certificate(): HasOne
     {
-        return $this->hasOne(Certificate::class);
+        return $this->hasOne(Certificate::class)->where('status', 'issued');
+    }
+
+    /** @return HasMany<Certificate, $this> */
+    public function certificates(): HasMany
+    {
+        return $this->hasMany(Certificate::class);
     }
 
     /** @return HasMany<AttendeeCommunication, $this> */

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\RevokeEventCertificateRequest;
 use App\Http\Requests\UpdateEventCertificateDesignRequest;
 use App\Models\Certificate;
 use App\Models\CertificateDesign;
@@ -14,8 +15,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class EventCertificateController extends Controller
 {
@@ -83,17 +86,17 @@ class EventCertificateController extends Controller
                     : null,
             ],
             'eligibleCount' => $eligibleCount,
-            'issuedCount' => $event->certificates()->count(),
+            'issuedCount' => $event->certificates()->where('status', 'issued')->count(),
             'certificateStats' => [
                 'registered' => $registeredCount,
                 'eligible' => $eligibleCount,
-                'issued' => $event->certificates()->count(),
+                'issued' => $event->certificates()->where('status', 'issued')->count(),
                 'pending' => $pendingCount,
             ],
             'certificateEligibilityModes' => $certificates->eligibilityModeDefinitions(),
             'recipientDirectory' => $directory,
             'recipientFilters' => $filters,
-            'certificates' => $event->certificates()
+            'certificates' => $event->certificates()->where('status', 'issued')
                 ->with('registration:id,name,email')
                 ->latest('issued_at')
                 ->limit(20)
@@ -214,6 +217,109 @@ class EventCertificateController extends Controller
         return back()->with('success', "Issued {$created} new certificate(s) to eligible attendees.");
     }
 
+    public function issueRecipient(
+        Request $request,
+        Event $event,
+        Registration $registration,
+        EventCertificateService $certificates,
+    ): RedirectResponse {
+        $this->ensureEventIsManageable($request, $event);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+
+        $certificates->issue($event, $registration, $actor);
+
+        return back()->with('success', "Certificate issued to {$registration->name}.");
+    }
+
+    public function issueBulk(
+        Request $request,
+        Event $event,
+        EventCertificateService $certificates,
+    ): RedirectResponse {
+        $this->ensureEventIsManageable($request, $event);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        abort_unless($event->certificateDesign?->enabled, 422, 'Enable certificates before issuing them.');
+
+        $validated = $request->validate([
+            'registration_ids' => ['nullable', 'array', 'max:1000'],
+            'registration_ids.*' => ['integer'],
+        ]);
+        $ids = array_values(array_filter($validated['registration_ids'] ?? [], 'is_int'));
+        $query = $certificates->eligibleRegistrations($event, $event->certificateDesign)
+            ->whereDoesntHave('certificate')
+            ->orderBy('id');
+        if ($ids !== []) {
+            $query->whereIn('registrations.id', $ids);
+        }
+
+        $results = ['requested' => 0, 'issued' => 0, 'skipped' => 0, 'failed' => 0];
+        $failures = [];
+        $query->chunkById(100, function ($registrations) use ($event, $certificates, $actor, &$results, &$failures): void {
+            foreach ($registrations as $registration) {
+                $results['requested']++;
+                try {
+                    $certificates->issue($event, $registration, $actor);
+                    $results['issued']++;
+                } catch (ValidationException $exception) {
+                    $results['failed']++;
+                    $failures[] = ['name' => $registration->name, 'message' => $exception->getMessage()];
+                } catch (Throwable $exception) {
+                    report($exception);
+                    $results['failed']++;
+                    $failures[] = ['name' => $registration->name, 'message' => 'Unexpected issuance error.'];
+                }
+            }
+        });
+
+        if ($ids !== []) {
+            $results['skipped'] = count($ids) - $results['requested'];
+        }
+
+        $failureNames = collect($failures)->pluck('name')->implode(', ');
+        Inertia::flash('toast', [
+            'type' => $results['failed'] > 0 ? 'warning' : 'success',
+            'message' => $failureNames === ''
+                ? "Issued {$results['issued']} certificate(s) successfully."
+                : "Issued {$results['issued']} certificate(s); {$results['failed']} failed: {$failureNames}",
+        ]);
+
+        return back();
+    }
+
+    public function reissueRecipient(
+        Request $request,
+        Event $event,
+        Certificate $certificate,
+        EventCertificateService $certificates,
+    ): RedirectResponse {
+        $this->ensureEventIsManageable($request, $event);
+        abort_unless($certificate->event_id === $event->id, 404);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $registration = $certificate->registration()->firstOrFail();
+
+        $certificates->reissue($event, $registration, $actor);
+
+        return back()->with('success', "Certificate reissued to {$registration->name}.");
+    }
+
+    public function revokeCertificate(
+        RevokeEventCertificateRequest $request,
+        Event $event,
+        Certificate $certificate,
+        EventCertificateService $certificates,
+    ): RedirectResponse {
+        abort_unless($certificate->event_id === $event->id, 404);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+
+        $certificates->revoke($event, $certificate, $actor, $request->validated('reason'));
+
+        return back()->with('success', "Certificate {$certificate->identifier} was revoked.");
+    }
+
     /** @return array{search: string, status: string, attendance: string, eligibility: string, issuance: string} */
     private function recipientFilters(Request $request): array
     {
@@ -236,7 +342,7 @@ class EventCertificateController extends Controller
 
     /**
      * @param  array{search: string, status: string, attendance: string, eligibility: string, issuance: string}  $filters
-     * @return LengthAwarePaginator<int, array{id: int, name: string, email: string, registration_status: string, registered_at: string|null, checked_in_at: string|null, attendance_status: string, eligibility_status: string, certificate_status: string, certificate_number: string|null, preview_url: string}>
+     * @return LengthAwarePaginator<int, array{id: int, name: string, email: string, registration_status: string, registered_at: string|null, checked_in_at: string|null, attendance_status: string, eligibility_status: string, certificate_status: string, certificate_number: string|null, preview_url: string, issue_url: string|null, reissue_url: string|null, revoke_url: string|null}>
      */
     private function recipientDirectory(
         Event $event,
@@ -245,7 +351,7 @@ class EventCertificateController extends Controller
         EventCertificateService $certificates,
     ): LengthAwarePaginator {
         $query = $event->registrations()
-            ->with('certificate:id,registration_id,identifier,issued_at')
+            ->with('certificate:id,registration_id,identifier,issued_at,status', 'certificates:id,registration_id,identifier,issued_at,status')
             ->select('registrations.*')
             ->distinct()
             ->orderBy('name');
@@ -298,6 +404,11 @@ class EventCertificateController extends Controller
         $paginator->setCollection($paginator->getCollection()->map(function ($registration) use ($event, $design, $certificates): array {
             $eligible = $certificates->isRegistrationEligible($event, $registration, $design);
             $certificate = $registration->certificate;
+            $latestHistorical = $registration->certificates->sortByDesc('issued_at')->first();
+            $activeStatus = $certificate?->status;
+            $historicalStatus = $latestHistorical?->status;
+            $status = $activeStatus
+                ?? ($historicalStatus === 'reissued' ? 'reissued' : ($historicalStatus === 'revoked' ? 'revoked' : 'pending'));
 
             return [
                 'id' => $registration->id,
@@ -308,9 +419,18 @@ class EventCertificateController extends Controller
                 'checked_in_at' => $registration->checked_in_at?->toIso8601String(),
                 'attendance_status' => $registration->checked_in_at === null ? 'not_attended' : 'attended',
                 'eligibility_status' => $eligible ? 'eligible' : 'not_eligible',
-                'certificate_status' => $certificate === null ? 'pending' : 'issued',
-                'certificate_number' => $certificate?->identifier,
+                'certificate_status' => $status,
+                'certificate_number' => ($certificate ?? $latestHistorical)?->identifier,
                 'preview_url' => route('events.certificates.recipients.preview', [$event, $registration]),
+                'issue_url' => $certificate === null && $eligible
+                    ? route('events.certificates.recipients.issue', [$event, $registration])
+                    : null,
+                'reissue_url' => $certificate === null || $status !== 'issued'
+                    ? null
+                    : route('events.certificates.reissue', [$event, $certificate]),
+                'revoke_url' => $certificate === null || $status !== 'issued'
+                    ? null
+                    : route('events.certificates.revoke', [$event, $certificate]),
             ];
         }));
 
@@ -319,6 +439,7 @@ class EventCertificateController extends Controller
 
     public function show(Certificate $certificate, EventCertificateService $certificates): Response
     {
+        abort_unless($certificate->status === 'issued', 404);
         $certificate->load(['event.certificateDesign', 'designVersion', 'registration']);
         $design = $certificate->event->certificateDesign;
         $version = $certificate->design_version_id === null

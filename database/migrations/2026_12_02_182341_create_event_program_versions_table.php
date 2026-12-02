@@ -22,7 +22,10 @@ return new class extends Migration
             $table->timestamp('published_at');
             $table->foreignId('published_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
-            $table->unique(['event_program_design_id', 'version_number']);
+            $table->unique(
+                ['event_program_design_id', 'version_number'],
+                'event_program_versions_design_version_unique',
+            );
         });
     }
 

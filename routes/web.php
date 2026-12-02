@@ -189,9 +189,19 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
             Route::get('/', [EventCertificateController::class, 'index'])->name('index');
             Route::put('/', [EventCertificateController::class, 'update'])->name('update');
             Route::post('/generate', [EventCertificateController::class, 'generate'])->name('generate');
+            Route::post('/issue', [EventCertificateController::class, 'issueBulk'])->name('issue');
+            Route::post('/recipients/{registration}/issue', [EventCertificateController::class, 'issueRecipient'])
+                ->whereNumber('registration')
+                ->name('recipients.issue');
             Route::get('/recipients/{registration}/preview', [EventCertificateController::class, 'previewRecipient'])
                 ->whereNumber('registration')
                 ->name('recipients.preview');
+            Route::post('/{certificate}/reissue', [EventCertificateController::class, 'reissueRecipient'])
+                ->whereNumber('certificate')
+                ->name('reissue');
+            Route::post('/{certificate}/revoke', [EventCertificateController::class, 'revokeCertificate'])
+                ->whereNumber('certificate')
+                ->name('revoke');
         });
     Route::prefix('events/{event}/modules')
         ->name('events.modules.')

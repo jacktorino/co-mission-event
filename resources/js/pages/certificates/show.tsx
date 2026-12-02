@@ -183,7 +183,7 @@ export default function CertificateShow({
                             </select>
                         </label>
                         <Button onClick={() => window.print()}>
-                            Print certificate
+                            Download / print certificate
                         </Button>
                     </div>
                 </div>

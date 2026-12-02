@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class EventCertificateService
 {
@@ -137,13 +138,91 @@ class EventCertificateService
             return null;
         }
 
-        return DB::transaction(function () use ($event, $registration, $design, $issuer): Certificate {
-            $existing = Certificate::query()
+        return $this->issue($event, $registration, $issuer, allowExisting: true);
+    }
+
+    public function issue(
+        Event $event,
+        Registration $registration,
+        ?User $issuer = null,
+        bool $allowExisting = false,
+    ): Certificate {
+        return $this->issueInternal($event, $registration, $issuer, false, $allowExisting);
+    }
+
+    public function reissue(
+        Event $event,
+        Registration $registration,
+        ?User $issuer = null,
+    ): Certificate {
+        return $this->issueInternal($event, $registration, $issuer, true, false);
+    }
+
+    public function revoke(
+        Event $event,
+        Certificate $certificate,
+        User $revoker,
+        string $reason,
+    ): Certificate {
+        return DB::transaction(function () use ($event, $certificate, $revoker, $reason): Certificate {
+            $locked = Certificate::query()->lockForUpdate()->findOrFail($certificate->id);
+            abort_unless($locked->event_id === $event->id, 404);
+
+            if ($locked->status !== 'issued') {
+                throw ValidationException::withMessages(['certificate' => 'Only an active certificate can be revoked.']);
+            }
+
+            $locked->update([
+                'status' => 'revoked',
+                'active_registration_id' => null,
+                'revoked_at' => now(),
+                'revoked_by' => $revoker->id,
+                'revocation_reason' => $reason,
+            ]);
+
+            return $locked->fresh();
+        });
+    }
+
+    private function issueInternal(
+        Event $event,
+        Registration $registration,
+        ?User $issuer,
+        bool $reissue,
+        bool $allowExisting,
+    ): Certificate {
+        $design = $event->certificateDesign;
+
+        if (! $design?->enabled || ! $this->isRegistrationEligible($event, $registration, $design)) {
+            throw ValidationException::withMessages(['registration' => 'This attendee is not eligible for a certificate.']);
+        }
+
+        return DB::transaction(function () use ($event, $registration, $design, $issuer, $reissue, $allowExisting): Certificate {
+            Registration::query()->lockForUpdate()->findOrFail($registration->id);
+            $active = Certificate::query()
+                ->where('event_id', $event->id)
                 ->where('registration_id', $registration->id)
+                ->where('status', 'issued')
+                ->lockForUpdate()
                 ->first();
 
-            if ($existing !== null) {
-                return $existing;
+            if ($active !== null && ! $reissue) {
+                if ($allowExisting) {
+                    return $active;
+                }
+
+                throw ValidationException::withMessages(['certificate' => 'An active certificate already exists for this attendee.']);
+            }
+
+            if ($reissue && $active === null) {
+                throw ValidationException::withMessages(['certificate' => 'There is no active certificate to reissue.']);
+            }
+
+            if ($active !== null) {
+                $active->update([
+                    'status' => 'reissued',
+                    'active_registration_id' => null,
+                ]);
             }
 
             $version = $design->versions()->latest('version_number')->first()
@@ -152,11 +231,13 @@ class EventCertificateService
             return Certificate::query()->create([
                 'event_id' => $event->id,
                 'registration_id' => $registration->id,
+                'active_registration_id' => $registration->id,
                 'identifier' => $this->uniqueIdentifier(),
                 'verification_token' => $this->uniqueVerificationToken(),
                 'issued_at' => now(),
                 'design_id' => $design->id,
                 'design_version_id' => $version->id,
+                'reissued_from_id' => $active?->id,
                 'status' => 'issued',
                 'issued_by' => $issuer?->id,
             ]);
