@@ -20,6 +20,7 @@ use Illuminate\Validation\ValidationException;
  *     starts_at: string,
  *     ends_at: string,
  *     track?: string|null,
+ *     session_category?: string|null,
  *     capacity?: int|string|null,
  *     venue_id?: int|string|null,
  *     speaker_ids?: array<int, int|string>|null,
@@ -31,6 +32,7 @@ use Illuminate\Validation\ValidationException;
  *     description: string|null,
  *     day_date: string,
  *     track: string|null,
+ *     session_category: string|null,
  *     starts_at: Carbon,
  *     ends_at: Carbon,
  *     capacity: int|null,
@@ -45,13 +47,15 @@ class EventScheduleService
 {
     /**
      * @param  array<int, SessionInput>  $sessions
+     * @param  array<int, array{id?: int|string|null, date: string, title: string, description?: string|null, sort_order?: int|string|null}>|null  $days
      */
     public function update(
         Event $event,
         array $sessions,
+        ?array $days,
         EventAvailabilityService $availability,
     ): ?string {
-        return DB::transaction(function () use ($event, $sessions, $availability): ?string {
+        return DB::transaction(function () use ($event, $sessions, $days, $availability): ?string {
             $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
             $existingSessions = $lockedEvent->eventSessions()
                 ->with(['registrations:id', 'presenters:id'])
@@ -139,8 +143,47 @@ class EventScheduleService
                 ->whereNotIn('id', $retainedIds)
                 ->delete();
 
+            if ($days !== null) {
+                $this->syncScheduleDays($lockedEvent, $days);
+            }
+
             return $changeSummary;
         });
+    }
+
+    /**
+     * @param  array<int, array{id?: int|string|null, date: string, title: string, description?: string|null, sort_order?: int|string|null}>  $days
+     */
+    private function syncScheduleDays(Event $event, array $days): void
+    {
+        $retainedIds = [];
+
+        foreach ($days as $index => $dayData) {
+            $dayId = isset($dayData['id']) ? (int) $dayData['id'] : null;
+            $attributes = [
+                'day_date' => Carbon::parse($dayData['date'], $event->timezone)->toDateString(),
+                'title' => trim($dayData['title']),
+                'description' => trim((string) ($dayData['description'] ?? '')) ?: null,
+                'sort_order' => isset($dayData['sort_order'])
+                    ? (int) $dayData['sort_order']
+                    : $index,
+            ];
+
+            if ($dayId !== null) {
+                $day = $event->scheduleDays()->whereKey($dayId)->firstOrFail();
+                $day->update($attributes);
+                $retainedIds[] = $day->id;
+
+                continue;
+            }
+
+            $day = $event->scheduleDays()->create($attributes);
+            $retainedIds[] = $day->id;
+        }
+
+        $event->scheduleDays()
+            ->whereNotIn('id', $retainedIds)
+            ->delete();
     }
 
     /**
@@ -188,6 +231,7 @@ class EventScheduleService
                 || $existing->description !== $planned['description']
                 || $existing->day_date->toDateString() !== $planned['day_date']
                 || $existing->track !== $planned['track']
+                || $existing->session_category !== $planned['session_category']
                 || ! $existing->starts_at->equalTo($planned['starts_at'])
                 || ! $existing->ends_at->equalTo($planned['ends_at'])
                 || $existing->capacity !== $planned['capacity']
@@ -241,6 +285,7 @@ class EventScheduleService
             $startsAt = $startsAtLocal->copy()->utc();
             $endsAt = $endsAtLocal->copy()->utc();
             $track = trim($sessionData['track'] ?? '');
+            $sessionCategory = trim($sessionData['session_category'] ?? '');
             $speakerIds = array_values(array_unique(array_map(
                 'intval',
                 $sessionData['speaker_ids'] ?? [],
@@ -309,6 +354,7 @@ class EventScheduleService
                 'description' => $sessionData['description'] ?? null,
                 'day_date' => $startsAtLocal->toDateString(),
                 'track' => $track === '' ? null : $track,
+                'session_category' => $sessionCategory === '' ? null : $sessionCategory,
                 'starts_at' => $startsAt,
                 'ends_at' => $endsAt,
                 'capacity' => isset($sessionData['capacity'])
@@ -367,13 +413,6 @@ class EventScheduleService
                     && $session['venue_id'] === $otherSession['venue_id']
                 ) {
                     $errors["sessions.{$otherIndex}.starts_at"] = 'This venue is already booked during this session.';
-                }
-
-                $track = mb_strtolower(trim((string) $session['track']));
-                $otherTrack = mb_strtolower(trim((string) $otherSession['track']));
-
-                if ($track !== '' && $track === $otherTrack) {
-                    $errors["sessions.{$otherIndex}.track"] = 'Sessions on the same track cannot overlap.';
                 }
 
                 $speakerNames = collect($session['speakers'])

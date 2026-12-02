@@ -72,6 +72,7 @@ type PublicEvent = {
         description: string | null;
         day_date: string;
         track: string | null;
+        session_category: string | null;
         starts_at: string;
         ends_at: string;
         capacity: number | null;
@@ -104,6 +105,31 @@ type PublicEvent = {
     category: string | null;
     banner_url: string | null;
 };
+
+type PublishedProgram = {
+    version: number;
+    published_at: string;
+    document: {
+        pages: Array<{
+            id: string;
+            name: string;
+            width: number;
+            height: number;
+            background: string;
+            elements: Array<{
+                id: string;
+                type: string;
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                rotation: number;
+                content: Record<string, unknown>;
+                style: Record<string, string | number>;
+            }>;
+        }>;
+    };
+} | null;
 
 type SubmittedRegistration = {
     id: number;
@@ -308,9 +334,11 @@ function sessionsOverlap(
 export default function PublicEvent({
     event,
     submittedRegistration,
+    publishedProgram,
 }: {
     event: PublicEvent;
     submittedRegistration: SubmittedRegistration | null;
+    publishedProgram: PublishedProgram;
 }) {
     const firstAvailableTicket = event.ticket_types.find(
         (ticket) => ticket.is_available,
@@ -335,6 +363,7 @@ export default function PublicEvent({
     const [sessionSelectionError, setSessionSelectionError] = useState<
         string | null
     >(null);
+    const [publishedPageIndex, setPublishedPageIndex] = useState(0);
 
     useEffect(() => {
         if (submittedRegistration !== null) {
@@ -606,6 +635,62 @@ export default function PublicEvent({
                         </section>
                     )}
 
+                    {publishedProgram && (
+                        <section aria-label="Published event program" className="order-4 space-y-4 rounded-xl border bg-card p-4 lg:col-span-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="text-xl font-semibold">Event program</h2>
+                                    <p className="mt-1 text-sm text-muted-foreground">Published version {publishedProgram.version}</p>
+                                </div>
+                                <button type="button" className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted" onClick={() => window.print()}>Download Program</button>
+                            </div>
+                            <div className="grid gap-5">
+                                {(() => { const page = publishedProgram.document.pages[publishedPageIndex] ?? publishedProgram.document.pages[0]; const pageWidth = page.width || 794; const pageHeight = page.height || 1123; return <article key={page.id} className="relative w-full overflow-hidden rounded-xl border" style={{ aspectRatio: `${pageWidth} / ${pageHeight}`, backgroundColor: page.background, containerType: 'inline-size' }}>
+                                        {page.elements.map((element) => {
+                                            const content = element.content;
+                                            const elementStyle = element.style;
+                                            const fontSize = Number(elementStyle.fontSize ?? 18);
+                                            const style = {
+                                                position: 'absolute' as const,
+                                                left: `${(element.x / pageWidth) * 100}%`,
+                                                top: `${(element.y / pageHeight) * 100}%`,
+                                                width: `${(element.width / pageWidth) * 100}%`,
+                                                height: `${(element.height / pageHeight) * 100}%`,
+                                                transform: `rotate(${element.rotation ?? 0}deg)`,
+                                                color: String(elementStyle.color ?? '#202124'),
+                                                backgroundColor: String(elementStyle.backgroundColor ?? 'transparent'),
+                                                borderColor: String(elementStyle.borderColor ?? 'transparent'),
+                                                borderWidth: `${Number(elementStyle.borderWidth ?? 0)}px`,
+                                                borderStyle: 'solid' as const,
+                                                borderRadius: `${Number(elementStyle.borderRadius ?? 0)}px`,
+                                                opacity: Number(elementStyle.opacity ?? 1),
+                                                fontSize: `clamp(8px, ${(fontSize / pageWidth) * 100}cqw, ${fontSize}px)`,
+                                                fontFamily: String(elementStyle.fontFamily ?? 'inherit'),
+                                                fontWeight: Number(elementStyle.fontWeight ?? 400),
+                                                fontStyle: String(elementStyle.fontStyle ?? 'normal'),
+                                                textDecoration: String(elementStyle.textDecoration ?? 'none'),
+                                                letterSpacing: `${Number(elementStyle.letterSpacing ?? 0)}px`,
+                                                lineHeight: Number(elementStyle.lineHeight ?? 1.3),
+                                                textAlign: String(elementStyle.textAlign ?? 'left') as 'left' | 'center' | 'right',
+                                                overflow: 'hidden' as const,
+                                            };
+                                            const title = String(content.title ?? content.text ?? '');
+                                            const schedule = String(content.schedule ?? '');
+                                            const details = String(content.details ?? '');
+                                            if (element.type === 'image' && content.url) return <img key={element.id} src={String(content.url)} alt={String(content.alt ?? '')} style={{ ...style, objectFit: String(elementStyle.objectFit ?? 'cover') as 'cover' | 'contain' | 'fill', objectPosition: `${Number(elementStyle.cropX ?? 50)}% ${Number(elementStyle.cropY ?? 50)}%` }} />;
+                                            if (element.type === 'shape' || element.type === 'circle' || element.type === 'line' || element.type === 'divider') return <div key={element.id} style={style} />;
+                                            if (element.type === 'table') {
+                                                const rows = (content.rows as string[][] | undefined) ?? [];
+                                                return <div key={element.id} className="grid" style={{ ...style, gridTemplateColumns: `repeat(${rows[0]?.length ?? 1}, minmax(0, 1fr))`, padding: 0 }}>{rows.flatMap((row, rowIndex) => row.map((cell, columnIndex) => <div key={`${rowIndex}-${columnIndex}`} className="border border-current px-2 py-1" style={{ fontSize: 'clamp(7px, 1.5cqw, 12px)' }}>{cell}</div>))}</div>;
+                                            }
+                                            return <div key={element.id} style={style}>{title}{schedule && <div className="opacity-80">{schedule}</div>}{details && <div className="opacity-70">{details}</div>}</div>;
+                                        })}
+                                    </article>; })()}
+                            {publishedProgram.document.pages.length > 1 && <div className="flex items-center justify-between gap-3"><button type="button" className="rounded-md border px-3 py-1 text-sm disabled:opacity-50" disabled={publishedPageIndex === 0} onClick={() => setPublishedPageIndex((index) => Math.max(0, index - 1))}>Previous page</button><span className="text-sm text-muted-foreground">Page {publishedPageIndex + 1} of {publishedProgram.document.pages.length}</span><button type="button" className="rounded-md border px-3 py-1 text-sm disabled:opacity-50" disabled={publishedPageIndex === publishedProgram.document.pages.length - 1} onClick={() => setPublishedPageIndex((index) => Math.min(publishedProgram.document.pages.length - 1, index + 1))}>Next page</button></div>}
+                            </div>
+                        </section>
+                    )}
+
                     {event.sessions.length > 0 && (
                         <section
                             aria-label="Event agenda"
@@ -661,6 +746,11 @@ export default function PublicEvent({
                                                         {session.track && (
                                                             <span className="rounded-full border px-3 py-1 text-xs">
                                                                 {session.track}
+                                                            </span>
+                                                        )}
+                                                        {session.session_category && (
+                                                            <span className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs text-primary">
+                                                                {session.session_category}
                                                             </span>
                                                         )}
                                                     </div>

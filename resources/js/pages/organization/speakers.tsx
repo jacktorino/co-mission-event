@@ -270,7 +270,7 @@ export default function OrganizationSpeakers({
                                                         </label>
                                                     )}
                                                 </div>
-                                                <div className="flex items-end">
+                                                <div className="flex items-end sm:justify-end">
                                                     <Button
                                                         type="submit"
                                                         variant="outline"

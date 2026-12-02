@@ -9,6 +9,7 @@ import {
     Sparkles,
 } from "lucide-react";
 import AppLogoIcon from "@/components/app-logo-icon";
+import { ThemeModeToggle } from "@/components/theme-mode-toggle";
 import { dashboard, login, register } from "@/routes";
 import events from "@/routes/events";
 
@@ -41,12 +42,12 @@ const categories = [
 
 function DashboardPreview() {
     return (
-        <div className="relative min-h-[50vh] rounded-2xl border border-white/20 bg-[#f8f7ff] p-2 text-foreground shadow-2xl shadow-black/30 ring-1 ring-black/5 sm:rounded-3xl sm:p-3">
-            <div className="flex items-center gap-2 border-b px-3 py-2.5">
+        <div className="relative min-h-[50vh] rounded-2xl border border-white/20 bg-[#f8f7ff] p-2 text-foreground shadow-2xl shadow-black/30 ring-1 ring-black/5 dark:border-[#30363d] dark:bg-[#202830] dark:ring-white/5 sm:rounded-3xl sm:p-3">
+            <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2.5 dark:border-[#30363d]">
                 <span className="size-2.5 rounded-full bg-rose-400" />
                 <span className="size-2.5 rounded-full bg-amber-300" />
                 <span className="size-2.5 rounded-full bg-emerald-400" />
-                <div className="ml-3 flex h-6 flex-1 items-center rounded-md bg-muted px-3 text-[10px] text-muted-foreground">
+                <div className="ml-3 flex h-6 flex-1 items-center rounded-md bg-white px-3 text-[10px] text-slate-600 dark:bg-[#161b22] dark:text-white">
                     comission-event.test/dashboard
                 </div>
             </div>
@@ -71,8 +72,8 @@ function DashboardPreview() {
                         </div>
                     ))}
                 </div>
-                <div className="min-w-0 bg-white">
-                    <div className="flex items-center justify-between border-b px-3 py-2.5 text-[9px] font-medium">
+                <div className="min-w-0 bg-white dark:bg-[#202830]">
+                    <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2.5 text-[9px] font-medium dark:border-[#30363d]">
                         <span>University of the Visayas</span>
                         <span className="text-muted-foreground">☾</span>
                     </div>
@@ -99,7 +100,7 @@ function DashboardPreview() {
                         </div>
                         <div className="relative mx-auto max-w-md">
                             <Search className="absolute top-2.5 left-3 size-3 text-muted-foreground" />
-                            <div className="rounded-full border bg-background py-2 pr-3 pl-8 text-[9px] text-muted-foreground shadow-sm">
+                            <div className="rounded-full border border-slate-200 bg-white py-2 pr-3 pl-8 text-[9px] text-slate-500 shadow-sm dark:border-[#30363d] dark:bg-[#161b22] dark:text-[#8b949e]">
                                 Search for a category or event type...
                             </div>
                         </div>
@@ -159,6 +160,7 @@ export default function Welcome() {
                         <span>Co-Mission</span>
                     </Link>
                     <nav className="flex items-center gap-2 text-sm">
+                        <ThemeModeToggle />
                         <Link
                             href={auth.user ? dashboard() : login()}
                             className="hidden rounded-full px-4 py-2 text-muted-foreground transition hover:bg-muted hover:text-foreground sm:inline-flex"

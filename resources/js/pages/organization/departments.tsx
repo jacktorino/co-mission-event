@@ -270,7 +270,7 @@ export default function OrganizationDepartments({
                                                     type="submit"
                                                     variant="outline"
                                                     disabled={processing}
-                                                    className="sm:col-span-2 sm:justify-self-start"
+                                        className="sm:col-span-2 sm:justify-self-end"
                                                 >
                                                     Save changes
                                                 </Button>

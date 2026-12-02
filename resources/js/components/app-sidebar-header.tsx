@@ -1,9 +1,11 @@
 import { usePage } from '@inertiajs/react';
 import { Menu } from 'lucide-react';
 import { Breadcrumbs } from '@/components/breadcrumbs';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useSidebar } from '@/components/ui/sidebar';
 import { ThemeModeToggle } from '@/components/theme-mode-toggle';
+import { getAccountRoleLabel } from '@/lib/account-role';
 import type { BreadcrumbItem as BreadcrumbItemType } from '@/types';
 
 export function AppSidebarHeader({
@@ -11,7 +13,7 @@ export function AppSidebarHeader({
 }: {
     breadcrumbs?: BreadcrumbItemType[];
 }) {
-    const { organizationName } = usePage().props;
+    const { accountRole, organizationName } = usePage().props;
     const { isMobile, setOpenMobile } = useSidebar();
 
     return (
@@ -33,6 +35,11 @@ export function AppSidebarHeader({
                     <span className="max-w-[50vw] truncate text-sm font-semibold text-foreground sm:max-w-xs">
                         {organizationName}
                     </span>
+                )}
+                {accountRole && (
+                    <Badge variant="outline" className="hidden sm:inline-flex">
+                        {getAccountRoleLabel(accountRole)}
+                    </Badge>
                 )}
                 <Breadcrumbs breadcrumbs={breadcrumbs} />
             </div>

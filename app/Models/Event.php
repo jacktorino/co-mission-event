@@ -46,6 +46,8 @@ use Illuminate\Support\Carbon;
  * @property-read Organization|null $organization
  * @property-read Collection<int, Registration> $registrations
  * @property-read Collection<int, EventSession> $eventSessions
+ * @property-read Collection<int, EventScheduleDay> $scheduleDays
+ * @property-read EventProgramDesign|null $programDesign
  * @property-read Collection<int, Venue> $venues
  * @property-read Collection<int, TicketType> $ticketTypes
  * @property-read Collection<int, TicketPromotion> $ticketPromotions
@@ -197,6 +199,18 @@ class Event extends Model
     public function eventSessions(): HasMany
     {
         return $this->hasMany(EventSession::class);
+    }
+
+    /** @return HasMany<EventScheduleDay, $this> */
+    public function scheduleDays(): HasMany
+    {
+        return $this->hasMany(EventScheduleDay::class)->orderBy('sort_order');
+    }
+
+    /** @return HasOne<EventProgramDesign, $this> */
+    public function programDesign(): HasOne
+    {
+        return $this->hasOne(EventProgramDesign::class);
     }
 
     /** @return BelongsToMany<Venue, $this> */

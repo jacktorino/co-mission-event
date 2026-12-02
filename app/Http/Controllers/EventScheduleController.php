@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateEventScheduleRequest;
 use App\Models\Event;
+use App\Models\EventScheduleDay;
 use App\Models\EventSession;
 use App\Models\Speaker;
 use App\Models\User;
@@ -34,6 +35,17 @@ class EventScheduleController extends Controller
                     ->copy()
                     ->setTimezone($event->timezone)
                     ->format('Y-m-d\TH:i'),
+                'days' => $event->scheduleDays()
+                    ->orderBy('sort_order')
+                    ->get()
+                    ->map(fn (EventScheduleDay $day): array => [
+                        'id' => $day->id,
+                        'date' => $day->day_date->toDateString(),
+                        'title' => $day->title,
+                        'description' => $day->description ?? '',
+                        'sort_order' => $day->sort_order,
+                    ])
+                    ->all(),
                 'sessions' => $event->eventSessions()
                     ->with('presenters:id,name,affiliation,biography,photo_path')
                     ->with('venue:id,name,type,capacity')
@@ -54,6 +66,7 @@ class EventScheduleController extends Controller
                             ->setTimezone($event->timezone)
                             ->format('Y-m-d\TH:i'),
                         'track' => $session->track ?? '',
+                        'session_category' => $session->session_category ?? '',
                         'capacity' => $session->capacity,
                         'venue_id' => $session->venue_id,
                         'speaker_ids' => $session->presenters
@@ -98,6 +111,7 @@ class EventScheduleController extends Controller
         $changeSummary = $schedule->update(
             $event,
             $request->validated()['sessions'],
+            $request->validated()['days'] ?? null,
             $availability,
         );
         if ($changeSummary !== null) {

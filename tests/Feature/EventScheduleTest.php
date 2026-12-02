@@ -2,6 +2,7 @@
 
 use App\Models\Event;
 use App\Models\EventCategory;
+use App\Models\EventScheduleDay;
 use App\Models\EventSession;
 use App\Models\EventType;
 use App\Models\Registration;
@@ -61,6 +62,7 @@ function createAgendaSession(
     ?string $track = null,
     ?int $capacity = null,
     array $speakers = [],
+    ?string $sessionCategory = null,
 ): EventSession {
     $start = Carbon::parse($startsAt, $event->timezone);
 
@@ -70,6 +72,7 @@ function createAgendaSession(
         'starts_at' => $start->copy()->utc(),
         'ends_at' => Carbon::parse($endsAt, $event->timezone)->utc(),
         'track' => $track,
+        'session_category' => $sessionCategory,
         'capacity' => $capacity,
         'speakers' => $speakers,
     ]);
@@ -81,6 +84,7 @@ function agendaSessionInput(
     string $endsAt,
     ?string $track = null,
     array $speakers = [],
+    ?string $sessionCategory = null,
 ): array {
     return [
         'title' => $title,
@@ -88,6 +92,7 @@ function agendaSessionInput(
         'starts_at' => $startsAt,
         'ends_at' => $endsAt,
         'track' => $track,
+        'session_category' => $sessionCategory,
         'capacity' => null,
         'speakers' => $speakers,
     ];
@@ -134,6 +139,120 @@ test('organizers save a multi-day agenda in the event timezone and publish it', 
             ->where('event.sessions.1.day_date', '2026-12-02')
             ->where('event.sessions.0.speakers.0.affiliation', 'UV'),
         );
+});
+
+test('organizers can create, update, delete, and reorder schedule activities', function () {
+    $this->travelTo('2026-11-28 00:00:00');
+    ['event' => $event, 'owner' => $owner] = makeAgendaEvent();
+
+    $morning = agendaSessionInput(
+        'Opening keynote',
+        '2026-12-01T10:00',
+        '2026-12-01T11:00',
+        'Main stage',
+        [],
+        'Morning session',
+    );
+    $afternoon = agendaSessionInput(
+        'Closing workshop',
+        '2026-12-01T13:00',
+        '2026-12-01T14:00',
+        'Workshop track',
+        [],
+        'Afternoon session',
+    );
+
+    $this->actingAs($owner)
+        ->put(route('events.schedule.update', $event), [
+            'sessions' => [$morning, $afternoon],
+        ])
+        ->assertRedirect(route('events.schedule.edit', $event));
+
+    $sessions = $event->eventSessions()->orderBy('sort_order')->get();
+
+    expect($sessions)->toHaveCount(2)
+        ->and($sessions[0]->session_category)->toBe('Morning session')
+        ->and($sessions[0]->sort_order)->toBe(0)
+        ->and($sessions[1]->sort_order)->toBe(1);
+
+    $updatedAfternoon = array_merge($afternoon, [
+        'id' => $sessions[1]->id,
+        'title' => 'Updated workshop',
+        'session_category' => 'Afternoon session',
+    ]);
+    $retainedMorning = array_merge($morning, ['id' => $sessions[0]->id]);
+
+    $this->actingAs($owner)
+        ->put(route('events.schedule.update', $event), [
+            'sessions' => [$updatedAfternoon, $retainedMorning],
+        ])
+        ->assertRedirect(route('events.schedule.edit', $event));
+
+    $reordered = $event->eventSessions()->orderBy('sort_order')->get();
+
+    expect($reordered[0]->id)->toBe($sessions[1]->id)
+        ->and($reordered[0]->title)->toBe('Updated workshop')
+        ->and($reordered[0]->sort_order)->toBe(0)
+        ->and($reordered[1]->id)->toBe($sessions[0]->id);
+
+    $this->actingAs($owner)
+        ->put(route('events.schedule.update', $event), [
+            'sessions' => [$updatedAfternoon],
+        ])
+        ->assertRedirect(route('events.schedule.edit', $event));
+
+    $this->assertDatabaseMissing('event_sessions', ['id' => $sessions[0]->id]);
+    $this->assertDatabaseHas('event_sessions', [
+        'id' => $sessions[1]->id,
+        'title' => 'Updated workshop',
+        'session_category' => 'Afternoon session',
+        'sort_order' => 0,
+    ]);
+});
+
+test('organizers can name and describe multiple event days', function () {
+    ['event' => $event, 'owner' => $owner] = makeAgendaEvent();
+
+    $this->actingAs($owner)
+        ->put(route('events.schedule.update', $event), [
+            'days' => [
+                ['date' => '2026-12-01', 'title' => 'Opening Day', 'description' => 'Welcome and keynote.', 'sort_order' => 0],
+                ['date' => '2026-12-02', 'title' => 'Competition Day', 'description' => 'Workshops and competition sessions.', 'sort_order' => 1],
+            ],
+            'sessions' => [],
+        ])
+        ->assertRedirect(route('events.schedule.edit', $event));
+
+    expect(EventScheduleDay::query()->where('event_id', $event->id)->get())
+        ->toHaveCount(2)
+        ->and(EventScheduleDay::query()->where('event_id', $event->id)->orderBy('sort_order')->firstOrFail()->day_date->toDateString())
+        ->toBe('2026-12-01')
+        ->and(EventScheduleDay::query()->where('event_id', $event->id)->orderBy('sort_order')->firstOrFail()->title)
+        ->toBe('Opening Day')
+        ->and(EventScheduleDay::query()->where('event_id', $event->id)->orderBy('sort_order')->skip(1)->firstOrFail()->day_date->toDateString())
+        ->toBe('2026-12-02')
+        ->and(EventScheduleDay::query()->where('event_id', $event->id)->orderBy('sort_order')->skip(1)->firstOrFail()->title)
+        ->toBe('Competition Day');
+});
+
+test('organizers cannot save a schedule activity with an invalid time range', function () {
+    ['event' => $event, 'owner' => $owner] = makeAgendaEvent();
+
+    $this->actingAs($owner)
+        ->put(route('events.schedule.update', $event), [
+            'sessions' => [
+                agendaSessionInput(
+                    'Invalid activity',
+                    '2026-12-01T11:00',
+                    '2026-12-01T10:00',
+                ),
+            ],
+        ])
+        ->assertSessionHasErrors([
+            'sessions.0.ends_at' => 'The session end must be after its start.',
+        ]);
+
+    $this->assertDatabaseCount('event_sessions', 0);
 });
 
 test('organizers can schedule overlapping sessions on separate tracks', function () {
@@ -224,7 +343,7 @@ test('event dates cannot be changed to exclude scheduled sessions', function () 
         ]);
 });
 
-test('organizers cannot overlap sessions on the same track', function () {
+test('organizers can overlap parallel sessions on the same track', function () {
     $this->travelTo('2026-11-28 00:00:00');
     ['event' => $event, 'owner' => $owner] = makeAgendaEvent();
 
@@ -235,11 +354,9 @@ test('organizers cannot overlap sessions on the same track', function () {
                 agendaSessionInput('Talk B', '2026-12-01T10:30', '2026-12-01T11:30', 'main stage'),
             ],
         ])
-        ->assertSessionHasErrors([
-            'sessions.1.track' => 'Sessions on the same track cannot overlap.',
-        ]);
+        ->assertRedirect(route('events.schedule.edit', $event));
 
-    $this->assertDatabaseCount('event_sessions', 0);
+    $this->assertDatabaseCount('event_sessions', 2);
 });
 
 test('organizers cannot assign one speaker to overlapping sessions', function () {

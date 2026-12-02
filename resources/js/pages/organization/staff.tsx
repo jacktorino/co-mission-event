@@ -110,7 +110,10 @@ function InviteStaffForm({
     }
 
     return (
-        <form onSubmit={submit} className="space-y-5 rounded-xl border p-5">
+        <form
+            onSubmit={submit}
+            className="flex flex-col space-y-5 rounded-xl border p-5"
+        >
             <div>
                 <h2 className="font-semibold">Invite staff</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -194,7 +197,11 @@ function InviteStaffForm({
                     administrator.
                 </p>
             )}
-            <Button type="submit" disabled={form.processing}>
+            <Button
+                type="submit"
+                className="self-end"
+                disabled={form.processing}
+            >
                 {form.processing ? 'Sending…' : 'Send invitation'}
             </Button>
         </form>

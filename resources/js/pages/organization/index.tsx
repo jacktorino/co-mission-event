@@ -45,7 +45,7 @@ export default function OrganizationProfile({
                 {permissions.manageProfile ? (
                     <Form
                         {...OrganizationController.update.form()}
-                        className="max-w-3xl space-y-6"
+                        className="flex max-w-3xl flex-col space-y-6"
                     >
                         {({ errors, processing }) => (
                             <>
@@ -168,7 +168,11 @@ export default function OrganizationProfile({
                                     </div>
                                 </section>
 
-                                <Button type="submit" disabled={processing}>
+                                <Button
+                                    type="submit"
+                                    className="self-end"
+                                    disabled={processing}
+                                >
                                     {processing
                                         ? 'Saving…'
                                         : 'Save organization'}

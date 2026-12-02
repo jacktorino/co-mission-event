@@ -1,8 +1,11 @@
+export type AccountRole = 'platform_admin' | 'owner' | 'admin' | 'member';
+
 export type User = {
     id: number;
     name: string;
     email: string;
     organization_id: number | null;
+    organization_role: 'owner' | 'admin' | 'member';
     is_platform_admin: boolean;
     avatar?: string;
     email_verified_at: string | null;

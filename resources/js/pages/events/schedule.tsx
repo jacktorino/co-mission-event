@@ -1,650 +1,101 @@
-import { type FormEvent } from 'react';
+import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { CalendarDays, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarDays, CheckCircle2, Clock3, Copy, ExternalLink, MapPin, Pencil, Plus, Presentation, Save, Sparkles, Trash2, Users, X } from 'lucide-react';
 import { update as updateSchedule } from '@/actions/App/Http/Controllers/EventScheduleController';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    DateTimePicker,
-    type AvailabilityBooking,
-} from '@/components/date-time-picker';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+import { DateTimePicker, type AvailabilityBooking } from '@/components/date-time-picker';
 import speakersRoute from '@/routes/organization/speakers';
 import venuesRoute from '@/routes/organization/venues';
+import programDesignerRoute from '@/routes/events/program-designer';
 
-type EventVenue = {
-    id: number;
-    name: string;
-    type: 'physical' | 'online' | 'hybrid';
-    capacity: number | null;
-};
+type EventVenue = { id: number; name: string; type: 'physical' | 'online' | 'hybrid'; capacity: number | null };
+type SpeakerProfile = { id: number; name: string; affiliation: string | null; biography: string | null; photo_url: string | null };
+type EventSessionForm = { id: number | null; title: string; description: string; starts_at: string; ends_at: string; track: string; session_category: string; capacity: string; venue_id: number | null; speaker_ids: number[] };
+type ScheduleDayForm = { id: number | null; date: string; title: string; description: string; sort_order: number };
+type EventSchedule = { id: number; title: string; timezone: string; starts_at: string; ends_at: string | null; days: ScheduleDayForm[]; sessions: Array<Omit<EventSessionForm, 'capacity'> & { capacity: number | null }> };
 
-type SpeakerProfile = {
-    id: number;
-    name: string;
-    affiliation: string | null;
-    biography: string | null;
-    photo_url: string | null;
-};
+const activityExamples = ['Registration and Check-in', 'Opening Remarks', 'Welcome Address', 'Keynote Presentation', 'Workshop', 'Lunch Break', 'Competition', 'Awarding Ceremony', 'Closing Remarks'];
 
-type EventSessionForm = {
-    id: number | null;
-    title: string;
-    description: string;
-    starts_at: string;
-    ends_at: string;
-    track: string;
-    capacity: string;
-    venue_id: number | null;
-    speaker_ids: number[];
-};
+function datePart(value: string): string { return value.slice(0, 10); }
+function addHour(value: string): string { const date = new Date(`${value}:00Z`); date.setUTCHours(date.getUTCHours() + 1); const result = date.toISOString(); return `${result.slice(0, 10)}T${result.slice(11, 16)}`; }
+function formatDay(value: string): string { const [year, month, day] = value.split('-').map(Number); return new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day))); }
+function formatShortDay(value: string): string { const [year, month, day] = value.split('-').map(Number); return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day))); }
+function formatTime(value: string): string { const [hours, minutes] = value.slice(11, 16).split(':').map(Number); return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, 0, 1, hours, minutes))); }
+function durationBetween(start: string, end: string): string { const minutes = Math.max(0, Math.round((Date.parse(`${end}:00Z`) - Date.parse(`${start}:00Z`)) / 60000)); const hours = Math.floor(minutes / 60); const remainder = minutes % 60; return hours === 0 ? `${remainder} min` : remainder === 0 ? `${hours} hr` : `${hours} hr ${remainder} min`; }
 
-type EventSchedule = {
-    id: number;
-    title: string;
-    timezone: string;
-    starts_at: string;
-    sessions: Array<
-        Omit<EventSessionForm, 'capacity'> & {
-            capacity: number | null;
-        }
-    >;
-};
+export default function EventSchedulePage({ event, speakers, venues, availabilityBookings }: { event: EventSchedule; speakers: SpeakerProfile[]; venues: EventVenue[]; availabilityBookings: AvailabilityBooking[] }) {
+    const defaultDay = datePart(event.starts_at);
+    const initialDays = event.days.length > 0 ? event.days : [{ id: null, date: defaultDay, title: 'Opening Day', description: '', sort_order: 0 }];
+    const form = useForm<{ days: ScheduleDayForm[]; sessions: EventSessionForm[] }>({ days: initialDays, sessions: event.sessions.map((session) => ({ ...session, capacity: session.capacity?.toString() ?? '' })) });
+    const [selectedDay, setSelectedDay] = useState(form.data.sessions[0] ? datePart(form.data.sessions[0].starts_at) : defaultDay);
+    const [editingIndex, setEditingIndex] = useState<number | null>(null);
+    const [editorOriginal, setEditorOriginal] = useState<EventSessionForm | null>(null);
+    const [showDayManager, setShowDayManager] = useState(false);
+    const [showPreview, setShowPreview] = useState(false);
+    const dayMetadata = useMemo(() => { const metadata = new Map(form.data.days.map((day) => [day.date, day])); for (const session of form.data.sessions) { const date = datePart(session.starts_at); if (!metadata.has(date)) metadata.set(date, { id: null, date, title: `Day ${metadata.size + 1}`, description: '', sort_order: metadata.size }); } if (!metadata.has(defaultDay)) metadata.set(defaultDay, { id: null, date: defaultDay, title: 'Opening Day', description: '', sort_order: metadata.size }); return [...metadata.values()].sort((a, b) => a.date.localeCompare(b.date)); }, [defaultDay, form.data.days, form.data.sessions]);
+    const days = dayMetadata.map((day) => day.date);
+    const [trackFilter, setTrackFilter] = useState('all');
+    const [venueFilter, setVenueFilter] = useState('all');
+    const visibleIndexes = useMemo(() => form.data.sessions.map((session, index) => ({ session, index })).filter(({ session }) => datePart(session.starts_at) === selectedDay && (trackFilter === 'all' || session.track === trackFilter) && (venueFilter === 'all' || String(session.venue_id ?? '') === venueFilter)).sort((a, b) => a.session.starts_at.localeCompare(b.session.starts_at)), [form.data.sessions, selectedDay, trackFilter, venueFilter]);
+    const trackOptions = [...new Set(form.data.sessions.map((session) => session.track).filter(Boolean))];
+    const venueOptions = [...new Set(form.data.sessions.map((session) => session.venue_id).filter((id): id is number => id !== null))];
+    const tracks = new Set(form.data.sessions.map((session) => session.track).filter(Boolean)).size;
 
-function addHour(value: string): string {
-    const date = new Date(`${value}:00Z`);
-    date.setUTCHours(date.getUTCHours() + 1);
-    const result = date.toISOString();
+    function submit(submission: FormEvent<HTMLFormElement>): void { submission.preventDefault(); form.transform((data) => ({ ...data, days: dayMetadata })); form.put(updateSchedule.url(event.id)); }
+    function openEditor(index: number): void { setEditorOriginal({ ...form.data.sessions[index], speaker_ids: [...form.data.sessions[index].speaker_ids] }); setEditingIndex(index); }
+    function cancelEditor(): void { if (editingIndex !== null && editorOriginal === null) form.setData('sessions', form.data.sessions.filter((_, itemIndex) => itemIndex !== editingIndex)); if (editingIndex !== null && editorOriginal !== null) form.setData('sessions', form.data.sessions.map((session, itemIndex) => itemIndex === editingIndex ? editorOriginal : session)); setEditingIndex(null); setEditorOriginal(null); }
+    function saveActivity(addAnother = false): void { form.transform((data) => ({ ...data, days: dayMetadata })); form.put(updateSchedule.url(event.id), { onSuccess: () => { setEditingIndex(null); setEditorOriginal(null); if (addAnother) addSession(); } }); }
+    function updateSession<K extends keyof EventSessionForm>(index: number, key: K, value: EventSessionForm[K]): void { form.setData('sessions', form.data.sessions.map((session, sessionIndex) => sessionIndex === index ? { ...session, [key]: value } : session)); }
+    function addSession(title = ''): void { const startsAt = `${selectedDay}T${event.starts_at.slice(11, 16) || '09:00'}`; const next = [...form.data.sessions, { id: null, title, description: '', starts_at: startsAt, ends_at: addHour(startsAt), track: '', session_category: '', capacity: '', venue_id: null, speaker_ids: [] }]; form.setData('sessions', next); setEditorOriginal(null); setEditingIndex(next.length - 1); }
+    function duplicateSession(index: number): void { const next = [...form.data.sessions]; next.splice(index + 1, 0, { ...next[index], id: null, title: `${next[index].title} (copy)` }); form.setData('sessions', next); setEditorOriginal(null); setEditingIndex(index + 1); }
+    function deleteSession(index: number): void { if (!window.confirm(`Remove “${form.data.sessions[index].title || 'this activity'}” from the schedule?`)) return; form.setData('sessions', form.data.sessions.filter((_, itemIndex) => itemIndex !== index)); setEditingIndex(null); }
+    function moveSession(index: number, direction: -1 | 1): void { const indexes = visibleIndexes.map(({ index: itemIndex }) => itemIndex); const position = indexes.indexOf(index); const target = position + direction; if (position < 0 || target < 0 || target >= indexes.length) return; const next = [...form.data.sessions]; [next[index], next[indexes[target]]] = [next[indexes[target]], next[index]]; form.setData('sessions', next); }
+    function bookingsFor(index: number): AvailabilityBooking[] { return [...availabilityBookings, ...form.data.sessions.flatMap((session, sessionIndex) => { if (sessionIndex === index || session.venue_id === null) return []; const venue = venues.find((item) => item.id === session.venue_id); return [{ venue_id: session.venue_id, venue_name: venue?.name ?? null, starts_at: session.starts_at, ends_at: session.ends_at, timezone: event.timezone }]; })]; }
+    function updateSpeaker(index: number, speakerId: number, checked: boolean): void { updateSession(index, 'speaker_ids', checked ? [...form.data.sessions[index].speaker_ids, speakerId] : form.data.sessions[index].speaker_ids.filter((id) => id !== speakerId)); }
+    function updateDay(date: string, key: 'title' | 'description', value: string): void { form.setData('days', form.data.days.map((day) => day.date === date ? { ...day, [key]: value } : day)); }
+    function conflictsFor(index: number): string[] { const session = form.data.sessions[index]; const messages: string[] = []; const venue = venues.find((item) => item.id === session.venue_id); if (venue?.capacity !== null && venue?.capacity !== undefined && session.capacity && Number(session.capacity) > venue.capacity) messages.push(`Capacity exceeds ${venue.name}'s ${venue.capacity}-person limit.`); form.data.sessions.forEach((other, otherIndex) => { if (otherIndex === index || datePart(other.starts_at) !== datePart(session.starts_at)) return; const overlaps = session.starts_at < other.ends_at && other.starts_at < session.ends_at; if (!overlaps) return; if (session.venue_id !== null && session.venue_id === other.venue_id) messages.push('This venue is already assigned to an overlapping activity.'); if (session.speaker_ids.some((speakerId) => other.speaker_ids.includes(speakerId))) messages.push('A speaker is assigned to another overlapping activity.'); }); return [...new Set(messages)]; }
+    const dateLabel = event.ends_at && datePart(event.ends_at) !== defaultDay ? `${formatShortDay(defaultDay)} – ${formatShortDay(datePart(event.ends_at))}` : formatShortDay(defaultDay);
+    const selectedSession = editingIndex === null ? null : form.data.sessions[editingIndex] ?? null;
+    const activitiesWithTimes = form.data.sessions.filter((session) => Boolean(session.starts_at && session.ends_at)).length;
+    const activitiesWithVenues = form.data.sessions.filter((session) => session.venue_id !== null).length;
+    const activitiesWithSpeakers = form.data.sessions.filter((session) => session.speaker_ids.length > 0).length;
+    const attentionMessages = [
+        form.data.sessions.filter((session) => session.venue_id === null).length > 0 ? `${form.data.sessions.filter((session) => session.venue_id === null).length} activities do not have assigned venues.` : null,
+        form.data.sessions.filter((session) => session.speaker_ids.length === 0).length > 0 ? `${form.data.sessions.filter((session) => session.speaker_ids.length === 0).length} activities have no presenters.` : null,
+        form.data.sessions.flatMap((_, index) => conflictsFor(index)).length > 0 ? 'There is at least one possible scheduling conflict.' : null,
+    ].filter((message): message is string => message !== null);
 
-    return `${result.slice(0, 10)}T${result.slice(11, 16)}`;
+    return <>
+        <Head title={`Event Schedule Builder · ${event.title}`} />
+        <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+            <section className="rounded-2xl border bg-card p-5 shadow-sm"><div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"><div><div className="flex items-center gap-2"><CheckCircle2 className="size-5 text-primary" /><h2 className="text-xl font-semibold">Schedule readiness</h2></div><p className="mt-1 text-sm text-muted-foreground">Review your source schedule before designing the event program. Optional details can be completed later.</p></div><Button asChild><Link href={programDesignerRoute.edit(event.id)}><Presentation className="size-4" /> Design Event Program</Link></Button></div><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"><ReadinessMetric label="Event days" value={days.length} /><ReadinessMetric label="Activities" value={form.data.sessions.length} /><ReadinessMetric label="With times" value={activitiesWithTimes} /><ReadinessMetric label="With venues" value={activitiesWithVenues} /><ReadinessMetric label="With speakers" value={activitiesWithSpeakers} /></div>{attentionMessages.length > 0 ? <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Needs attention</p><ul className="mt-1 list-disc space-y-1 pl-5">{attentionMessages.map((message) => <li key={message}>{message}</li>)}</ul><p className="mt-2 text-xs">These reminders do not prevent you from continuing to the Program Designer.</p></div> : <p className="mt-4 text-sm text-emerald-700">Your schedule has the information currently needed for program design.</p>}</section>
+            <header className="space-y-5"><div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div className="max-w-3xl space-y-2"><div className="flex items-center gap-2 text-sm font-medium text-primary"><CalendarDays className="size-4" /> Event planning workspace</div><h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Event Schedule Builder</h1><p className="text-muted-foreground">Plan your event activities, organize sessions, assign speakers and venues, and build the timeline that will appear in your event program.</p><p className="font-medium">{event.title}</p></div><div className="flex flex-wrap gap-2"><Button onClick={() => addSession()}><Plus className="size-4" /> Add Activity</Button><Button variant="outline" onClick={() => setShowDayManager((value) => !value)}><CalendarDays className="size-4" /> Manage Event Days</Button></div></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"><SummaryCard label="Event dates" value={dateLabel} icon={<CalendarDays className="size-4" />} /><SummaryCard label="Timezone" value={event.timezone} icon={<Clock3 className="size-4" />} /><SummaryCard label="Event days" value={String(days.length)} icon={<CalendarDays className="size-4" />} /><SummaryCard label="Total activities" value={String(form.data.sessions.length)} icon={<Presentation className="size-4" />} /><SummaryCard label="Total sessions" value={String(form.data.sessions.length)} icon={<Presentation className="size-4" />} /><SummaryCard label="Tracks" value={String(tracks)} icon={<Sparkles className="size-4" />} /></div></header>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-sm"><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" asChild><Link href={speakersRoute.index()}><Users className="size-4" /> Manage Speakers</Link></Button><Button variant="outline" size="sm" asChild><Link href={venuesRoute.index()}><MapPin className="size-4" /> Manage Venues</Link></Button><Button variant="outline" size="sm" onClick={() => setShowPreview(true)}><ExternalLink className="size-4" /> Preview Schedule</Button><Button variant="outline" size="sm" asChild><Link href={programDesignerRoute.edit(event.id)}><Presentation className="size-4" /> Design Event Program</Link></Button></div><Button type="submit" form="schedule-form" disabled={form.processing}><Save className="size-4" /> {form.processing ? 'Saving…' : 'Save Schedule'}</Button></div>
+            {showDayManager && <section className="rounded-xl border bg-card p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">Manage Event Days</h2><p className="text-sm text-muted-foreground">Days are created automatically when an activity is assigned to a date.</p></div><Button variant="ghost" size="icon" onClick={() => setShowDayManager(false)} aria-label="Close event day manager"><X className="size-4" /></Button></div><div className="mt-4 flex flex-wrap gap-2">{days.map((day, index) => <Button key={day} type="button" variant={day === selectedDay ? 'default' : 'outline'} onClick={() => { setSelectedDay(day); setShowDayManager(false); }}>Day {index + 1} · {formatShortDay(day)}</Button>)}</div></section>}
+            <section className="rounded-xl border bg-card p-4 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Timeline filters</h2><p className="text-sm text-muted-foreground">Filter parallel sessions by track or venue without changing the schedule.</p></div><div className="flex flex-wrap gap-2"><select aria-label="Filter by track" value={trackFilter} onChange={(event) => setTrackFilter(event.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm"><option value="all">All tracks</option>{trackOptions.map((track) => <option key={track} value={track}>{track}</option>)}</select><select aria-label="Filter by venue" value={venueFilter} onChange={(event) => setVenueFilter(event.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm"><option value="all">All venues</option>{venueOptions.map((venueId) => <option key={venueId} value={String(venueId)}>{venues.find((venue) => venue.id === venueId)?.name ?? `Venue ${venueId}`}</option>)}</select></div></div></section>
+            {form.errors.sessions && <p className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm text-destructive">{form.errors.sessions}</p>}
+            {showDayManager && <section className="rounded-xl border bg-card p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">Day titles and descriptions</h2><p className="text-sm text-muted-foreground">Customize the name and description shown for each event day.</p></div></div><div className="mt-4 grid gap-3 md:grid-cols-2">{dayMetadata.map((day, index) => <div key={day.date} className="rounded-xl border p-4"><p className="mb-2 text-xs font-medium uppercase tracking-wide text-primary">Day {index + 1} · {formatShortDay(day.date)}</p><div className="grid gap-2"><Input aria-label={`Day ${index + 1} title`} value={day.title} onChange={(event) => updateDay(day.date, 'title', event.target.value)} placeholder="Opening Day" maxLength={255} /><Input aria-label={`Day ${index + 1} description`} value={day.description} onChange={(event) => updateDay(day.date, 'description', event.target.value)} placeholder="Optional day description" maxLength={2000} /></div></div>)}</div></section>}
+            {form.data.sessions.flatMap((_, index) => conflictsFor(index).map((message) => `${index}-${message}`)).filter((message, index, all) => all.indexOf(message) === index).length > 0 && <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><div><p className="font-semibold">Schedule checks</p><ul className="mt-1 list-disc space-y-1 pl-5">{form.data.sessions.flatMap((_, index) => conflictsFor(index)).filter((message, index, all) => all.indexOf(message) === index).map((message) => <li key={message}>{message}</li>)}</ul><p className="mt-2 text-xs">These checks are warnings only in the builder. Parallel activities in different venues remain valid.</p></div></div></section>}
+            <form id="schedule-form" onSubmit={submit}>{days.length > 1 && <nav className="mb-5 flex gap-2 overflow-x-auto pb-1" aria-label="Event days">{dayMetadata.map((day, index) => <button key={day.date} type="button" onClick={() => setSelectedDay(day.date)} className={`shrink-0 rounded-lg border px-4 py-3 text-left transition ${day.date === selectedDay ? 'border-primary bg-primary/10 text-primary' : 'bg-card hover:bg-muted'}`}><span className="block text-xs font-medium uppercase tracking-wide">Day {index + 1}</span><span className="block font-semibold">{day.title || formatShortDay(day.date)}</span><span className="block text-xs text-muted-foreground">{formatShortDay(day.date)}</span></button>)}</nav>}
+                <section className="rounded-2xl border bg-card shadow-sm"><div className="flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium text-primary">{formatDay(selectedDay)}</p><h2 className="mt-1 text-xl font-semibold">Schedule timeline</h2><p className="text-sm text-muted-foreground">{visibleIndexes.length} {visibleIndexes.length === 1 ? 'activity' : 'activities'} · Times shown in {event.timezone}</p></div><Button type="button" variant="outline" onClick={() => addSession()}><Plus className="size-4" /> Add activity to this day</Button></div>
+                    {form.data.sessions.length === 0 ? <EmptySchedule onAdd={() => addSession()} /> : visibleIndexes.length === 0 ? <div className="grid justify-items-center gap-3 px-5 py-14 text-center"><CalendarDays className="size-10 text-muted-foreground" /><div><h3 className="font-semibold">No activities on this day</h3><p className="text-sm text-muted-foreground">Add an activity to start building this part of the timeline.</p></div><Button type="button" onClick={() => addSession()}><Plus className="size-4" /> Add activity</Button></div> : <div className="divide-y">{visibleIndexes.map(({ session, index }, position) => { const assigned = speakers.filter((speaker) => session.speaker_ids.includes(speaker.id)); const venue = venues.find((item) => item.id === session.venue_id); return <article key={session.id ?? `new-${index}`} className="group flex gap-4 p-5 transition hover:bg-muted/20 sm:gap-6"><div className="w-20 shrink-0 text-right sm:w-28"><p className="font-semibold text-primary">{formatTime(session.starts_at)}</p><p className="text-xs text-muted-foreground">to {formatTime(session.ends_at)}</p><p className="mt-2 text-xs text-muted-foreground">{durationBetween(session.starts_at, session.ends_at)}</p></div><div className="relative min-w-0 flex-1 border-l pl-5 sm:pl-6"><span className="absolute -left-1.5 top-1 size-3 rounded-full border-2 border-background bg-primary ring-2 ring-primary/20" /><div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"><div className="min-w-0 space-y-2"><div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-semibold break-words">{session.title || 'Untitled activity'}</h3>{session.session_category && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{session.session_category}</span>}{session.track && <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{session.track}</span>}</div>{session.description && <p className="max-w-2xl text-sm text-muted-foreground">{session.description}</p>}<div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground"><span className="inline-flex items-center gap-1.5"><Users className="size-4" />{assigned.length ? assigned.map((speaker) => speaker.name).join(', ') : 'No presenter assigned'}</span><span className="inline-flex items-center gap-1.5"><MapPin className="size-4" />{venue?.name ?? 'No venue assigned'}</span></div></div><div className="flex shrink-0 flex-wrap gap-1 lg:justify-end"><Button type="button" variant="outline" size="sm" onClick={() => openEditor(index)}><Pencil className="size-4" /> Edit</Button><Button type="button" variant="outline" size="icon" onClick={() => duplicateSession(index)} aria-label="Duplicate activity"><Copy className="size-4" /></Button><Button type="button" variant="outline" size="icon" disabled={position === 0} onClick={() => moveSession(index, -1)} aria-label="Move activity up"><ArrowUp className="size-4" /></Button><Button type="button" variant="outline" size="icon" disabled={position === visibleIndexes.length - 1} onClick={() => moveSession(index, 1)} aria-label="Move activity down"><ArrowDown className="size-4" /></Button><Button type="button" variant="outline" size="icon" className="text-destructive hover:text-destructive" onClick={() => deleteSession(index)} aria-label="Delete activity"><Trash2 className="size-4" /></Button></div></div></div></article>; })}</div>}
+                </section>
+            </form>
+        </main>
+        {selectedSession && editingIndex !== null && <ActivityEditor event={event} index={editingIndex} session={selectedSession} speakers={speakers} venues={venues} bookings={bookingsFor(editingIndex)} errors={form.errors} processing={form.processing} onCancel={cancelEditor} onSave={() => saveActivity()} onSaveAndAddAnother={() => saveActivity(true)} onChange={updateSession} onSpeakerChange={updateSpeaker} />}
+        {showPreview && <SchedulePreview event={event} sessions={form.data.sessions} speakers={speakers} venues={venues} onClose={() => setShowPreview(false)} />}
+    </>;
 }
 
-function formatDay(value: string): string {
-    const [year, month, day] = value.split('-').map(Number);
+function SummaryCard({ label, value, icon }: { label: string; value: string; icon: ReactNode }) { return <div className="rounded-xl border bg-card p-4 shadow-sm"><div className="flex items-center gap-2 text-muted-foreground">{icon}<span className="text-xs font-medium uppercase tracking-wide">{label}</span></div><p className="mt-2 truncate text-lg font-semibold">{value}</p></div>; }
+function ReadinessMetric({ label, value }: { label: string; value: number }) { return <div className="rounded-xl border bg-muted/30 p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p></div>; }
+function EmptySchedule({ onAdd }: { onAdd: () => void }) { return <div className="grid justify-items-center gap-5 px-5 py-14 text-center sm:py-20"><div className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><CalendarDays className="size-7" /></div><div className="space-y-2"><h3 className="text-xl font-semibold">Your event schedule is empty.</h3><p className="max-w-md text-sm text-muted-foreground">Start building your event timeline by adding your first activity.</p></div><Button size="lg" onClick={onAdd}><Plus className="size-4" /> Add Your First Activity</Button><div className="max-w-2xl"><p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Common activity ideas</p><div className="flex flex-wrap justify-center gap-2">{activityExamples.map((example) => <span key={example} className="rounded-full border bg-muted/40 px-3 py-1 text-xs text-muted-foreground">{example}</span>)}</div></div></div>; }
 
-    return new Intl.DateTimeFormat(undefined, {
-        dateStyle: 'full',
-        timeZone: 'UTC',
-    }).format(new Date(Date.UTC(year, month - 1, day)));
+function ActivityEditor({ event, index, session, speakers, venues, bookings, errors, processing, onCancel, onSave, onSaveAndAddAnother, onChange, onSpeakerChange }: { event: EventSchedule; index: number; session: EventSessionForm; speakers: SpeakerProfile[]; venues: EventVenue[]; bookings: AvailabilityBooking[]; errors: Record<string, string>; processing: boolean; onCancel: () => void; onSave: () => void; onSaveAndAddAnother: () => void; onChange: <K extends keyof EventSessionForm>(index: number, key: K, value: EventSessionForm[K]) => void; onSpeakerChange: (index: number, speakerId: number, checked: boolean) => void }) {
+    const error = (field: keyof EventSessionForm): string | undefined => errors[`sessions.${index}.${field}`];
+    return <div className="fixed inset-0 z-50 flex justify-end bg-black/30" role="dialog" aria-modal="true" aria-label="Edit activity" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><aside className="flex h-full w-full max-w-xl flex-col overflow-y-auto border-l bg-background shadow-2xl"><div className="sticky top-0 z-10 flex items-start justify-between border-b bg-background p-5"><div><p className="text-sm font-medium text-primary">Activity {index + 1}</p><h2 className="text-xl font-semibold">{session.id === null ? 'Add activity' : 'Edit activity'}</h2><p className="text-sm text-muted-foreground">Build one clear activity for your event timeline.</p></div><Button variant="ghost" size="icon" onClick={onCancel} aria-label="Close activity editor"><X className="size-4" /></Button></div><div className="grid gap-5 p-5"><section className="grid gap-4"><div><h3 className="font-semibold">Activity information</h3><p className="text-sm text-muted-foreground">Give participants a clear idea of what happens here.</p></div><Field label="Activity title" id="activity-title" help="What is happening during this part of your event?" error={error('title')}><Input id="activity-title" value={session.title} onChange={(event) => onChange(index, 'title', event.target.value)} maxLength={255} placeholder="e.g. Opening Remarks" autoFocus required /></Field><Field label="Activity description" id="activity-description" help="Describe what participants will experience during this activity." error={error('description')}><textarea id="activity-description" rows={4} value={session.description} onChange={(event) => onChange(index, 'description', event.target.value)} maxLength={5000} className="w-full resize-y rounded-md border bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/60" placeholder="e.g. Welcome message from the event organizer." /></Field></section><section className="grid gap-4 border-t pt-5"><div><h3 className="font-semibold">Schedule information</h3><p className="text-sm text-muted-foreground">Choose the event day and set when this activity starts and ends.</p></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Start date and time" id="activity-starts" error={error('starts_at')}><DateTimePicker id="activity-starts" value={session.starts_at} onChange={(value) => onChange(index, 'starts_at', value)} timezone={event.timezone} bookings={bookings} venueIds={[session.venue_id]} role="start" counterpartValue={session.ends_at} required /></Field><Field label="End date and time" id="activity-ends" error={error('ends_at')}><DateTimePicker id="activity-ends" value={session.ends_at} onChange={(value) => onChange(index, 'ends_at', value)} timezone={event.timezone} bookings={bookings} venueIds={[session.venue_id]} role="end" counterpartValue={session.starts_at} required /></Field></div><div className="flex items-center gap-2 rounded-lg bg-muted/50 p-3 text-sm"><Clock3 className="size-4 text-primary" /><span>Estimated duration: <strong>{durationBetween(session.starts_at, session.ends_at)}</strong></span></div></section><section className="grid gap-4 border-t pt-5"><div><h3 className="font-semibold">Session organization</h3><p className="text-sm text-muted-foreground">Optional groupings help organize parallel sessions.</p></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Track" id="activity-track" help="An optional grouping for related activities or parallel sessions."><Input id="activity-track" value={session.track} onChange={(event) => onChange(index, 'track', event.target.value)} maxLength={100} placeholder="Main Stage, Technical Track" /></Field><Field label="Session category" id="activity-category" help="Examples: Opening, Presentation, Workshop, Break, Competition, Awarding, Closing."><Input id="activity-category" value={session.session_category} onChange={(event) => onChange(index, 'session_category', event.target.value)} maxLength={100} placeholder="e.g. Workshop" /></Field></div></section><section className="grid gap-4 border-t pt-5"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">Venue</h3><p className="text-sm text-muted-foreground">Choose where this activity will take place.</p></div><Button type="button" variant="outline" size="sm" asChild><Link href={venuesRoute.index()}>Manage Venues</Link></Button></div><Field label="Assigned venue" id="activity-venue" error={error('venue_id')}><select id="activity-venue" value={session.venue_id ?? ''} onChange={(event) => onChange(index, 'venue_id', event.target.value === '' ? null : Number(event.target.value))} className="h-9 rounded-md border bg-background px-3 text-sm"><option value="">No venue assigned</option>{venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}{venue.capacity ? ` · ${venue.capacity} seats` : ''}</option>)}</select></Field></section><section className="grid gap-4 border-t pt-5"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">Speakers and presenters</h3><p className="text-sm text-muted-foreground">Assign one or more existing speaker profiles.</p></div><Button type="button" variant="outline" size="sm" asChild><Link href={speakersRoute.index()}>Manage Speakers</Link></Button></div>{speakers.length === 0 ? <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">No speaker profiles yet. Use Manage Speakers to create one.</p> : <div className="grid gap-2 sm:grid-cols-2">{speakers.map((speaker) => <label key={speaker.id} className="flex items-start gap-3 rounded-lg border p-3 text-sm"><input type="checkbox" checked={session.speaker_ids.includes(speaker.id)} onChange={(event) => onSpeakerChange(index, speaker.id, event.target.checked)} className="mt-0.5 size-4 accent-primary" /><span><span className="block font-medium">{speaker.name}</span><span className="text-xs text-muted-foreground">{speaker.affiliation || 'Organization profile'}</span></span></label>)}</div>}{error('speaker_ids') && <p className="text-sm text-destructive">{error('speaker_ids')}</p>}</section><section className="grid gap-2 border-t pt-5"><Field label="Session capacity" id="activity-capacity" help="Use this when the activity has limited seating or participation." error={error('capacity')}><Input id="activity-capacity" type="number" min="1" value={session.capacity} onChange={(event) => onChange(index, 'capacity', event.target.value)} placeholder="Optional maximum participants" /></Field></section></div><div className="sticky bottom-0 mt-auto flex flex-wrap justify-end gap-2 border-t bg-background p-5"><Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button><Button type="button" variant="outline" onClick={onSaveAndAddAnother} disabled={processing}>Save and Add Another</Button><Button type="button" onClick={onSave} disabled={processing}><Save className="size-4" /> {processing ? 'Saving…' : 'Save Activity'}</Button></div></aside></div>;
 }
-
-export default function EventSchedulePage({
-    event,
-    speakers,
-    venues,
-    availabilityBookings,
-}: {
-    event: EventSchedule;
-    speakers: SpeakerProfile[];
-    venues: EventVenue[];
-    availabilityBookings: AvailabilityBooking[];
-}) {
-    const form = useForm<{ sessions: EventSessionForm[] }>({
-        sessions: event.sessions.map((session) => ({
-            ...session,
-            capacity: session.capacity?.toString() ?? '',
-            venue_id: session.venue_id,
-        })),
-    });
-
-    function submit(submission: FormEvent<HTMLFormElement>): void {
-        submission.preventDefault();
-        form.put(updateSchedule.url(event.id));
-    }
-
-    function addSession(): void {
-        const startsAt = event.starts_at;
-
-        form.setData('sessions', [
-            ...form.data.sessions,
-            {
-                id: null,
-                title: '',
-                description: '',
-                starts_at: startsAt,
-                ends_at: addHour(startsAt),
-                track: '',
-                capacity: '',
-                venue_id: null,
-                speaker_ids: [],
-            },
-        ]);
-    }
-
-    function updateSession<K extends keyof EventSessionForm>(
-        index: number,
-        key: K,
-        value: EventSessionForm[K],
-    ): void {
-        form.setData(
-            'sessions',
-            form.data.sessions.map((session, sessionIndex) =>
-                sessionIndex === index ? { ...session, [key]: value } : session,
-            ),
-        );
-    }
-
-    function bookingsForSession(index: number): AvailabilityBooking[] {
-        return [
-            ...availabilityBookings,
-            ...form.data.sessions.flatMap((session, sessionIndex) => {
-                if (sessionIndex === index || session.venue_id === null) {
-                    return [];
-                }
-
-                const venue = venues.find(
-                    (item) => item.id === session.venue_id,
-                );
-
-                return [
-                    {
-                        venue_id: session.venue_id,
-                        venue_name: venue?.name ?? null,
-                        starts_at: session.starts_at,
-                        ends_at: session.ends_at,
-                        timezone: event.timezone,
-                    },
-                ];
-            }),
-        ];
-    }
-
-    function updateSpeakerAssignment(
-        sessionIndex: number,
-        speakerId: number,
-        checked: boolean,
-    ): void {
-        form.setData(
-            'sessions',
-            form.data.sessions.map((session, index) =>
-                index === sessionIndex
-                    ? {
-                          ...session,
-                          speaker_ids: checked
-                              ? [...session.speaker_ids, speakerId]
-                              : session.speaker_ids.filter(
-                                    (id) => id !== speakerId,
-                                ),
-                      }
-                    : session,
-            ),
-        );
-    }
-
-    const eventDays = new Set(
-        form.data.sessions.map((session) => session.starts_at.slice(0, 10)),
-    ).size;
-
-    return (
-        <>
-            <Head title={`Schedule · ${event.title}`} />
-            <main className="mx-auto w-full max-w-6xl space-y-6 px-3 py-5 sm:space-y-8 sm:px-6 sm:py-8 lg:px-8">
-                <header className="space-y-5">
-                    <div className="flex justify-end border-b pb-5">
-                        <nav
-                            aria-label="Schedule resources"
-                            className="flex flex-wrap gap-2"
-                        >
-                            <Button variant="outline" size="sm" asChild>
-                                <Link href={speakersRoute.index()}>
-                                    Manage speaker profiles
-                                </Link>
-                            </Button>
-                            <Button variant="outline" size="sm" asChild>
-                                <Link href={venuesRoute.index()}>
-                                    Manage venues
-                                </Link>
-                            </Button>
-                        </nav>
-                    </div>
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                        <div className="min-w-0">
-                            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                                Schedule &amp; agenda
-                            </h1>
-                            <p className="mt-1 text-sm break-words text-muted-foreground sm:text-base">
-                                {event.title}
-                            </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2 text-sm">
-                            <span className="rounded-md border bg-muted/30 px-3 py-1.5">
-                                {form.data.sessions.length}{' '}
-                                {form.data.sessions.length === 1
-                                    ? 'session'
-                                    : 'sessions'}
-                            </span>
-                            <span className="rounded-md border bg-muted/30 px-3 py-1.5">
-                                {eventDays}{' '}
-                                {eventDays === 1 ? 'event day' : 'event days'}
-                            </span>
-                            <span className="rounded-md border bg-muted/30 px-3 py-1.5">
-                                Times in {event.timezone}
-                            </span>
-                        </div>
-                    </div>
-                </header>
-
-                <form onSubmit={submit} className="space-y-5">
-                    {form.errors.sessions && (
-                        <p className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive">
-                            {form.errors.sessions}
-                        </p>
-                    )}
-                    {form.data.sessions.length === 0 && (
-                        <div className="grid justify-items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-8 text-center sm:px-8 sm:py-12">
-                            <CalendarDays
-                                aria-hidden="true"
-                                className="size-8 text-muted-foreground"
-                            />
-                            <div className="grid gap-1">
-                                <h2 className="font-semibold">
-                                    No sessions scheduled yet
-                                </h2>
-                                <p className="max-w-md text-sm text-muted-foreground">
-                                    Add talks, workshops, or other agenda items
-                                    for this event.
-                                </p>
-                            </div>
-                            <Button type="button" onClick={addSession}>
-                                <Plus className="size-4" />
-                                Add your first session
-                            </Button>
-                        </div>
-                    )}
-                    {form.data.sessions.map((session, index) => (
-                        <section
-                            key={session.id ?? `new-${index}`}
-                            className="min-w-0 space-y-5 rounded-xl border p-4 sm:p-5"
-                        >
-                            <header className="flex flex-wrap items-center justify-between gap-3">
-                                <div className="min-w-0 flex-1">
-                                    <h2 className="font-semibold break-words">
-                                        {session.title ||
-                                            `Session ${index + 1}`}
-                                    </h2>
-                                    <p className="text-sm text-muted-foreground">
-                                        {session.starts_at
-                                            ? formatDay(
-                                                  session.starts_at.slice(
-                                                      0,
-                                                      10,
-                                                  ),
-                                              )
-                                            : 'Choose a session date'}
-                                    </p>
-                                </div>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    className="shrink-0"
-                                    onClick={() =>
-                                        form.setData(
-                                            'sessions',
-                                            form.data.sessions.filter(
-                                                (_, sessionIndex) =>
-                                                    sessionIndex !== index,
-                                            ),
-                                        )
-                                    }
-                                >
-                                    <Trash2 className="size-4" />
-                                    Remove
-                                </Button>
-                            </header>
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div className="grid min-w-0 gap-2 sm:col-span-2">
-                                    <Label htmlFor={`title-${index}`}>
-                                        Presentation / session title
-                                    </Label>
-                                    <Input
-                                        id={`title-${index}`}
-                                        value={session.title}
-                                        onChange={(change) =>
-                                            updateSession(
-                                                index,
-                                                'title',
-                                                change.target.value,
-                                            )
-                                        }
-                                        maxLength={255}
-                                        required
-                                    />
-                                    {form.errors[`sessions.${index}.title`] && (
-                                        <p className="text-sm text-destructive">
-                                            {
-                                                form.errors[
-                                                    `sessions.${index}.title`
-                                                ]
-                                            }
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="grid min-w-0 gap-2 sm:col-span-2">
-                                    <Label htmlFor={`description-${index}`}>
-                                        Presentation details
-                                    </Label>
-                                    <textarea
-                                        id={`description-${index}`}
-                                        rows={3}
-                                        value={session.description}
-                                        onChange={(change) =>
-                                            updateSession(
-                                                index,
-                                                'description',
-                                                change.target.value,
-                                            )
-                                        }
-                                        maxLength={5000}
-                                        className="w-full min-w-0 resize-y rounded-md border bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
-                                    />
-                                    {form.errors[
-                                        `sessions.${index}.description`
-                                    ] && (
-                                        <p className="text-sm text-destructive">
-                                            {
-                                                form.errors[
-                                                    `sessions.${index}.description`
-                                                ]
-                                            }
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="grid min-w-0 gap-2">
-                                    <Label htmlFor={`starts-at-${index}`}>
-                                        Starts
-                                    </Label>
-                                    <DateTimePicker
-                                        id={`starts-at-${index}`}
-                                        value={session.starts_at}
-                                        onChange={(value) =>
-                                            updateSession(
-                                                index,
-                                                'starts_at',
-                                                value,
-                                            )
-                                        }
-                                        timezone={event.timezone}
-                                        bookings={bookingsForSession(index)}
-                                        venueIds={[session.venue_id]}
-                                        role="start"
-                                        counterpartValue={session.ends_at}
-                                        required
-                                    />
-                                    {form.errors[
-                                        `sessions.${index}.starts_at`
-                                    ] && (
-                                        <p className="text-sm text-destructive">
-                                            {
-                                                form.errors[
-                                                    `sessions.${index}.starts_at`
-                                                ]
-                                            }
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="grid min-w-0 gap-2">
-                                    <Label htmlFor={`ends-at-${index}`}>
-                                        Ends
-                                    </Label>
-                                    <DateTimePicker
-                                        id={`ends-at-${index}`}
-                                        value={session.ends_at}
-                                        onChange={(value) =>
-                                            updateSession(
-                                                index,
-                                                'ends_at',
-                                                value,
-                                            )
-                                        }
-                                        timezone={event.timezone}
-                                        bookings={bookingsForSession(index)}
-                                        venueIds={[session.venue_id]}
-                                        role="end"
-                                        counterpartValue={session.starts_at}
-                                        required
-                                    />
-                                    {form.errors[
-                                        `sessions.${index}.ends_at`
-                                    ] && (
-                                        <p className="text-sm text-destructive">
-                                            {
-                                                form.errors[
-                                                    `sessions.${index}.ends_at`
-                                                ]
-                                            }
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="grid min-w-0 gap-2">
-                                    <Label htmlFor={`track-${index}`}>
-                                        Track
-                                    </Label>
-                                    <Input
-                                        id={`track-${index}`}
-                                        value={session.track}
-                                        onChange={(change) =>
-                                            updateSession(
-                                                index,
-                                                'track',
-                                                change.target.value,
-                                            )
-                                        }
-                                        maxLength={100}
-                                        placeholder="e.g. Main stage"
-                                    />
-                                    {form.errors[`sessions.${index}.track`] && (
-                                        <p className="text-sm text-destructive">
-                                            {
-                                                form.errors[
-                                                    `sessions.${index}.track`
-                                                ]
-                                            }
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="grid min-w-0 gap-2">
-                                    <Label htmlFor={`capacity-${index}`}>
-                                        Session capacity
-                                    </Label>
-                                    <Input
-                                        id={`capacity-${index}`}
-                                        type="number"
-                                        min="1"
-                                        value={session.capacity}
-                                        onChange={(change) =>
-                                            updateSession(
-                                                index,
-                                                'capacity',
-                                                change.target.value,
-                                            )
-                                        }
-                                        placeholder="No limit"
-                                    />
-                                    {form.errors[
-                                        `sessions.${index}.capacity`
-                                    ] && (
-                                        <p className="text-sm text-destructive">
-                                            {
-                                                form.errors[
-                                                    `sessions.${index}.capacity`
-                                                ]
-                                            }
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="grid min-w-0 gap-2">
-                                    <Label htmlFor={`venue-${index}`}>
-                                        Session venue
-                                    </Label>
-                                    <Select
-                                        value={
-                                            session.venue_id?.toString() ??
-                                            'none'
-                                        }
-                                        onValueChange={(value) =>
-                                            updateSession(
-                                                index,
-                                                'venue_id',
-                                                value === 'none'
-                                                    ? null
-                                                    : Number(value),
-                                            )
-                                        }
-                                    >
-                                        <SelectTrigger
-                                            id={`venue-${index}`}
-                                            className="w-full min-w-0"
-                                        >
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="none">
-                                                No venue
-                                            </SelectItem>
-                                            {venues.map((venue) => (
-                                                <SelectItem
-                                                    key={venue.id}
-                                                    value={venue.id.toString()}
-                                                >
-                                                    {venue.name} · {venue.type}
-                                                    {venue.capacity !== null
-                                                        ? ` · capacity ${venue.capacity}`
-                                                        : ''}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    {form.errors[
-                                        `sessions.${index}.venue_id`
-                                    ] && (
-                                        <p className="text-sm text-destructive">
-                                            {
-                                                form.errors[
-                                                    `sessions.${index}.venue_id`
-                                                ]
-                                            }
-                                        </p>
-                                    )}
-                                    <p className="text-xs text-muted-foreground">
-                                        A session capacity cannot exceed its
-                                        venue’s capacity.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="grid gap-3">
-                                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                                    <h3 className="font-medium">Presenters</h3>
-                                    <p className="text-sm text-muted-foreground sm:text-right">
-                                        Select profiles from your organization
-                                        to assign to this presentation.
-                                    </p>
-                                </div>
-                                {speakers.length === 0 ? (
-                                    <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                                        Create speaker profiles before assigning
-                                        presenters.
-                                    </p>
-                                ) : (
-                                    <div className="grid gap-2 sm:grid-cols-2">
-                                        {speakers.map((speaker) => (
-                                            <label
-                                                key={speaker.id}
-                                                className="flex min-w-0 items-start gap-3 rounded-lg border p-3"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    className="mt-1 shrink-0"
-                                                    checked={session.speaker_ids.includes(
-                                                        speaker.id,
-                                                    )}
-                                                    onChange={(change) =>
-                                                        updateSpeakerAssignment(
-                                                            index,
-                                                            speaker.id,
-                                                            change.target
-                                                                .checked,
-                                                        )
-                                                    }
-                                                />
-                                                {speaker.photo_url ? (
-                                                    <img
-                                                        src={speaker.photo_url}
-                                                        alt=""
-                                                        className="size-10 shrink-0 rounded-full object-cover"
-                                                    />
-                                                ) : (
-                                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground">
-                                                        {speaker.name
-                                                            .slice(0, 1)
-                                                            .toUpperCase()}
-                                                    </span>
-                                                )}
-                                                <span className="min-w-0">
-                                                    <span className="block font-medium break-words">
-                                                        {speaker.name}
-                                                    </span>
-                                                    {speaker.affiliation && (
-                                                        <span className="block text-sm break-words text-muted-foreground">
-                                                            {
-                                                                speaker.affiliation
-                                                            }
-                                                        </span>
-                                                    )}
-                                                    {speaker.biography && (
-                                                        <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">
-                                                            {speaker.biography}
-                                                        </span>
-                                                    )}
-                                                </span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                )}
-                                {form.errors[
-                                    `sessions.${index}.speaker_ids`
-                                ] && (
-                                    <p className="text-sm text-destructive">
-                                        {
-                                            form.errors[
-                                                `sessions.${index}.speaker_ids`
-                                            ]
-                                        }
-                                    </p>
-                                )}
-                            </div>
-                        </section>
-                    ))}
-
-                    <div className="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t bg-background/95 px-3 py-3 shadow-lg backdrop-blur sm:static sm:mx-0 sm:flex-row sm:justify-end sm:rounded-xl sm:border sm:px-4 sm:shadow-sm">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full sm:w-auto"
-                            onClick={addSession}
-                        >
-                            <Plus className="size-4" />
-                            Add session
-                        </Button>
-                        <Button
-                            type="submit"
-                            className="w-full sm:w-auto"
-                            disabled={form.processing}
-                        >
-                            {form.processing ? 'Saving…' : 'Save schedule'}
-                        </Button>
-                    </div>
-                </form>
-            </main>
-        </>
-    );
-}
+function Field({ label, id, help, error, children }: { label: string; id: string; help?: string; error?: string; children: ReactNode }) { return <div className="grid gap-2"><Label htmlFor={id}>{label}</Label>{help && <p className="text-xs text-muted-foreground">{help}</p>}{children}{error && <p className="text-sm text-destructive">{error}</p>}</div>; }
+function SchedulePreview({ event, sessions, speakers, venues, onClose }: { event: EventSchedule; sessions: EventSessionForm[]; speakers: SpeakerProfile[]; venues: EventVenue[]; onClose: () => void }) { const grouped = sessions.reduce<Record<string, EventSessionForm[]>>((result, session) => { const day = datePart(session.starts_at); (result[day] ??= []).push(session); return result; }, {}); return <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Preview schedule"><div className="mx-auto max-w-3xl rounded-2xl bg-background shadow-2xl"><div className="flex items-start justify-between border-b p-5"><div><p className="text-sm font-medium text-primary">Schedule preview</p><h2 className="text-2xl font-semibold">{event.title}</h2><p className="text-sm text-muted-foreground">Times shown in {event.timezone}</p></div><Button variant="ghost" size="icon" onClick={onClose} aria-label="Close preview"><X className="size-4" /></Button></div><div className="space-y-8 p-5 sm:p-8">{Object.keys(grouped).sort().map((day) => <section key={day}><h3 className="mb-3 text-lg font-semibold">{formatDay(day)}</h3><div className="space-y-3">{grouped[day].sort((a, b) => a.starts_at.localeCompare(b.starts_at)).map((session, index) => { const presenterNames = speakers.filter((speaker) => session.speaker_ids.includes(speaker.id)).map((speaker) => speaker.name); const venue = venues.find((item) => item.id === session.venue_id); return <div key={`${session.id ?? 'new'}-${index}`} className="rounded-xl border p-4"><div className="flex flex-wrap justify-between gap-3"><div><p className="font-semibold">{session.title || 'Untitled activity'}</p><p className="text-sm text-primary">{formatTime(session.starts_at)} – {formatTime(session.ends_at)} · {durationBetween(session.starts_at, session.ends_at)}</p></div>{session.session_category && <span className="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">{session.session_category}</span>}</div>{session.description && <p className="mt-2 text-sm text-muted-foreground">{session.description}</p>}<p className="mt-3 text-xs text-muted-foreground">{presenterNames.join(', ') || 'No presenter'} · {venue?.name || 'No venue'}</p></div>; })}</div></section>)}{sessions.length === 0 && <p className="py-10 text-center text-muted-foreground">Your event schedule is empty.</p>}</div></div></div>; }

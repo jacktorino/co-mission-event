@@ -447,6 +447,7 @@ class EventController extends Controller
                     'description',
                     'day_date',
                     'track',
+                    'session_category',
                     'starts_at',
                     'ends_at',
                     'capacity',
@@ -543,7 +544,7 @@ class EventController extends Controller
             404,
         );
 
-        $event->load(['organization', 'organizer', 'type.category', 'venues']);
+        $event->load(['organization', 'organizer', 'type.category', 'venues', 'programDesign.publishedVersion']);
         $ticketTypes = $event->ticketTypes()
             ->where('is_active', true)
             ->withCount([
@@ -639,6 +640,7 @@ class EventController extends Controller
                         'description' => $session->description,
                         'day_date' => $session->day_date->toDateString(),
                         'track' => $session->track,
+                        'session_category' => $session->session_category,
                         'starts_at' => $session->starts_at->toIso8601String(),
                         'ends_at' => $session->ends_at->toIso8601String(),
                         'capacity' => $session->capacity,
@@ -700,6 +702,11 @@ class EventController extends Controller
                     : $event->type?->category?->image,
             ],
             'submittedRegistration' => $submittedRegistration,
+            'publishedProgram' => $event->programDesign?->publishedVersion === null ? null : [
+                'version' => $event->programDesign->publishedVersion->version_number,
+                'published_at' => $event->programDesign->publishedVersion->published_at->toIso8601String(),
+                'document' => $event->programDesign->publishedVersion->document,
+            ],
         ]);
     }
 

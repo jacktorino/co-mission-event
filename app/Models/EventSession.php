@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $description
  * @property Carbon $day_date
  * @property string|null $track
+ * @property string|null $session_category
  * @property Carbon $starts_at
  * @property Carbon $ends_at
  * @property int|null $capacity
@@ -34,6 +35,7 @@ use Illuminate\Support\Carbon;
     'description',
     'day_date',
     'track',
+    'session_category',
     'starts_at',
     'ends_at',
     'capacity',

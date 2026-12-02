@@ -24,8 +24,92 @@ type CertificateDetails = {
     signer_font: CertificateFont;
     background_image_url: string | null;
     signature_image_url: string | null;
+    background_color: string;
+    elements: CertificateElement[];
     verification_url: string;
 };
+
+type CertificateElement = {
+    id: string;
+    type: 'text' | 'shape' | 'image';
+    content?: string;
+    src?: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation: number;
+    zIndex: number;
+    shape?: string;
+    style?: {
+        fontFamily?: CertificateFont;
+        fontSize?: number;
+        color?: string;
+        fontWeight?: 'normal' | 'bold';
+        fontStyle?: 'normal' | 'italic';
+        textDecoration?: 'none' | 'underline';
+        textAlign?: 'left' | 'center' | 'right';
+        letterSpacing?: number;
+        lineHeight?: number;
+        fill?: string;
+        borderColor?: string;
+        borderWidth?: number;
+        opacity?: number;
+    };
+};
+
+function CertificateCanvasElement({ element }: { element: CertificateElement }) {
+    const style = element.style ?? {};
+    const wrapperStyle = {
+        left: `${element.x / 10}%`,
+        top: `${element.y / 7.07}%`,
+        width: `${element.width / 10}%`,
+        height: `${element.height / 7.07}%`,
+        zIndex: element.zIndex,
+        transform: `rotate(${element.rotation}deg)`,
+        opacity: style.opacity ?? 1,
+    };
+    const contentStyle = {
+        color: style.color,
+        backgroundColor: style.fill,
+        borderColor: style.borderColor,
+        borderWidth: style.borderWidth,
+        fontFamily: style.fontFamily
+            ? certificateFontFamilies[style.fontFamily]
+            : undefined,
+        fontSize: style.fontSize ? `${style.fontSize}px` : undefined,
+        fontWeight: style.fontWeight,
+        fontStyle: style.fontStyle,
+        textDecoration: style.textDecoration,
+        textAlign: style.textAlign,
+        letterSpacing: style.letterSpacing
+            ? `${style.letterSpacing}px`
+            : undefined,
+        lineHeight: style.lineHeight,
+    };
+
+    return (
+        <div className="absolute overflow-hidden" style={wrapperStyle}>
+            {element.type === 'text' && (
+                <div className="h-full w-full whitespace-pre-wrap p-1" style={contentStyle}>
+                    {element.content}
+                </div>
+            )}
+            {element.type === 'image' && element.src && (
+                <img src={element.src} alt="" className="size-full object-contain" />
+            )}
+            {element.type === 'shape' && element.shape === 'line' && (
+                <div className="absolute inset-x-0 top-1/2 border-t" style={{ borderColor: style.borderColor, borderWidth: style.borderWidth ?? 2 }} />
+            )}
+            {element.type === 'shape' && element.shape !== 'line' && (
+                <div
+                    className={`size-full border ${element.shape === 'circle' || element.shape === 'badge' ? 'rounded-full' : 'rounded-sm'}`}
+                    style={contentStyle}
+                />
+            )}
+        </div>
+    );
+}
 
 const printPaperSizes = [
     {
@@ -114,6 +198,7 @@ export default function CertificateShow({
                         backgroundImage: certificate.background_image_url
                             ? `url(${certificate.background_image_url})`
                             : undefined,
+                        backgroundColor: certificate.background_color,
                         backgroundSize: 'cover',
                         backgroundPosition: 'center',
                     }}
@@ -129,7 +214,14 @@ export default function CertificateShow({
                             }}
                         />
                     )}
-                    <div className="relative z-10 grid justify-items-center gap-5">
+                    {certificate.elements.length > 0 && (
+                        <div className="absolute inset-0">
+                            {certificate.elements.map((element) => (
+                                <CertificateCanvasElement key={element.id} element={element} />
+                            ))}
+                        </div>
+                    )}
+                    <div className={`relative z-10 grid justify-items-center gap-5 ${certificate.elements.length > 0 ? 'invisible' : ''}`}>
                         <p
                             id="certificate-event-title"
                             className="text-xs font-semibold tracking-[0.3em] text-zinc-500 uppercase"

@@ -20,7 +20,7 @@ class UpdateEventScheduleRequest extends FormRequest
 
         abort_unless($event->organization_id === $user->organization_id, 404);
 
-        return $user->hasOrganizationPermission('manage_events');
+        return $user->canManageEvent($event, 'manage_schedule');
     }
 
     /** @return array<string, ValidationRule|array<mixed>|string> */
@@ -29,8 +29,21 @@ class UpdateEventScheduleRequest extends FormRequest
         $event = $this->route('event');
 
         return [
+            'days' => ['sometimes', 'array', 'max:50'],
+            'days.*' => ['required', 'array:id,date,title,description,sort_order'],
+            'days.*.id' => [
+                'nullable',
+                'integer',
+                'distinct',
+                Rule::exists('event_schedule_days', 'id')
+                    ->where('event_id', $event instanceof Event ? $event->id : 0),
+            ],
+            'days.*.date' => ['required', 'date'],
+            'days.*.title' => ['required', 'string', 'max:255'],
+            'days.*.description' => ['nullable', 'string', 'max:2000'],
+            'days.*.sort_order' => ['nullable', 'integer', 'min:0', 'max:50'],
             'sessions' => ['present', 'array', 'max:200'],
-            'sessions.*' => ['required', 'array:id,title,description,starts_at,ends_at,track,capacity,venue_id,speaker_ids,speakers'],
+            'sessions.*' => ['required', 'array:id,title,description,starts_at,ends_at,track,session_category,capacity,venue_id,speaker_ids,speakers'],
             'sessions.*.id' => [
                 'nullable',
                 'integer',
@@ -43,6 +56,7 @@ class UpdateEventScheduleRequest extends FormRequest
             'sessions.*.starts_at' => ['required', 'date'],
             'sessions.*.ends_at' => ['required', 'date'],
             'sessions.*.track' => ['nullable', 'string', 'max:100'],
+            'sessions.*.session_category' => ['nullable', 'string', 'max:100'],
             'sessions.*.capacity' => ['nullable', 'integer', 'min:1'],
             'sessions.*.venue_id' => [
                 'nullable',

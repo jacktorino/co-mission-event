@@ -126,7 +126,7 @@ export default function EventModules({
                         })}
                     </section>
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center justify-end gap-3">
                         <Button type="submit" disabled={form.processing}>
                             {form.processing ? 'Saving…' : 'Save modules'}
                         </Button>

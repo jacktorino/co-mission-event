@@ -6,6 +6,7 @@ import {
     CalendarDays,
     CreditCard,
     LayoutDashboard,
+    Paintbrush,
     Ticket,
     ListChecks,
     UsersRound,
@@ -18,6 +19,7 @@ import { index as registrationsIndex } from '@/actions/App/Http/Controllers/Even
 import { index as eventModulesIndex } from '@/actions/App/Http/Controllers/EventModuleController';
 import EventPlanController from '@/actions/App/Http/Controllers/EventPlanController';
 import { edit as editSchedule } from '@/actions/App/Http/Controllers/EventScheduleController';
+import { edit as editProgramDesigner } from '@/actions/App/Http/Controllers/EventProgramDesignerController';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketingController';
 import { index as paymentsIndex } from '@/routes/events/payments';
 import { index as checkinIndex } from '@/routes/events/attendees/check-in';
@@ -78,35 +80,47 @@ export default function EventManagementSidebar({
         return currentPath === href || currentPath.startsWith(`${href}/`);
     }
 
-    const eventToolItems = [
+    const dashboardItem = {
+        title: 'Dashboard',
+        href: manageEvent.url(event.id),
+        icon: <LayoutDashboard className="size-4" />,
+        visible: event.can_edit,
+    };
+    const planningItems = [
         {
-            title: 'Overview',
-            href: manageEvent.url(event.id),
-            icon: <LayoutDashboard className="size-4" />,
+            title: 'Schedule Builder',
+            href: editSchedule.url(event.id),
+            icon: <CalendarDays className="size-4" />,
+            visible: event.can_manage_schedule,
+        },
+        {
+            title: 'Program designer',
+            href: editProgramDesigner.url(event.id),
+            icon: <Paintbrush className="size-4" />,
+            visible: event.can_edit,
         },
         {
             title: 'Event Plan',
             href: EventPlanController.index.url(event.id),
             icon: <ListChecks className="size-4" />,
+            visible: event.can_edit,
         },
+    ];
+    const eventToolItems = [
         {
             title: 'Announcements',
             href: EventCommunicationController.index.url(event.id),
             icon: <BellRing className="size-4" />,
+            visible: event.can_edit,
         },
         {
             title: 'Special modules',
             href: eventModulesIndex.url(event.id),
             icon: <Blocks className="size-4" />,
+            visible: event.can_edit,
         },
     ];
     const attendeeItems = [
-        {
-            title: 'Schedule',
-            href: editSchedule.url(event.id),
-            icon: <CalendarDays className="size-4" />,
-            visible: event.can_manage_schedule,
-        },
         {
             title: 'Create a Ticket',
             href: ticketsIndex.url(event.id),
@@ -151,6 +165,7 @@ export default function EventManagementSidebar({
         title: string;
         href: string;
         icon: React.ReactNode;
+        visible?: boolean;
         count?: number;
     }) {
         const active = isActive(item.href);
@@ -192,20 +207,44 @@ export default function EventManagementSidebar({
                 aria-label={`${event.title} management menus`}
                 className="flex gap-2 overflow-x-auto overscroll-x-contain pb-1 lg:block lg:space-y-5 lg:overflow-visible lg:pb-0"
             >
-                {event.can_edit && (
+                {dashboardItem.visible && (
                     <section className="contents lg:block">
                         <h2 className="mb-2 hidden px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase lg:block">
-                            Event tools
+                            Dashboard
                         </h2>
                         <div className="flex flex-row gap-2 lg:flex-col">
-                            {eventToolItems.map(renderMenuLink)}
+                            {renderMenuLink(dashboardItem)}
+                        </div>
+                    </section>
+                )}
+                {planningItems.some((item) => item.visible) && (
+                    <section className="contents lg:block">
+                        <h2 className="mb-2 hidden px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase lg:block">
+                            Plan &amp; design
+                        </h2>
+                        <div className="flex flex-row gap-2 lg:flex-col">
+                            {planningItems
+                                .filter((item) => item.visible)
+                                .map(renderMenuLink)}
+                        </div>
+                    </section>
+                )}
+                {eventToolItems.some((item) => item.visible) && (
+                    <section className="contents lg:block">
+                        <h2 className="mb-2 hidden px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase lg:block">
+                            Event setup
+                        </h2>
+                        <div className="flex flex-row gap-2 lg:flex-col">
+                            {eventToolItems
+                                .filter((item) => item.visible)
+                                .map(renderMenuLink)}
                         </div>
                     </section>
                 )}
                 {attendeeItems.some((item) => item.visible) && (
                     <section className="contents lg:block">
                         <h2 className="mb-2 hidden px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase lg:block">
-                            Attendees &amp; payments
+                            Registration &amp; attendance
                         </h2>
                         <div className="flex flex-row gap-2 lg:flex-col">
                             {attendeeItems

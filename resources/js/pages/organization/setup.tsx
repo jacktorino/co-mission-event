@@ -11,7 +11,7 @@ export default function OrganizationSetup() {
         <>
             <Head title="Set up your organization" />
             <main className="mx-auto flex min-h-[70svh] w-full max-w-2xl items-center px-5 py-12">
-                <section className="w-full rounded-2xl border bg-card p-6 shadow-sm sm:p-10">
+                <section className="flex w-full flex-col rounded-2xl border bg-card p-6 shadow-sm sm:p-10">
                     <div className="mb-6 flex size-12 items-center justify-center rounded-xl bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200">
                         <Building2 className="size-6" />
                     </div>
@@ -39,11 +39,15 @@ export default function OrganizationSetup() {
                                         autoFocus
                                         required
                                         maxLength={255}
-                                        placeholder="e.g. Northstar Events"
+                                        placeholder="e.g. Univerisity of the Visayas"
                                     />
                                     <InputError message={errors.name} />
                                 </div>
-                                <Button type="submit" disabled={processing}>
+                                <Button
+                                    type="submit"
+                                    className="self-end"
+                                    disabled={processing}
+                                >
                                     {processing
                                         ? 'Creating…'
                                         : 'Create organization'}

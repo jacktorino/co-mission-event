@@ -63,7 +63,7 @@ class EventCheckinService
 
             $checkedInAt = now();
             $lockedRegistration->forceFill(['checked_in_at' => $checkedInAt])->save();
-            $this->certificates->issueIfEligible($event, $lockedRegistration);
+            $this->certificates->issueIfEligible($event, $lockedRegistration, $actor);
             $checkin = $lockedRegistration->checkin()->first();
             $attributes = [
                 'scanned_by' => $actor->id,

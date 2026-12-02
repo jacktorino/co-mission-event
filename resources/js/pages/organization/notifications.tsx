@@ -94,7 +94,10 @@ export default function OrganizationNotifications({
                         </div>
                     </section>
 
-                    <form onSubmit={submit} className="max-w-3xl space-y-5">
+                    <form
+                        onSubmit={submit}
+                        className="flex max-w-3xl flex-col space-y-5"
+                    >
                         {templates.map((template) => (
                             <section
                                 key={template.type}
@@ -168,7 +171,11 @@ export default function OrganizationNotifications({
                         ))}
 
                         <InputError message={form.errors.templates} />
-                        <Button type="submit" disabled={form.processing}>
+                        <Button
+                            type="submit"
+                            className="self-end"
+                            disabled={form.processing}
+                        >
                             {form.processing
                                 ? 'Saving...'
                                 : 'Save notification templates'}

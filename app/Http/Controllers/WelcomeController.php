@@ -23,6 +23,11 @@ class WelcomeController extends Controller
             ->limit(6)
             ->get()
             ->map(function (Event $event): array {
+                $bannerUrl = $event->banner_path !== null
+                    && Storage::disk('public')->exists($event->banner_path)
+                    ? Storage::disk('public')->url($event->banner_path)
+                    : $event->type?->category?->image;
+
                 return [
                     'slug' => $event->slug,
                     'title' => $event->title,
@@ -32,9 +37,7 @@ class WelcomeController extends Controller
                     'category' => $event->type?->category?->name,
                     'starts_at' => $event->starts_at->toIso8601String(),
                     'venue' => $event->venue,
-                    'banner_url' => $event->banner_path
-                        ? Storage::disk('public')->url($event->banner_path)
-                        : $event->type?->category?->image,
+                    'banner_url' => $bannerUrl,
                     'public_url' => route('events.show', ['event' => $event->slug]),
                 ];
             })

@@ -3,6 +3,7 @@ import { BookOpen, Folder, LayoutGrid, Menu, Search } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { Breadcrumbs } from '@/components/breadcrumbs';
+import { Badge } from '@/components/ui/badge';
 import { ThemeModeToggle } from '@/components/theme-mode-toggle';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,7 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useInitials } from '@/hooks/use-initials';
 import { cn, toUrl } from '@/lib/utils';
+import { getAccountRoleLabel } from '@/lib/account-role';
 import { dashboard } from '@/routes';
 import type { BreadcrumbItem, NavItem } from '@/types';
 
@@ -66,7 +68,7 @@ const activeItemStyles =
 
 export function AppHeader({ breadcrumbs = [] }: Props) {
     const page = usePage();
-    const { auth } = page.props;
+    const { accountRole, auth } = page.props;
     const getInitials = useInitials();
     const { isCurrentUrl, whenCurrentUrl } = useCurrentUrl();
 
@@ -176,6 +178,15 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                             </NavigationMenuList>
                         </NavigationMenu>
                     </div>
+
+                    {accountRole && (
+                        <Badge
+                            variant="outline"
+                            className="ml-4 hidden sm:inline-flex"
+                        >
+                            {getAccountRoleLabel(accountRole)}
+                        </Badge>
+                    )}
 
                     <div className="ml-auto flex items-center space-x-2">
                         <ThemeModeToggle />

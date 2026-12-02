@@ -13,6 +13,7 @@ use App\Http\Controllers\EventModuleController;
 use App\Http\Controllers\EventPlanController;
 use App\Http\Controllers\EventPlanRoleController;
 use App\Http\Controllers\EventPlanTaskController;
+use App\Http\Controllers\EventProgramDesignerController;
 use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\EventScheduleController;
 use App\Http\Controllers\EventStaffController;
@@ -188,6 +189,9 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
             Route::get('/', [EventCertificateController::class, 'index'])->name('index');
             Route::put('/', [EventCertificateController::class, 'update'])->name('update');
             Route::post('/generate', [EventCertificateController::class, 'generate'])->name('generate');
+            Route::get('/recipients/{registration}/preview', [EventCertificateController::class, 'previewRecipient'])
+                ->whereNumber('registration')
+                ->name('recipients.preview');
         });
     Route::prefix('events/{event}/modules')
         ->name('events.modules.')
@@ -226,6 +230,21 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
     Route::put('/events/{event}/schedule', [EventScheduleController::class, 'update'])
         ->middleware('event.permission:manage_schedule')
         ->name('events.schedule.update');
+    Route::get('/events/{event}/program-designer', [EventProgramDesignerController::class, 'edit'])
+        ->middleware('event.permission:manage_event_features')
+        ->name('events.program-designer.edit');
+    Route::put('/events/{event}/program-designer', [EventProgramDesignerController::class, 'update'])
+        ->middleware('event.permission:manage_event_features')
+        ->name('events.program-designer.update');
+    Route::post('/events/{event}/program-designer/publish', [EventProgramDesignerController::class, 'publish'])
+        ->middleware('event.permission:manage_event_features')
+        ->name('events.program-designer.publish');
+    Route::post('/events/{event}/program-designer/unpublish', [EventProgramDesignerController::class, 'unpublish'])
+        ->middleware('event.permission:manage_event_features')
+        ->name('events.program-designer.unpublish');
+    Route::post('/events/{event}/program-designer/versions/{version}/restore', [EventProgramDesignerController::class, 'restore'])
+        ->middleware('event.permission:manage_event_features')
+        ->name('events.program-designer.restore');
     Route::put('/events/{event}', [EventController::class, 'update'])
         ->middleware('event.permission:manage_event_features')
         ->name('events.update');
