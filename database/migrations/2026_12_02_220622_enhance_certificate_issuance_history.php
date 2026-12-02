@@ -13,7 +13,14 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('certificates', function (Blueprint $table): void {
+            $table->dropForeign(['registration_id']);
+        });
+
+        Schema::table('certificates', function (Blueprint $table): void {
             $table->dropUnique(['registration_id']);
+        });
+
+        Schema::table('certificates', function (Blueprint $table): void {
             $table->foreignId('active_registration_id')->nullable()->after('registration_id')->constrained('registrations')->nullOnDelete();
             $table->foreignId('reissued_from_id')->nullable()->after('design_version_id')->constrained('certificates')->nullOnDelete();
             $table->timestamp('revoked_at')->nullable()->after('issued_at');
