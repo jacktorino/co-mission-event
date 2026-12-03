@@ -185,7 +185,7 @@ export default function EditEvent({
         null,
     );
     const [isPreparingBanner, setIsPreparingBanner] = useState(false);
-    const [locationAddress, setLocationAddress] = useState('');
+    const [locationAddress, setLocationAddress] = useState(event.venue ?? '');
     const bannerInputRef = useRef<HTMLInputElement>(null);
     const inviteEmailRef = useRef<HTMLInputElement>(null);
     const bannerSelectionId = useRef(0);
@@ -301,7 +301,14 @@ export default function EditEvent({
         );
     }
 
+    function updateLocationAddress(value: string): void {
+        setLocationAddress(value);
+        form.setData('venue', value);
+    }
+
     function selectEventLocation(location: GoogleLocation | null): void {
+        setLocationAddress(location?.address ?? '');
+        form.setData('venue', location?.address ?? '');
         form.setData('location_latitude', location?.latitude ?? null);
         form.setData('location_longitude', location?.longitude ?? null);
         form.setData('location_place_id', location?.placeId ?? '');
@@ -771,7 +778,7 @@ export default function EditEvent({
                                     <GoogleLocationPicker
                                         id="event-location"
                                         value={locationAddress}
-                                        onChange={setLocationAddress}
+                        onChange={updateLocationAddress}
                                         onSelect={selectEventLocation}
                                         placeholder="Search for the event location"
                                         initialLocation={
@@ -786,27 +793,6 @@ export default function EditEvent({
                                                 : undefined
                                         }
                                     />
-                                </div>
-
-                                <div className="grid gap-2 sm:col-span-2">
-                                    <Label htmlFor="venue">Venue</Label>
-                                    <Input
-                                        id="venue"
-                                        value={form.data.venue}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'venue',
-                                                event.target.value,
-                                            )
-                                        }
-                                        placeholder="e.g. Main Auditorium"
-                                        maxLength={255}
-                                    />
-                                    {form.errors.venue && (
-                                        <p className="text-sm text-destructive">
-                                            {form.errors.venue}
-                                        </p>
-                                    )}
                                 </div>
 
                                 <div className="grid gap-3 sm:col-span-2">

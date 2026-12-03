@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Event;
 use App\Models\EventCategory;
 use App\Models\Organization;
+use App\Models\Venue;
 use App\Services\EventAvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +26,19 @@ class DashboardController extends Controller
 
         return Inertia::render('dashboard', [
             'templates' => config('event_templates'),
+            'venues' => $organizationId === null
+                ? []
+                : Venue::query()
+                    ->where('organization_id', $organizationId)
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'type', 'capacity'])
+                    ->map(fn (Venue $venue): array => [
+                        'id' => $venue->id,
+                        'name' => $venue->name,
+                        'type' => $venue->type,
+                        'capacity' => $venue->capacity,
+                    ])
+                    ->all(),
             'availabilityBookings' => $organizationId === null
                 ? []
                 : $availability->bookingsForOrganization($organizationId),

@@ -79,6 +79,15 @@ class StoreEventRequest extends FormRequest
                 'max:255',
             ],
 
+            'venue_ids' => ['sometimes', 'array', 'max:20'],
+            'venue_ids.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('venues', 'id')
+                    ->where('organization_id', $this->user()?->organization_id),
+            ],
+
             'location_latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'location_longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'location_place_id' => ['nullable', 'string', 'max:255'],

@@ -31,6 +31,14 @@ const COMMON_TASK_SUGGESTIONS = [
     'Plan attendee check-in',
     'Send an attendee follow-up',
 ];
+const COMMON_ROLE_SUGGESTIONS = [
+    'Event lead',
+    'Registration coordinator',
+    'Venue coordinator',
+    'Speaker coordinator',
+    'Technical support lead',
+    'Communications coordinator',
+];
 
 type EventPlanStaff = {
     id: number;
@@ -73,6 +81,7 @@ export default function EventPlan({
         user_id: '',
     });
     const [addingSuggestedTask, setAddingSuggestedTask] = useState(false);
+    const [addingSuggestedRole, setAddingSuggestedRole] = useState(false);
     const [suggestionError, setSuggestionError] = useState<string | null>(null);
     const completedTasks = tasks.filter((task) => task.is_completed).length;
     const existingTaskTitles = new Set(
@@ -99,6 +108,14 @@ export default function EventPlan({
                 onFinish: () => setAddingSuggestedTask(false),
             },
         );
+    }
+
+    function addSuggestedRole(title: string): void {
+        setAddingSuggestedRole(true);
+        router.post(storePlanRole.url({ event: event.id }), { title }, {
+            preserveScroll: true,
+            onFinish: () => setAddingSuggestedRole(false),
+        });
     }
 
     function updateTask(
@@ -182,6 +199,7 @@ export default function EventPlan({
                             <Label htmlFor="plan-task-title">New task</Label>
                             <Input
                                 id="plan-task-title"
+                                list="plan-task-suggestions"
                                 value={taskForm.data.title}
                                 maxLength={255}
                                 onChange={(change) =>
@@ -193,6 +211,11 @@ export default function EventPlan({
                                 placeholder="e.g. Confirm event venue"
                                 required
                             />
+                            <datalist id="plan-task-suggestions">
+                                {COMMON_TASK_SUGGESTIONS.map((title) => (
+                                    <option key={title} value={title} />
+                                ))}
+                            </datalist>
                             {taskForm.errors.title && (
                                 <p className="text-sm text-destructive">
                                     {taskForm.errors.title}
@@ -399,6 +422,7 @@ export default function EventPlan({
                             <Label htmlFor="plan-role-title">New role</Label>
                             <Input
                                 id="plan-role-title"
+                                list="plan-role-suggestions"
                                 value={roleForm.data.title}
                                 maxLength={100}
                                 onChange={(change) =>
@@ -410,6 +434,11 @@ export default function EventPlan({
                                 placeholder="e.g. Venue coordinator"
                                 required
                             />
+                            <datalist id="plan-role-suggestions">
+                                {COMMON_ROLE_SUGGESTIONS.map((title) => (
+                                    <option key={title} value={title} />
+                                ))}
+                            </datalist>
                             {roleForm.errors.title && (
                                 <p className="text-sm text-destructive">
                                     {roleForm.errors.title}
@@ -458,6 +487,32 @@ export default function EventPlan({
                             Add role
                         </Button>
                     </form>
+
+                    <div className="space-y-2">
+                        <div>
+                            <p className="text-sm font-medium">
+                                Common role suggestions
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                                Add a typical event responsibility with one click.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {COMMON_ROLE_SUGGESTIONS.map((title) => (
+                                <Button
+                                    key={title}
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={addingSuggestedRole}
+                                    onClick={() => addSuggestedRole(title)}
+                                >
+                                    <Plus className="size-4" />
+                                    {title}
+                                </Button>
+                            ))}
+                        </div>
+                    </div>
 
                     {roles.length === 0 ? (
                         <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">

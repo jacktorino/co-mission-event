@@ -76,6 +76,44 @@ type EventType = {
     slug: string;
     template: string;
 };
+type EventVenue = {
+    id: number;
+    name: string;
+    type: "physical" | "online" | "hybrid";
+    capacity: number | null;
+};
+type DemoEventSuggestion = {
+    title: string;
+    description: string;
+};
+
+const DEMO_EVENT_SUGGESTIONS: DemoEventSuggestion[] = [
+    {
+        title: "Hackathon 2027",
+        description:
+            "A 24-hour coding competition where students, developers, and technology enthusiasts collaborate to create innovative solutions.",
+    },
+    {
+        title: "Annual Leadership Summit 2027",
+        description:
+            "A one-day leadership summit featuring keynote talks, panel discussions, and practical workshops for emerging leaders.",
+    },
+    {
+        title: "Community Skills Workshop",
+        description:
+            "An interactive workshop that helps participants learn practical skills through guided demonstrations and hands-on activities.",
+    },
+    {
+        title: "Technology and Innovation Conference",
+        description:
+            "A professional conference bringing together innovators, researchers, and industry leaders to share ideas and build connections.",
+    },
+    {
+        title: "Annual Recognition Ceremony",
+        description:
+            "A formal ceremony celebrating the achievements and contributions of our community members, partners, and volunteers.",
+    },
+];
 type Category = {
     id: number;
     name: string;
@@ -97,6 +135,7 @@ type EventFormData = {
     title: string;
     description: string;
     venue: string;
+    venue_ids: number[];
     location_latitude: number | null;
     location_longitude: number | null;
     location_place_id: string;
@@ -219,10 +258,12 @@ export default function Dashboard({
     categories,
     templates,
     availabilityBookings,
+    venues,
 }: {
     categories: Category[];
     templates: Record<string, EventTemplate>;
     availabilityBookings: AvailabilityBooking[];
+    venues: EventVenue[];
 }) {
     const [pick, setPick] = useState<Pick | null>(null);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -240,6 +281,7 @@ export default function Dashboard({
         title: "",
         description: "",
         venue: "",
+        venue_ids: [],
         location_latitude: null,
         location_longitude: null,
         location_place_id: "",
@@ -271,6 +313,16 @@ export default function Dashboard({
         ? (templates[type.template] ?? templates.general)
         : null;
     const isOther = type?.id === 0;
+    const selectedVenueNames = venues
+        .filter((venue) => form.data.venue_ids.includes(venue.id))
+        .map((venue) => venue.name);
+    const applyDemoSuggestion = (suggestion: DemoEventSuggestion): void => {
+        form.setData((current) => ({
+            ...current,
+            title: suggestion.title,
+            description: suggestion.description,
+        }));
+    };
     const bannerOk = category?.image && !failed.has(category.id);
     const totalEventTypes = categories.reduce(
         (total, currentCategory) => total + currentCategory.types.length,
@@ -407,7 +459,14 @@ export default function Dashboard({
         });
     };
 
+    function updateLocationAddress(value: string): void {
+        setLocationAddress(value);
+        form.setData("venue", value);
+    }
+
     function selectEventLocation(location: GoogleLocation | null): void {
+        setLocationAddress(location?.address ?? "");
+        form.setData("venue", location?.address ?? "");
         form.setData("location_latitude", location?.latitude ?? null);
         form.setData("location_longitude", location?.longitude ?? null);
         form.setData("location_place_id", location?.placeId ?? "");
@@ -853,6 +912,7 @@ export default function Dashboard({
                                         error={form.errors.title}
                                     >
                                         <Input
+                                            list="event-title-suggestions"
                                             value={form.data.title}
                                             onChange={(e) =>
                                                 form.setData(
@@ -872,6 +932,42 @@ export default function Dashboard({
                                             }
                                             required
                                         />
+                                        <datalist id="event-title-suggestions">
+                                            {DEMO_EVENT_SUGGESTIONS.map(
+                                                (suggestion) => (
+                                                    <option
+                                                        key={suggestion.title}
+                                                        value={suggestion.title}
+                                                    />
+                                                ),
+                                            )}
+                                        </datalist>
+                                        <div className="grid gap-2 rounded-lg border border-dashed bg-muted/30 p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                Need sample content for a demo?
+                                                Choose a preset to fill the
+                                                title and description.
+                                            </p>
+                                            <div className="flex flex-wrap gap-2">
+                                                {DEMO_EVENT_SUGGESTIONS.map(
+                                                    (suggestion) => (
+                                                        <Button
+                                                            key={suggestion.title}
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() =>
+                                                                applyDemoSuggestion(
+                                                                    suggestion,
+                                                                )
+                                                            }
+                                                        >
+                                                            {suggestion.title}
+                                                        </Button>
+                                                    ),
+                                                )}
+                                            </div>
+                                        </div>
                                     </Field>
 
                                     <Field
@@ -896,29 +992,63 @@ export default function Dashboard({
                                         <GoogleLocationPicker
                                             id="event-location"
                                             value={locationAddress}
-                                            onChange={setLocationAddress}
+                                            onChange={updateLocationAddress}
                                             onSelect={selectEventLocation}
                                             placeholder="Search for the event location"
                                         />
                                     </Field>
 
-                                    <Field
-                                        label="Venue"
-                                        error={form.errors.venue}
-                                    >
-                                        <Input
-                                            id="event-venue"
-                                            value={form.data.venue}
-                                            onChange={(event) =>
-                                                form.setData(
-                                                    "venue",
-                                                    event.target.value,
-                                                )
-                                            }
-                                            placeholder="e.g. Main Auditorium"
-                                            maxLength={255}
-                                        />
-                                    </Field>
+                                    <div className="grid gap-3">
+                                        <div>
+                                            <Label>Event venues</Label>
+                                            <p className="text-sm text-muted-foreground">
+                                                Select venues already managed by your organization.
+                                            </p>
+                                        </div>
+                                        {venues.length === 0 ? (
+                                            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                                                No organization venues are available yet. Create one in Venue Management before creating this event.
+                                            </p>
+                                        ) : (
+                                            <div className="grid gap-2 sm:grid-cols-2">
+                                                {venues.map((venue) => (
+                                                    <label
+                                                        key={venue.id}
+                                                        className="flex items-start gap-3 rounded-lg border p-3"
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={form.data.venue_ids.includes(venue.id)}
+                                                            onChange={(change) =>
+                                                                form.setData(
+                                                                    "venue_ids",
+                                                                    change.target.checked
+                                                                        ? [...form.data.venue_ids, venue.id]
+                                                                        : form.data.venue_ids.filter((id) => id !== venue.id),
+                                                                )
+                                                            }
+                                                            className="mt-1 accent-green-700"
+                                                        />
+                                                        <span className="text-sm">
+                                                            <span className="block font-medium">{venue.name}</span>
+                                                            <span className="text-muted-foreground capitalize">
+                                                                {venue.type}
+                                                                {venue.capacity !== null
+                                                                    ? ` · capacity ${venue.capacity}`
+                                                                    : ""}
+                                                            </span>
+                                                        </span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {form.errors.venue_ids && (
+                                            <p className="text-sm text-destructive">{form.errors.venue_ids}</p>
+                                        )}
+                                        {form.errors["venue_ids.0"] && (
+                                            <p className="text-sm text-destructive">{form.errors["venue_ids.0"]}</p>
+                                        )}
+                                    </div>
 
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <Field
@@ -937,7 +1067,7 @@ export default function Dashboard({
                                                 }
                                                 timezone={form.data.timezone}
                                                 bookings={availabilityBookings}
-                                                venueNames={[form.data.venue]}
+                                                venueNames={selectedVenueNames}
                                                 role="start"
                                                 counterpartValue={
                                                     form.data.ends_at
@@ -961,7 +1091,7 @@ export default function Dashboard({
                                                 }
                                                 timezone={form.data.timezone}
                                                 bookings={availabilityBookings}
-                                                venueNames={[form.data.venue]}
+                                                venueNames={selectedVenueNames}
                                                 role="end"
                                                 counterpartValue={
                                                     form.data.starts_at

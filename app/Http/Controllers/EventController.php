@@ -38,6 +38,8 @@ class EventController extends Controller
         EventAvailabilityService $availability,
     ): RedirectResponse {
         $data = $request->validated();
+        $venueIds = array_map('intval', $data['venue_ids'] ?? []);
+        unset($data['venue_ids']);
         $isCustom = empty($data['event_type_id']);
 
         if ($isCustom) {
@@ -77,8 +79,8 @@ class EventController extends Controller
 
             if ($availability->overlapsBooking(
                 $bookings,
-                [],
-                $data['venue'] ?? null,
+                $venueIds,
+                $venueIds === [] ? ($data['venue'] ?? null) : null,
                 $data['starts_at'],
                 $bookingEnd,
             )) {
@@ -107,6 +109,17 @@ class EventController extends Controller
         unset($data['banner']);
 
         $event = Event::create($data);
+
+        if ($venueIds !== []) {
+            $event->venues()->sync(
+                collect($venueIds)
+                    ->values()
+                    ->mapWithKeys(fn (int $venueId, int $index): array => [
+                        $venueId => ['sort_order' => $index],
+                    ])
+                    ->all(),
+            );
+        }
 
         return back()->with([
             'success' => 'Event created successfully.',

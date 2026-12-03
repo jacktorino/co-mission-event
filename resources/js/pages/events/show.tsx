@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Form, Head, Link } from '@inertiajs/react';
 import {
     ArrowLeft,
+    Building2,
     CalendarDays,
     CheckCircle2,
     Download,
@@ -416,12 +417,12 @@ export default function PublicEvent({
     return (
         <>
             <Head title={event.title} />
-            <main className="min-h-screen w-full min-w-0 overflow-x-hidden bg-gradient-to-br from-primary via-sidebar-primary to-[#160b35] px-4 py-5 sm:px-6 sm:py-6">
+            <main className="min-h-screen w-full min-w-0 overflow-x-hidden bg-background text-foreground px-4 py-5 sm:px-6 sm:py-6">
                 <div className="mx-auto w-full max-w-screen-2xl space-y-5">
                 <nav aria-label="Public page navigation">
                     <Link
                         href="/"
-                        className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium text-white backdrop-blur-sm transition hover:bg-white/20"
+                        className="inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-4 py-2 text-sm font-medium text-foreground backdrop-blur-sm transition hover:bg-muted"
                     >
                         <ArrowLeft className="size-4" />
                         Back to Co-Mission
@@ -499,7 +500,7 @@ export default function PublicEvent({
                                 />
                             </div>
                         </div>
-                        <dl className="grid gap-3 border-t border-border/70 pt-5 sm:grid-cols-2 xl:grid-cols-3">
+                        <dl className="grid gap-3 border-t border-border/70 pt-5 sm:grid-cols-2 xl:grid-cols-4">
                             <div className="flex min-w-0 items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
                                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                                     <CalendarDays className="size-5" />
@@ -529,9 +530,24 @@ export default function PublicEvent({
                                         Location
                                     </dt>
                                     <dd className="truncate text-sm font-medium">
-                                        {event.venue ??
-                                            event.venues[0]?.name ??
-                                            'Location to be announced'}
+                                        {event.venue ?? 'Location to be announced'}
+                                    </dd>
+                                </div>
+                            </div>
+                            <div className="flex min-w-0 items-center gap-3 rounded-xl bg-background/65 p-3 backdrop-blur-sm">
+                                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                                    <Building2 className="size-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <dt className="text-xs text-muted-foreground">
+                                        Venue
+                                    </dt>
+                                    <dd className="truncate text-sm font-medium">
+                                        {event.venues.length > 0
+                                            ? event.venues
+                                                  .map((venue) => venue.name)
+                                                  .join(', ')
+                                            : 'Venue to be announced'}
                                     </dd>
                                 </div>
                             </div>
