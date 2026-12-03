@@ -11,6 +11,10 @@ class NotificationTemplateService
         'attendee_name',
         'event_title',
         'event_starts_at',
+        'event_date',
+        'event_time',
+        'event_venue',
+        'registration_number',
         'event_url',
         'status_message',
         'manage_url',
@@ -45,9 +49,9 @@ class NotificationTemplateService
         ],
         'ticket_confirmation' => [
             'label' => 'Ticket confirmation',
-            'description' => 'Sent when a ticket order is confirmed.',
+            'description' => 'Sent when an attendee is confirmed and their QR ticket is ready.',
             'subject' => 'Ticket confirmed: {event_title}',
-            'body' => 'Your payment has been verified and your {ticket_name} ticket is confirmed. Order: {order_number}.'."\n".'{manage_url}',
+            'body' => 'Your {ticket_name} ticket is confirmed. Registration: {registration_number}.'."\n".'Event: {event_title} on {event_date} at {event_time}.'."\n".'Venue: {event_venue}.'."\n".'{manage_url}',
         ],
         'payment_verified' => [
             'label' => 'Payment verified',

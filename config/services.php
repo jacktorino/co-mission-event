@@ -41,4 +41,14 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'ollama' => [
+        'url' => env('OLLAMA_URL', 'http://127.0.0.1:11434'),
+        'model' => env('OLLAMA_MODEL', 'qwen2.5:3b'),
+        'timeout' => (int) env('OLLAMA_TIMEOUT', 60),
+        'connect_timeout' => (int) env('OLLAMA_CONNECT_TIMEOUT', 5),
+        'temperature' => (float) env('OLLAMA_TEMPERATURE', 0.2),
+        'top_p' => (float) env('OLLAMA_TOP_P', 0.9),
+        'num_ctx' => (int) env('OLLAMA_NUM_CTX', 4096),
+    ],
+
 ];

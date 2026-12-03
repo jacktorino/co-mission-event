@@ -56,6 +56,23 @@ class HandleInertiaRequests extends Middleware
             'notificationCounts' => fn (): array => $this->notificationCounts($request),
             'organizationName' => $user?->organization?->name,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'demoMode' => $this->demoMode($request),
+        ];
+    }
+
+    /** @return array{active: bool, role: string|null, user: array<string, mixed>|null} */
+    private function demoMode(Request $request): array
+    {
+        $role = $request->session()->get('demo_role');
+        $demoUserId = $request->session()->get('demo_user_id');
+        $demoUser = $role !== null && $role !== 'super_admin' && is_numeric($demoUserId)
+            ? User::query()->whereKey((int) $demoUserId)->first()
+            : null;
+
+        return [
+            'active' => is_string($role) && $role !== 'super_admin' && $demoUser !== null,
+            'role' => is_string($role) ? $role : null,
+            'user' => $demoUser?->only(['id', 'name', 'email']),
         ];
     }
 

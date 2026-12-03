@@ -4,6 +4,7 @@ import {
     cancel as cancelRegistration,
     index as registrationsIndex,
     reject as rejectRegistration,
+    resendTicket,
 } from '@/actions/App/Http/Controllers/EventRegistrationController';
 import { index as attendeesIndex } from '@/actions/App/Http/Controllers/EventAttendeeController';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +16,14 @@ type RegistrationRecord = {
     name: string;
     email: string;
     status: RegistrationStatus;
+    ticket_status: string;
+    ticket_qr_url: string;
+    ticket_email: {
+        status: string;
+        attempt_count: number;
+        sent_at: string | null;
+        last_attempt_at: string | null;
+    } | null;
     registered_at: string | null;
     answers: Array<{ question: string; answer: string }>;
     history: Array<{ status: string; changed_at?: string | null; note?: string | null }>;
@@ -74,6 +83,10 @@ function RegistrationActions({ eventId, registration }: { eventId: number; regis
             </>}
             {registration.status === 'waitlisted' && <Button size="sm" variant="outline" onClick={() => postAction(rejectRegistration.url({ event: eventId, registration: registration.id }))}>Remove from waitlist</Button>}
             {['pending', 'confirmed', 'waitlisted'].includes(registration.status) && <Button size="sm" variant="ghost" onClick={() => postAction(cancelRegistration.url({ event: eventId, registration: registration.id }))}>Cancel</Button>}
+            {registration.status === 'confirmed' && <>
+                <Button asChild size="sm" variant="outline"><a href={registration.ticket_qr_url} target="_blank" rel="noreferrer">Preview QR</a></Button>
+                <Button size="sm" variant="outline" onClick={() => postAction(resendTicket.url({ event: eventId, registration: registration.id }))}>Resend ticket</Button>
+            </>}
         </div>
     );
 }
@@ -98,7 +111,7 @@ export default function EventRegistrations({ event, registrations, statusCounts,
                 <nav aria-label="Registration filters" className="flex flex-wrap gap-2">
                     {filters.map((filter) => { const count = filter.value === 'all' ? Object.values(statusCounts).reduce((total, value) => total + value, 0) : (statusCounts[filter.value] ?? 0); return <Button key={filter.value} asChild variant={activeStatus === filter.value ? 'default' : 'outline'} size="sm"><Link href={registrationsIndex.url(event.id, { query: filter.value === 'all' ? {} : { status: filter.value } })}>{filter.label} ({count})</Link></Button>; })}
                 </nav>
-                {registrations.data.length === 0 ? <div className="rounded-xl border border-dashed p-10 text-center"><p className="font-medium">No registrations found</p><p className="mt-1 text-sm text-muted-foreground">Registrations will appear here when attendees sign up.</p></div> : <div className="overflow-x-auto rounded-xl border"><table className="w-full min-w-225 text-sm"><thead className="bg-muted/40 text-left"><tr className="border-b"><th className="px-4 py-3 font-medium">Attendee</th><th className="px-4 py-3 font-medium">Registered</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3 font-medium">Details</th><th className="px-4 py-3 text-right font-medium">Actions</th></tr></thead><tbody>{registrations.data.map((registration) => <tr key={registration.id} className="border-b align-top last:border-b-0"><td className="px-4 py-4"><p className="font-medium">{registration.name}</p><a href={`mailto:${registration.email}`} className="text-muted-foreground hover:text-foreground">{registration.email}</a></td><td className="whitespace-nowrap px-4 py-4 text-muted-foreground">{formatDate(registration.registered_at)}</td><td className="px-4 py-4"><Badge variant="outline" className={statusClass(registration.status)}>{registration.status}</Badge></td><td className="px-4 py-4"><RegistrationDetails registration={registration} /></td><td className="px-4 py-4 text-right"><RegistrationActions eventId={event.id} registration={registration} /></td></tr>)}</tbody></table></div>}
+                {registrations.data.length === 0 ? <div className="rounded-xl border border-dashed p-10 text-center"><p className="font-medium">No registrations found</p><p className="mt-1 text-sm text-muted-foreground">Registrations will appear here when attendees sign up.</p></div> : <div className="overflow-x-auto rounded-xl border"><table className="w-full min-w-275 text-sm"><thead className="bg-muted/40 text-left"><tr className="border-b"><th className="px-4 py-3 font-medium">Attendee</th><th className="px-4 py-3 font-medium">Registered</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3 font-medium">Ticket delivery</th><th className="px-4 py-3 font-medium">Details</th><th className="px-4 py-3 text-right font-medium">Actions</th></tr></thead><tbody>{registrations.data.map((registration) => <tr key={registration.id} className="border-b align-top last:border-b-0"><td className="px-4 py-4"><p className="font-medium">{registration.name}</p><a href={`mailto:${registration.email}`} className="text-muted-foreground hover:text-foreground">{registration.email}</a></td><td className="whitespace-nowrap px-4 py-4 text-muted-foreground">{formatDate(registration.registered_at)}</td><td className="px-4 py-4"><Badge variant="outline" className={statusClass(registration.status)}>{registration.status}</Badge></td><td className="px-4 py-4">{registration.status === 'confirmed' ? <div className="space-y-1"><Badge variant="outline" className={registration.ticket_email?.status === 'sent' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}>{registration.ticket_email?.status ?? 'Not sent'}</Badge>{registration.ticket_email && <p className="text-xs text-muted-foreground">Attempts: {registration.ticket_email.attempt_count}</p>}</div> : <span className="text-muted-foreground">Available after confirmation</span>}</td><td className="px-4 py-4"><RegistrationDetails registration={registration} /></td><td className="px-4 py-4 text-right"><RegistrationActions eventId={event.id} registration={registration} /></td></tr>)}</tbody></table></div>}
                 {registrations.links.length > 3 && <nav aria-label="Registration pages" className="flex flex-wrap justify-center gap-2 pt-4">{registrations.links.map((link, index) => <Button key={`${link.label}-${index}`} asChild size="sm" variant={link.active ? 'default' : 'outline'} disabled={!link.url}><Link href={link.url ?? '#'}>{link.label.replace(/<[^>]*>/g, '').replace('&laquo;', '«').replace('&raquo;', '»')}</Link></Button>)}</nav>}
             </main>
         </>

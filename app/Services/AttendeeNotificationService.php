@@ -22,6 +22,7 @@ class AttendeeNotificationService
 
     public function __construct(
         private readonly NotificationTemplateService $templates,
+        private readonly RegistrationTicketDeliveryService $ticketDelivery,
     ) {}
 
     public function sendRegistrationStatus(
@@ -179,23 +180,7 @@ class AttendeeNotificationService
         Registration $registration,
         string $token,
     ): void {
-        $order = $registration->ticketOrders()
-            ->where('status', 'paid')
-            ->latest('id')
-            ->first();
-
-        if ($order === null || $registration->status !== 'confirmed') {
-            return;
-        }
-
-        $this->sendToRegistration($event, $registration, 'ticket_confirmation', [
-            'ticket_name' => $order->ticket_name,
-            'order_number' => $order->order_number,
-            'manage_url' => route('registrations.show', [
-                'registration' => $registration->id,
-                'token' => $token,
-            ]),
-        ]);
+        $this->ticketDelivery->sendConfirmation($event, $registration, $token);
     }
 
     public function sendPaymentVerified(

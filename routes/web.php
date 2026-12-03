@@ -3,6 +3,7 @@
 
 use App\Http\Controllers\AttendeeCommunicationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DemoController;
 use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\EventAttendeeController;
 use App\Http\Controllers\EventCertificateController;
@@ -18,6 +19,9 @@ use App\Http\Controllers\EventRegistrationController;
 use App\Http\Controllers\EventScheduleController;
 use App\Http\Controllers\EventStaffController;
 use App\Http\Controllers\GoogleAuthenticationController;
+use App\Http\Controllers\NicaChatController;
+use App\Http\Controllers\NicaController;
+use App\Http\Controllers\NicaKnowledgeController;
 use App\Http\Controllers\OrganizationAnalyticsController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationDepartmentController;
@@ -97,6 +101,10 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
         ->group(function () {
             Route::get('/', [EventRegistrationController::class, 'index'])
                 ->name('index');
+            Route::get('/{registration}/ticket-qr', [EventRegistrationController::class, 'ticketQr'])
+                ->name('ticket-qr');
+            Route::post('/{registration}/ticket-email', [EventRegistrationController::class, 'resendTicket'])
+                ->name('ticket-email');
             Route::post('/{registration}/approve', [EventRegistrationController::class, 'approve'])
                 ->name('approve');
             Route::post('/{registration}/reject', [EventRegistrationController::class, 'reject'])
@@ -345,6 +353,22 @@ Route::middleware(['auth', 'verified', 'organization.setup'])->group(function ()
 });
 
 Route::middleware(['auth', 'verified', 'platform.admin'])
+    ->get('/admin/nica/status', [NicaController::class, 'status'])
+    ->name('admin.nica.status');
+
+Route::middleware(['auth', 'verified'])
+    ->prefix('nica')
+    ->name('nica.')
+    ->group(function () {
+        Route::get('/status', [NicaChatController::class, 'status'])->name('status');
+        Route::get('/conversation', [NicaChatController::class, 'current'])->name('conversation.current');
+        Route::post('/conversations', [NicaChatController::class, 'store'])->name('conversations.store');
+        Route::delete('/conversations/{conversation}', [NicaChatController::class, 'destroy'])->name('conversations.destroy');
+        Route::post('/conversations/{conversation}/messages', [NicaChatController::class, 'send'])
+            ->name('conversations.messages.store');
+    });
+
+Route::middleware(['auth', 'verified', 'platform.admin'])
     ->prefix('platform')
     ->name('platform.')
     ->group(function () {
@@ -354,6 +378,34 @@ Route::middleware(['auth', 'verified', 'platform.admin'])
             ->name('users.force-destroy');
         Route::post('/users/{user}/restore', [PlatformUserController::class, 'restore'])
             ->name('users.restore');
+    });
+
+Route::middleware(['auth', 'verified', 'platform.admin'])
+    ->prefix('platform/demo-center')
+    ->name('platform.demo-center.')
+    ->group(function () {
+        Route::get('/', [DemoController::class, 'index'])->name('index');
+        Route::post('/initialize', [DemoController::class, 'initialize'])->name('initialize');
+        Route::post('/reset', [DemoController::class, 'reset'])->name('reset');
+        Route::post('/role', [DemoController::class, 'switchRole'])->name('role.switch');
+        Route::post('/role/exit', [DemoController::class, 'exitRole'])->name('role.exit');
+    });
+
+Route::middleware(['auth', 'verified', 'platform.admin'])
+    ->prefix('platform/nica')
+    ->name('platform.nica.')
+    ->group(function () {
+        Route::get('/', [NicaKnowledgeController::class, 'index'])->name('index');
+        Route::post('/faqs', [NicaKnowledgeController::class, 'store'])->name('faqs.store');
+        Route::put('/faqs/{faq}', [NicaKnowledgeController::class, 'update'])->name('faqs.update');
+        Route::post('/faqs/{faq}/duplicate', [NicaKnowledgeController::class, 'duplicate'])->name('faqs.duplicate');
+        Route::post('/faqs/{faq}/publish', [NicaKnowledgeController::class, 'publish'])->name('faqs.publish');
+        Route::post('/faqs/{faq}/unpublish', [NicaKnowledgeController::class, 'unpublish'])->name('faqs.unpublish');
+        Route::post('/faqs/{faq}/archive', [NicaKnowledgeController::class, 'archive'])->name('faqs.archive');
+        Route::delete('/faqs/{faq}', [NicaKnowledgeController::class, 'destroy'])->name('faqs.destroy');
+        Route::post('/categories', [NicaKnowledgeController::class, 'storeCategory'])->name('categories.store');
+        Route::put('/categories/{category}', [NicaKnowledgeController::class, 'updateCategory'])->name('categories.update');
+        Route::delete('/categories/{category}', [NicaKnowledgeController::class, 'destroyCategory'])->name('categories.destroy');
     });
 
 Route::middleware(['auth', 'verified', 'organization.setup'])->group(function () {

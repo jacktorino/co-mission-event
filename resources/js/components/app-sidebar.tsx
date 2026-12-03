@@ -1,9 +1,11 @@
 import { Link, usePage } from "@inertiajs/react";
 import {
     BarChart3,
+    Bot,
     Building2,
     CalendarDays,
     CalendarRange,
+    Clapperboard,
     House,
     Users,
 } from "lucide-react";
@@ -29,6 +31,8 @@ import {
     index as organizationIndex,
 } from "@/routes/organization";
 import { index as platformUsersIndex } from "@/routes/platform/users";
+import { index as platformNicaIndex } from "@/routes/platform/nica";
+import { index as platformDemoCenterIndex } from "@/routes/platform/demo-center";
 import type { NavItem } from "@/types";
 
 type AppSidebarPageProps = {
@@ -107,9 +111,19 @@ export function AppSidebar() {
         ...(isPlatformAdmin
             ? [
                   {
+                      title: "Hackathon Demo Center",
+                      href: platformDemoCenterIndex(),
+                      icon: Clapperboard,
+                  },
+                  {
                       title: "Users",
                       href: platformUsersIndex(),
                       icon: Users,
+                  },
+                  {
+                      title: "Nica",
+                      href: platformNicaIndex(),
+                      icon: Bot,
                   },
               ]
             : []),

@@ -52,6 +52,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, TicketType> $ticketTypes
  * @property-read Collection<int, TicketPromotion> $ticketPromotions
  * @property-read Collection<int, TicketOrder> $ticketOrders
+ * @property-read Collection<int, RegistrationTicketEvent> $ticketEvents
+ * @property-read Collection<int, RegistrationTicketEmail> $ticketEmails
  * @property-read Collection<int, EventModuleItem> $moduleItems
  * @property-read Collection<int, EventModuleSetting> $moduleSettings
  * @property-read Collection<int, EventPlanTask> $planTasks
@@ -238,5 +240,17 @@ class Event extends Model
     public function ticketOrders(): HasMany
     {
         return $this->hasMany(TicketOrder::class);
+    }
+
+    /** @return HasMany<RegistrationTicketEvent, $this> */
+    public function ticketEvents(): HasMany
+    {
+        return $this->hasMany(RegistrationTicketEvent::class);
+    }
+
+    /** @return HasMany<RegistrationTicketEmail, $this> */
+    public function ticketEmails(): HasMany
+    {
+        return $this->hasMany(RegistrationTicketEmail::class);
     }
 }

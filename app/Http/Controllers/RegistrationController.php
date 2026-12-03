@@ -209,6 +209,8 @@ class RegistrationController extends Controller
 
         $renderer = new ImageRenderer(new RendererStyle(320, 4), new SvgImageBackEnd);
         $svg = (new Writer($renderer))->writeString($registration->qr_token);
+        $svgStart = strpos($svg, '<svg');
+        $svg = $svgStart === false ? trim($svg) : substr($svg, $svgStart);
 
         return response($svg, headers: [
             'Cache-Control' => 'private, no-store',

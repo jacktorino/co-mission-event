@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ApplyDemoRoleContext;
 use App\Http\Middleware\EnsureEventPermission;
 use App\Http\Middleware\EnsureOrganizationPermission;
 use App\Http\Middleware\EnsureOrganizationSetup;
@@ -31,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             HandleAppearance::class,
+            ApplyDemoRoleContext::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);

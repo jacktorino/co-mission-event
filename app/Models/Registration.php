@@ -21,7 +21,12 @@ use Illuminate\Support\Carbon;
  * @property string $email
  * @property string $status
  * @property string $qr_token
+ * @property string $ticket_status
+ * @property int $ticket_version
  * @property string|null $management_token_hash
+ * @property Carbon|null $ticket_revoked_at
+ * @property int|null $ticket_revoked_by
+ * @property string|null $ticket_revocation_reason
  * @property array<string, mixed>|null $answers
  * @property array<int, array<string, mixed>>|null $history
  * @property Carbon|null $registered_at
@@ -30,6 +35,8 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $user
  * @property-read Checkin|null $checkin
  * @property-read Collection<int, AttendeeCommunication> $communications
+ * @property-read Collection<int, RegistrationTicketEvent> $ticketEvents
+ * @property-read Collection<int, RegistrationTicketEmail> $ticketEmails
  * @property-read Collection<int, EventSession> $eventSessions
  */
 #[Fillable([
@@ -39,6 +46,11 @@ use Illuminate\Support\Carbon;
     'email',
     'status',
     'qr_token',
+    'ticket_status',
+    'ticket_version',
+    'ticket_revoked_at',
+    'ticket_revoked_by',
+    'ticket_revocation_reason',
     'management_token_hash',
     'answers',
     'registered_at',
@@ -86,6 +98,18 @@ class Registration extends Model
         return $this->hasMany(AttendeeCommunication::class);
     }
 
+    /** @return HasMany<RegistrationTicketEvent, $this> */
+    public function ticketEvents(): HasMany
+    {
+        return $this->hasMany(RegistrationTicketEvent::class);
+    }
+
+    /** @return HasMany<RegistrationTicketEmail, $this> */
+    public function ticketEmails(): HasMany
+    {
+        return $this->hasMany(RegistrationTicketEmail::class);
+    }
+
     /** @return HasMany<TicketOrder, $this> */
     public function ticketOrders(): HasMany
     {
@@ -106,6 +130,8 @@ class Registration extends Model
             'history' => 'array',
             'registered_at' => 'datetime',
             'checked_in_at' => 'datetime',
+            'ticket_version' => 'integer',
+            'ticket_revoked_at' => 'datetime',
         ];
     }
 }
